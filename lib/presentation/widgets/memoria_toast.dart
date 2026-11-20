@@ -3,8 +3,11 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 
+import '../../core/constants/memoria_geometry.dart';
+import '../../core/constants/semantic_colors.dart';
 import '../../core/constants/theme_extras.dart';
 import '../../core/constants/theme_tokens.dart';
+import '../../core/utils/motion.dart';
 
 /// Vite `Toast.jsx` + `useToast()` karşılığı.
 ///
@@ -98,13 +101,17 @@ class MemoriaToastHost extends StatelessWidget {
       builder: (BuildContext context, _) {
         final List<MemoriaToastData> toasts = controller.toasts;
         if (toasts.isEmpty) return const SizedBox.shrink();
-        final double width = MediaQuery.sizeOf(context).width * 0.88 < 360
-            ? MediaQuery.sizeOf(context).width * 0.88
-            : 360;
+        final double width = MediaQuery.sizeOf(context).width *
+                    MemoriaGeometry.noticeWidthFraction <
+                MemoriaGeometry.noticeMaxWidth
+            ? MediaQuery.sizeOf(context).width *
+                MemoriaGeometry.noticeWidthFraction
+            : MemoriaGeometry.noticeMaxWidth;
         return Positioned(
           left: 0,
           right: 0,
-          bottom: MediaQuery.paddingOf(context).bottom + 92,
+          bottom: MediaQuery.paddingOf(context).bottom +
+              MemoriaGeometry.noticeBottomInset,
           child: IgnorePointer(
             ignoring: false,
             child: Center(
@@ -115,11 +122,27 @@ class MemoriaToastHost extends StatelessWidget {
                   children: <Widget>[
                     for (final MemoriaToastData toast in toasts)
                       Padding(
+                        key: ValueKey<String>(toast.id),
                         padding: const EdgeInsets.only(top: 8),
-                        child: _ToastCard(
-                          toast: toast,
-                          tokens: tokens,
-                          onDismiss: () => controller.dismiss(toast.id),
+                        child: AnimatedSwitcher(
+                          duration: motionDuration(
+                            context,
+                            MemoriaGeometry.toastIn,
+                          ),
+                          switchInCurve: motionCurve(context, smoothOutCurve),
+                          switchOutCurve: motionCurve(context, smoothOutCurve),
+                          transitionBuilder:
+                              (Widget child, Animation<double> animation) =>
+                                  FadeTransition(
+                            opacity: animation,
+                            child: child,
+                          ),
+                          child: _ToastCard(
+                            key: ValueKey<String>('card_${toast.id}'),
+                            toast: toast,
+                            tokens: tokens,
+                            onDismiss: () => controller.dismiss(toast.id),
+                          ),
                         ),
                       ),
                   ],
@@ -135,6 +158,7 @@ class MemoriaToastHost extends StatelessWidget {
 
 class _ToastCard extends StatelessWidget {
   const _ToastCard({
+    super.key,
     required this.toast,
     required this.tokens,
     required this.onDismiss,
@@ -151,143 +175,116 @@ class _ToastCard extends StatelessWidget {
     final _ToastVisual visual = _visual;
     final bool compact =
         toast.type == MemoriaToastType.neutral && toast.actionLabel != null;
-    final Color border = _border(tokens);
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(compact ? 14 : 18),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-        child: Container(
-          width: compact ? 260 : double.infinity,
-          padding: compact
-              ? const EdgeInsets.symmetric(horizontal: 12, vertical: 6)
-              : const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
-          decoration: BoxDecoration(
-            color: _surface(tokens),
-            borderRadius: BorderRadius.circular(compact ? 14 : 18),
-            border: Border.all(color: border),
-            boxShadow: <BoxShadow>[
-              BoxShadow(
-                color: _shadow(tokens),
-                blurRadius: 24,
-                offset: const Offset(0, 10),
-              ),
-            ],
+    final double radius = compact
+        ? MemoriaGeometry.modalRadiusCompact * .7
+        : MemoriaGeometry.modalRadiusCompact * .9;
+    return Semantics(
+      container: true,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(radius),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(
+            sigmaX: tokens.modalBlur,
+            sigmaY: tokens.modalBlur,
           ),
-          child: Row(
-            mainAxisSize: compact ? MainAxisSize.min : MainAxisSize.max,
-            children: <Widget>[
-              Container(
-                width: compact ? 24 : 28,
-                height: compact ? 24 : 28,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: visual.bubble,
+          child: Container(
+            width: compact ? 260 : double.infinity,
+            padding: compact
+                ? const EdgeInsets.symmetric(horizontal: 12, vertical: 6)
+                : const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+            decoration: BoxDecoration(
+              color: tokens.modalBg,
+              borderRadius: BorderRadius.circular(radius),
+              border: Border.all(color: tokens.accentBorder),
+              boxShadow: <BoxShadow>[
+                BoxShadow(
+                  color: tokens.extras.modalShadow,
+                  blurRadius: MemoriaGeometry.modalRadius,
+                  offset: const Offset(0, 10),
                 ),
-                alignment: Alignment.center,
-                child: Icon(visual.icon, size: 15, color: visual.accent),
-              ),
-              SizedBox(width: compact ? 10 : 12),
-              Expanded(
-                child: Text(
-                  toast.message,
-                  style: TextStyle(
-                    color: tokens.entryText,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    height: 1.4,
+              ],
+            ),
+            child: Row(
+              mainAxisSize: compact ? MainAxisSize.min : MainAxisSize.max,
+              children: <Widget>[
+                Container(
+                  width: compact ? 24 : 28,
+                  height: compact ? 24 : 28,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: visual.bubble,
+                  ),
+                  alignment: Alignment.center,
+                  child: ExcludeSemantics(
+                    child: Icon(visual.icon, size: 15, color: visual.accent),
                   ),
                 ),
-              ),
-              if (toast.actionLabel != null) ...<Widget>[
-                const SizedBox(width: 10),
-                GestureDetector(
-                  onTap: () {
-                    onDismiss();
-                    toast.onAction?.call();
-                  },
-                  child: Container(
-                    padding: compact
-                        ? const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 4)
-                        : const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 6,
-                          ),
-                    decoration: BoxDecoration(
-                      color: visual.actionBg,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: _border(tokens)),
-                    ),
+                SizedBox(width: compact ? 10 : 12),
+                Expanded(
+                  child: Semantics(
+                    liveRegion: true,
                     child: Text(
-                      toast.actionLabel!,
+                      toast.message,
                       style: TextStyle(
-                        color: visual.accent,
-                        fontSize: 12,
+                        color: tokens.entryText,
+                        fontSize: 13,
                         fontWeight: FontWeight.w600,
+                        height: 1.4,
                       ),
                     ),
                   ),
                 ),
+                if (toast.actionLabel != null) ...<Widget>[
+                  const SizedBox(width: 10),
+                  Semantics(
+                    button: true,
+                    label: toast.actionLabel!,
+                    child: InkWell(
+                      onTap: () {
+                        onDismiss();
+                        toast.onAction?.call();
+                      },
+                      borderRadius: BorderRadius.circular(
+                        MemoriaGeometry.modalRadiusCompact * .5,
+                      ),
+                      child: Container(
+                        constraints: const BoxConstraints(
+                          minHeight: MemoriaGeometry.minimumTouchTarget,
+                          minWidth: MemoriaGeometry.minimumTouchTarget,
+                        ),
+                        alignment: Alignment.center,
+                        padding: compact
+                            ? const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 4)
+                            : const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 6,
+                              ),
+                        decoration: BoxDecoration(
+                          color: visual.actionBg,
+                          borderRadius: BorderRadius.circular(
+                            MemoriaGeometry.modalRadiusCompact * .5,
+                          ),
+                          border: Border.all(color: tokens.accentBorder),
+                        ),
+                        child: Text(
+                          toast.actionLabel!,
+                          style: TextStyle(
+                            color: visual.accent,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),
     );
-  }
-
-  /// Vite `themeCardStyle`: tema bazlı yarı saydam yüzey.
-  static Color _surface(ThemeTokens tokens) {
-    switch (tokens.id) {
-      case 'light':
-        return const Color(0xF2FFFFFF);
-      case 'dim':
-        return const Color(0xEB1C162C);
-      case 'midnight':
-        return const Color(0xF0100E18);
-      case 'glass':
-        return const Color(0xF2FFFAF0);
-      case 'blossom':
-        return const Color(0xF2FFF5F7);
-      default:
-        return tokens.modalBg.withOpacity(0.96);
-    }
-  }
-
-  /// Vite `themeCardStyle.border`.
-  static Color _border(ThemeTokens tokens) {
-    switch (tokens.id) {
-      case 'light':
-        return tokens.accentStrong.withOpacity(0.22);
-      case 'dim':
-        return const Color(0x24FFFFFF);
-      case 'midnight':
-        return tokens.highlight.withOpacity(0.22);
-      case 'glass':
-        return const Color(0x47B88A45);
-      case 'blossom':
-        return tokens.accentStrong.withOpacity(0.22);
-      default:
-        return tokens.cardBorder;
-    }
-  }
-
-  /// Vite `themeCardStyle.shadow`.
-  static Color _shadow(ThemeTokens tokens) {
-    switch (tokens.id) {
-      case 'light':
-        return tokens.accentStrong.withOpacity(0.15);
-      case 'dim':
-        return const Color(0x73000000);
-      case 'midnight':
-        return const Color(0x8C000000);
-      case 'glass':
-        return const Color(0x2E8B6E41);
-      case 'blossom':
-        return tokens.accentStrong.withOpacity(0.15);
-      default:
-        return const Color(0x33000000);
-    }
   }
 }
 
@@ -307,10 +304,11 @@ class _ToastVisual {
   static _ToastVisual forType(ThemeTokens tokens, MemoriaToastType type) {
     switch (type) {
       case MemoriaToastType.success:
-        return const _ToastVisual(
-          accent: Color(0xFF10B981),
-          bubble: Color(0x2610B981),
-          actionBg: Color(0x2610B981),
+        final Color accent = MemoriaSemanticColors.success(tokens.id);
+        return _ToastVisual(
+          accent: accent,
+          bubble: accent.withOpacity(0.15),
+          actionBg: accent.withOpacity(0.15),
           icon: Icons.check_rounded,
         );
       case MemoriaToastType.error:
@@ -321,19 +319,18 @@ class _ToastVisual {
           icon: Icons.close_rounded,
         );
       case MemoriaToastType.warning:
-        return const _ToastVisual(
-          accent: Color(0xFFF59E0B),
-          bubble: Color(0x26F59E0B),
-          actionBg: Color(0x26F59E0B),
+        final Color accent = MemoriaSemanticColors.warning(tokens.id);
+        return _ToastVisual(
+          accent: accent,
+          bubble: accent.withOpacity(0.15),
+          actionBg: accent.withOpacity(0.15),
           icon: Icons.priority_high_rounded,
         );
       case MemoriaToastType.neutral:
         return _ToastVisual(
           accent: tokens.entryText,
-          bubble:
-              tokens.isDark ? const Color(0x1FFFFFFF) : const Color(0x0F000000),
-          actionBg:
-              tokens.isDark ? const Color(0x1FFFFFFF) : const Color(0x0F000000),
+          bubble: tokens.isDark ? tokens.navBorder : tokens.entryBorder,
+          actionBg: tokens.isDark ? tokens.navBorder : tokens.entryBorder,
           icon: Icons.info_outline_rounded,
         );
       case MemoriaToastType.info:

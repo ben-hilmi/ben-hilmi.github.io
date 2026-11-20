@@ -5,7 +5,16 @@ import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import '../../core/constants/app_constants.dart';
+import '../../core/constants/memoria_geometry.dart';
+import '../../core/constants/semantic_colors.dart';
+import '../../core/constants/theme_accents.dart';
+import '../../core/constants/theme_extras.dart';
+import '../../core/constants/theme_tokens.dart';
 import '../../core/crypto/key_manager.dart';
+import '../../core/i18n/app_locale.dart';
+import '../../core/i18n/app_strings.dart';
+import '../../core/utils/memoria_feedback.dart';
+import '../../core/utils/motion.dart';
 import '../../data/datasources/local_database.dart';
 import '../../data/datasources/preferences.dart';
 import '../../data/migration/legacy_bridge.dart';
@@ -39,18 +48,66 @@ class LegacyMigrationScreen extends StatefulWidget {
   State<LegacyMigrationScreen> createState() => _LegacyMigrationScreenState();
 }
 
-class _LegacyMigrationScreenState extends State<LegacyMigrationScreen> {
+/// Yalnızca görsel durum: hangi yerelleştirilmiş aşama metni gösterilecek?
+enum _MigrationStage { checking, importing }
+
+/// Tema dışı küçük ölçülerin tek kaynağı (tipografi ve ilerleme şekli).
+const double _kBrandTitleSize = 18;
+const double _kBrandSubtitleSize = 12;
+const double _kStatusTitleSize = 16;
+const double _kHintSize = 13;
+const double _kErrorSize = 11;
+const double _kProgressRadius = 3;
+const double _kShimmerRadius = 4;
+
+class _LegacyMigrationScreenState extends State<LegacyMigrationScreen>
+    with SingleTickerProviderStateMixin {
   WebViewController? _controller;
   final Completer<LegacyWebExport> _export = Completer<LegacyWebExport>();
   MigrationResult? _result;
-  String? _stage;
+  _MigrationStage? _stage;
   bool _done = false;
+
+  /// Tercih edilen dil okunana kadar güvenli Türkçe varsayılan.
+  AppStrings _strings = const AppStrings(AppLocale.fallback);
+
+  late final AnimationController _shimmer;
+  late final CurvedAnimation _shimmerCurve;
 
   @override
   void initState() {
     super.initState();
-    _stage = 'Eski veri kontrol ediliyor…';
+    _stage = _MigrationStage.checking;
+    _shimmer = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1400),
+    );
+    _shimmerCurve = CurvedAnimation(parent: _shimmer, curve: Curves.easeInOut);
+    unawaited(_loadStrings());
     unawaited(_start());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (reduceMotion(context) || _result != null) {
+      _shimmer.stop();
+    } else if (!_shimmer.isAnimating) {
+      _shimmer.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _shimmer.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadStrings() async {
+    final String? language =
+        await widget.preferences.read(AppConstants.prefLanguage);
+    if (!mounted) return;
+    setState(() => _strings = AppStrings(language ?? AppLocale.fallback));
   }
 
   Future<void> _start() async {
@@ -85,7 +142,7 @@ class _LegacyMigrationScreenState extends State<LegacyMigrationScreen> {
     if (!mounted) return;
     setState(() {
       _controller = controller;
-      _stage = 'Notların aktarılıyor…';
+      _stage = _MigrationStage.importing;
     });
     // WebViewWidget'ın bağlanması için bir frame beklenir.
     await Future<void>.delayed(Duration.zero);
@@ -108,7 +165,9 @@ class _LegacyMigrationScreenState extends State<LegacyMigrationScreen> {
     try {
       export = await _export.future.timeout(const Duration(seconds: 25));
     } on Object catch (error) {
-      export = LegacyWebExport(error: 'Eski veri okunamadı: $error');
+      export = LegacyWebExport(
+        error: _strings.migrationReadError(error.toString()),
+      );
     }
 
     // Eski Capacitor deposu hiç yoksa (temiz kurulum) geçici WebView'in
@@ -141,6 +200,7 @@ class _LegacyMigrationScreenState extends State<LegacyMigrationScreen> {
     setState(() {
       _result = result;
       _stage = null;
+      _shimmer.stop();
     });
 
     if (result.isSuccess) {
@@ -158,75 +218,313 @@ class _LegacyMigrationScreenState extends State<LegacyMigrationScreen> {
   /// Kullanıcı "yedeği içe aktar" yolunu seçtiğinde bayrağı kendisi onaylar.
   /// Böylece bir sonraki açılışta ekran tekrar çıkmaz; eski veri silinmez.
   Future<void> _continueManually() async {
+    MemoriaFeedback.selection();
     await widget.preferences.write(AppConstants.prefMigratedV3, 'true');
     await _finish(const MigrationResult(MigrationStatus.noLegacyData));
   }
 
   @override
   Widget build(BuildContext context) {
+    final ThemeTokens tokens = AppThemes.midnight;
+    final ThemeData theme = tokens.toThemeData();
+    final AppStrings strings = _strings;
     final MigrationResult? result = _result;
     final bool failed = result != null && !result.isSuccess;
+    final bool loading = result == null;
 
-    return Scaffold(
-      body: Stack(
-        children: <Widget>[
-          // JS'nin çalışması için WebView ağaçta olmalı; kullanıcıya görünmez.
-          if (_controller != null)
-            Opacity(
-              opacity: 0,
-              child: SizedBox(
-                width: 1,
-                height: 1,
-                child: WebViewWidget(controller: _controller!),
-              ),
-            ),
-          Center(
-            child: Padding(
-              padding: const EdgeInsets.all(32),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  if (result == null)
-                    const CircularProgressIndicator()
-                  else
-                    Icon(
-                      failed
-                          ? Icons.warning_amber_rounded
-                          : Icons.check_circle_outline,
-                      size: 44,
-                      color: failed ? Colors.orange : Colors.green,
+    final String statusText = switch (_stage) {
+      _MigrationStage.checking => strings.migrationChecking,
+      _MigrationStage.importing => strings.migrationImporting,
+      null => failed ? strings.migrationFailed : strings.migrationSuccess,
+    };
+
+    // Aşırı erişilebilirlik ölçeğinde Even'ın taşmaması için üst sınır.
+    final TextScaler scaler = MediaQuery.textScalerOf(context).clamp(
+      minScaleFactor: .85,
+      maxScaleFactor: 1.35,
+    );
+
+    return Theme(
+      data: theme,
+      child: MediaQuery(
+        data: MediaQuery.of(context).copyWith(textScaler: scaler),
+        child: Scaffold(
+          backgroundColor: tokens.appBg,
+          body: SafeArea(
+            child: Stack(
+              children: <Widget>[
+                // JS'nin çalışması için WebView ağaçta olmalı; kullanıcıya görünmez.
+                if (_controller != null)
+                  Opacity(
+                    opacity: 0,
+                    child: SizedBox(
+                      width: 1,
+                      height: 1,
+                      child: WebViewWidget(controller: _controller!),
                     ),
-                  const SizedBox(height: 20),
-                  Text(
-                    _stage ??
-                        (failed
-                            ? 'Eski notlar okunamadı. Verilerin silinmedi.'
-                            : 'Notların aktarıldı ✓'),
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(fontSize: 16),
                   ),
-                  if (failed) ...<Widget>[
-                    const SizedBox(height: 10),
-                    const Text(
-                      'Eski uygulamadan aldığın JSON yedeğini Ayarlar → Yedek '
-                      'içe aktar ile yükleyebilirsin.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 13, color: Colors.grey),
-                    ),
-                    if (result.message != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 8),
-                        child: Text(
-                          result.message!,
-                          textAlign: TextAlign.center,
-                          style:
-                              const TextStyle(fontSize: 11, color: Colors.grey),
+                Positioned.fill(
+                  child: Center(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                        vertical: 24,
+                      ),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          maxWidth: MemoriaGeometry.noticeMaxWidth,
+                        ),
+                        child: _progressCard(
+                          context: context,
+                          tokens: tokens,
+                          theme: theme,
+                          strings: strings,
+                          loading: loading,
+                          failed: failed,
+                          statusText: statusText,
+                          message: result?.message,
                         ),
                       ),
-                    const SizedBox(height: 16),
-                    FilledButton(
-                      onPressed: _continueManually,
-                      child: const Text('Uygulamaya geç ve yedeği içe aktar'),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _brandHeader(ThemeTokens tokens, AppStrings strings) {
+    return Row(
+      children: <Widget>[
+        Container(
+          width: 42,
+          height: 42,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: <Color>[tokens.highlight, tokens.accentStrong],
+            ),
+            boxShadow: <BoxShadow>[
+              BoxShadow(
+                color: tokens.highlight.withOpacity(.28),
+                blurRadius: 14,
+              ),
+            ],
+          ),
+          child: Icon(
+            Icons.auto_stories_rounded,
+            size: 20,
+            color: ThemeAccents.accessibleAccentFill(tokens.id).color,
+          ),
+        ),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                AppConstants.appName,
+                style: TextStyle(
+                  color: tokens.foreground,
+                  fontSize: _kBrandTitleSize,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -.2,
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                strings.migrationHeaderSubtitle,
+                style: TextStyle(
+                  color: tokens.secondaryText,
+                  fontSize: _kBrandSubtitleSize,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _progressCard({
+    required BuildContext context,
+    required ThemeTokens tokens,
+    required ThemeData theme,
+    required AppStrings strings,
+    required bool loading,
+    required bool failed,
+    required String statusText,
+    required String? message,
+  }) {
+    final Color statusColor = loading
+        ? tokens.highlight
+        : failed
+            ? tokens.danger
+            : MemoriaSemanticColors.success(tokens.id);
+    final IconData statusIcon = loading
+        ? Icons.auto_stories_rounded
+        : failed
+            ? Icons.warning_amber_rounded
+            : Icons.check_circle_outline;
+
+    return AnimatedContainer(
+      duration: motionDuration(context, MemoriaGeometry.cardOpacity),
+      curve: smoothOutCurve,
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(MemoriaGeometry.modalRadius),
+        border: Border.all(
+          color: failed ? tokens.danger.withOpacity(.45) : tokens.accentBorder,
+        ),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: <Color>[tokens.cardBg, tokens.cardBgFocus],
+        ),
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: failed
+                ? tokens.danger.withOpacity(.12)
+                : tokens.cardShadowFocus,
+            blurRadius: 24,
+            offset: const Offset(0, 10),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          _brandHeader(tokens, strings),
+          const SizedBox(height: 20),
+          Divider(color: tokens.navBorder, height: 1),
+          const SizedBox(height: 20),
+          Semantics(
+            container: true,
+            liveRegion: true,
+            label:
+                failed && message != null ? '$statusText $message' : statusText,
+            child: ExcludeSemantics(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Center(
+                    child: AnimatedContainer(
+                      duration: motionDuration(
+                        context,
+                        MemoriaGeometry.successPop,
+                      ),
+                      curve: smoothOutCurve,
+                      width: 52,
+                      height: 52,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: loading
+                            ? tokens.accentSoft
+                            : statusColor.withOpacity(.14),
+                        border: Border.all(color: statusColor.withOpacity(.4)),
+                      ),
+                      child: loading
+                          ? Icon(
+                              statusIcon,
+                              size: 24,
+                              color: tokens.highlight,
+                            )
+                          : Icon(statusIcon, size: 26, color: statusColor),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    statusText,
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                          color: statusColor,
+                          fontWeight: FontWeight.w600,
+                        ) ??
+                        TextStyle(
+                          color: statusColor,
+                          fontSize: _kStatusTitleSize,
+                          fontWeight: FontWeight.w600,
+                        ),
+                  ),
+                  if (loading) ...<Widget>[
+                    const SizedBox(height: 18),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(_kProgressRadius),
+                      child: LinearProgressIndicator(
+                        minHeight: 4,
+                        value: reduceMotion(context) ? .45 : null,
+                        backgroundColor: tokens.accentSoft,
+                        valueColor:
+                            AlwaysStoppedAnimation<Color>(tokens.highlight),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    _shimmerBars(context, tokens),
+                  ],
+                  if (failed) ...<Widget>[
+                    const SizedBox(height: 18),
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: tokens.danger.withOpacity(.08),
+                        borderRadius: BorderRadius.circular(
+                          MemoriaGeometry.modalRadiusCompact * .7,
+                        ),
+                        border: Border.all(
+                          color: tokens.danger.withOpacity(.28),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
+                          Text(
+                            strings.migrationBackupHint,
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                                  color: tokens.secondaryText,
+                                ) ??
+                                TextStyle(
+                                  color: tokens.secondaryText,
+                                  fontSize: _kHintSize,
+                                ),
+                          ),
+                          if (message != null) ...<Widget>[
+                            const SizedBox(height: 10),
+                            Text(
+                              message,
+                              key: const Key('migration_error_detail'),
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                    color: tokens.danger,
+                                  ) ??
+                                  TextStyle(
+                                    color: tokens.danger,
+                                    fontSize: _kErrorSize,
+                                  ),
+                            ),
+                          ],
+                          const SizedBox(height: 16),
+                          FilledButton(
+                            onPressed: _continueManually,
+                            style: FilledButton.styleFrom(
+                              backgroundColor: tokens.danger,
+                              foregroundColor: theme.colorScheme.onError,
+                              minimumSize: const Size(
+                                0,
+                                MemoriaGeometry.minimumTouchTarget,
+                              ),
+                            ),
+                            child: Text(strings.migrationContinue),
+                          ),
+                        ],
+                      ),
                     ),
                   ],
                 ],
@@ -234,6 +532,57 @@ class _LegacyMigrationScreenState extends State<LegacyMigrationScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _shimmerBars(BuildContext context, ThemeTokens tokens) {
+    final bool still = reduceMotion(context);
+    return AnimatedBuilder(
+      animation: _shimmer,
+      builder: (BuildContext context, Widget? child) {
+        final double shift = still ? 0 : _shimmerCurve.value * 2 - 1;
+        return Column(
+          children: <Widget>[
+            _shimmerLine(tokens, widthFactor: .94, shift: shift),
+            const SizedBox(height: 8),
+            _shimmerLine(tokens, widthFactor: .68, shift: shift),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _shimmerLine(
+    ThemeTokens tokens, {
+    required double widthFactor,
+    required double shift,
+  }) {
+    return FractionallySizedBox(
+      widthFactor: widthFactor,
+      child: Container(
+        height: 8,
+        decoration: BoxDecoration(
+          color: tokens.cardBgFocus,
+          borderRadius: BorderRadius.circular(_kShimmerRadius),
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(_kShimmerRadius),
+          child: ShaderMask(
+            blendMode: BlendMode.srcATop,
+            shaderCallback: (Rect bounds) => LinearGradient(
+              begin: Alignment(shift - .8, 0),
+              end: Alignment(shift + .8, 0),
+              colors: <Color>[
+                tokens.cardBgFocus,
+                tokens.accentSoft.withOpacity(.95),
+                tokens.cardBgFocus,
+              ],
+              stops: const <double>[0, .5, 1],
+            ).createShader(bounds),
+            child: Container(color: tokens.cardBgFocus),
+          ),
+        ),
       ),
     );
   }

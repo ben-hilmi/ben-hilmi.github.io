@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import 'memoria_geometry.dart';
+import 'theme_accents.dart';
+
 /// Yayınlanan v120 (18.11.2026 AAB) `index-C9dYWbyD.js` çıktısının Flutter
 /// karşılığı. Renkler derivative değil, bundle içindeki `Kr` token
 /// sözlüğünden birebir alınmıştır.
@@ -125,43 +128,318 @@ class ThemeTokens {
   Color get focusOutline =>
       id == 'sage' ? _mix(highlight, const Color(0xFFFFFFFF), .7) : highlight;
 
+  /// Tema belirteçlerinden tam bir Material 3 şeması üretir.
+  ///
+  /// Web'deki yalnızca birkaç renk değil, tüm etkileşim yüzeyleri (buton,
+  /// anahtar, alan, ilerleme, dialog, sheet) aynı aksandan türetilir. Böylece
+  /// standart Material widget'ları uygulamanın geri kalanıyla aynı dili
+  /// konuşur; `accessibleAccentFill` kontrastı garanti eder.
   ThemeData toThemeData() {
     final Brightness brightness = isDark ? Brightness.dark : Brightness.light;
+    final Color onAccent = ThemeAccents.accessibleAccentFill(id).color;
+    final ColorScheme scheme = ColorScheme.fromSeed(
+      seedColor: highlight,
+      brightness: brightness,
+    ).copyWith(
+      primary: highlight,
+      onPrimary: onAccent,
+      primaryContainer: accentSoft,
+      onPrimaryContainer: entryText,
+      secondary: highlight,
+      onSecondary: onAccent,
+      secondaryContainer: accentSoft,
+      onSecondaryContainer: entryText,
+      tertiary: foreground,
+      onTertiary: onAccent,
+      surface: cardBg,
+      onSurface: entryText,
+      onSurfaceVariant: secondaryText,
+      surfaceContainerLowest: cardBgFocus,
+      surfaceContainerLow: cardBg,
+      surfaceContainer: cardBg,
+      surfaceContainerHigh: cardBgFocus,
+      surfaceContainerHighest: cardBgFocus,
+      outline: navBorder,
+      outlineVariant: cardBorder,
+      error: danger,
+      onError: brightness == Brightness.dark
+          ? const Color(0xFF1A0B08)
+          : Colors.white,
+      errorContainer: danger.withOpacity(.12),
+      onErrorContainer: danger,
+      shadow: cardShadow,
+      scrim: appBg,
+    );
+
+    final BorderRadius controlRadius =
+        BorderRadius.circular(MemoriaGeometry.modalRadiusCompact * .7);
+    final ButtonStyle filledStyle = ButtonStyle(
+      minimumSize: WidgetStateProperty.all(
+        const Size(88, MemoriaGeometry.minimumTouchTarget),
+      ),
+      shape: WidgetStateProperty.all(
+        RoundedRectangleBorder(borderRadius: controlRadius),
+      ),
+      padding: WidgetStateProperty.all(
+        const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+      ),
+      backgroundColor: WidgetStateProperty.resolveWith<Color>(
+        (Set<WidgetState> states) =>
+            states.contains(WidgetState.disabled) ? accentSoft : highlight,
+      ),
+      foregroundColor: WidgetStateProperty.resolveWith<Color>(
+        (Set<WidgetState> states) =>
+            states.contains(WidgetState.disabled) ? secondaryText : onAccent,
+      ),
+      overlayColor: WidgetStateProperty.all(onAccent.withOpacity(.12)),
+      elevation: WidgetStateProperty.resolveWith<double>(
+        (Set<WidgetState> states) =>
+            states.contains(WidgetState.pressed) ? 0 : 1,
+      ),
+      shadowColor: WidgetStateProperty.all(cardShadowFocus),
+      textStyle: WidgetStateProperty.all(
+        _outfit(color: onAccent, weight: 600).copyWith(fontSize: 14),
+      ),
+    );
+    final ButtonStyle outlinedStyle = ButtonStyle(
+      minimumSize: WidgetStateProperty.all(
+        const Size(88, MemoriaGeometry.minimumTouchTarget),
+      ),
+      shape: WidgetStateProperty.all(
+        RoundedRectangleBorder(borderRadius: controlRadius),
+      ),
+      side: WidgetStateProperty.all(BorderSide(color: accentBorder)),
+      foregroundColor: WidgetStateProperty.all(foreground),
+      overlayColor: WidgetStateProperty.all(accentSoft),
+      padding: WidgetStateProperty.all(
+        const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+      ),
+      textStyle: WidgetStateProperty.all(
+        _outfit(color: foreground, weight: 600).copyWith(fontSize: 14),
+      ),
+    );
+    final ButtonStyle textStyle = ButtonStyle(
+      minimumSize: WidgetStateProperty.all(
+        const Size(88, MemoriaGeometry.minimumTouchTarget),
+      ),
+      shape: WidgetStateProperty.all(
+        RoundedRectangleBorder(borderRadius: controlRadius),
+      ),
+      foregroundColor: WidgetStateProperty.all(foreground),
+      overlayColor: WidgetStateProperty.all(accentSoft),
+      padding: WidgetStateProperty.all(
+        const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      ),
+      textStyle: WidgetStateProperty.all(
+        _outfit(color: foreground, weight: 600).copyWith(fontSize: 13),
+      ),
+    );
+
     return ThemeData(
       useMaterial3: true,
       brightness: brightness,
       scaffoldBackgroundColor: appBg,
-      colorScheme: ColorScheme(
-        brightness: brightness,
-        primary: highlight,
-        onPrimary: isDark ? const Color(0xFF0A0A0F) : Colors.white,
-        secondary: highlight,
-        onSecondary: isDark ? const Color(0xFF0A0A0F) : Colors.white,
-        surface: cardBg,
-        onSurface: entryText,
-        error: danger,
-        onError: Colors.white,
-      ),
+      canvasColor: cardBg,
+      colorScheme: scheme,
       cardColor: cardBg,
       dividerColor: navBorder,
+      hintColor: inputPlaceholder,
+      hoverColor: accentSoft,
+      focusColor: focusOutline.withOpacity(.18),
       // Vite `reset.css:2-8` + `AppViewport.jsx:30`: Outfit Variable,
       // font-weight 100–900. Flutter'da değişken font `fontVariations` ile
       // aynı ağırlık aralığını üretir; `Text` stilleri DefaultTextStyle
       // üzerinden bu aileyi devralır.
       textTheme: TextTheme(
-        bodyLarge: _outfit(color: entryText, weight: 400),
-        bodyMedium: _outfit(color: entryText, weight: 400),
-        bodySmall: _outfit(color: secondaryText, weight: 400),
+        displayLarge: _outfit(color: dateText, weight: 800),
+        displayMedium: _outfit(color: dateText, weight: 800),
+        displaySmall: _outfit(color: dateText, weight: 700),
+        headlineLarge: _outfit(color: dateText, weight: 700),
+        headlineMedium: _outfit(color: dateText, weight: 700),
+        headlineSmall: _outfit(color: dateText, weight: 600),
         titleLarge: _outfit(color: dateText, weight: 600),
         titleMedium: _outfit(color: dateText, weight: 600),
         titleSmall: _outfit(color: dateText, weight: 600),
+        bodyLarge: _outfit(color: entryText, weight: 400),
+        bodyMedium: _outfit(color: entryText, weight: 400),
+        bodySmall: _outfit(color: secondaryText, weight: 400),
         labelLarge: _outfit(color: entryText, weight: 600),
         labelMedium: _outfit(color: secondaryText, weight: 600),
         labelSmall: _outfit(color: secondaryText, weight: 500),
       ),
       fontFamily: 'Outfit',
+      elevatedButtonTheme: ElevatedButtonThemeData(style: filledStyle),
+      filledButtonTheme: FilledButtonThemeData(style: filledStyle),
+      outlinedButtonTheme: OutlinedButtonThemeData(style: outlinedStyle),
+      textButtonTheme: TextButtonThemeData(style: textStyle),
+      iconButtonTheme: IconButtonThemeData(
+        style: ButtonStyle(
+          minimumSize: WidgetStateProperty.all(
+            const Size.square(MemoriaGeometry.minimumTouchTarget),
+          ),
+          foregroundColor: WidgetStateProperty.all(foreground),
+          overlayColor: WidgetStateProperty.all(accentSoft),
+          shape: WidgetStateProperty.all(const CircleBorder()),
+        ),
+      ),
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
+        backgroundColor: highlight,
+        foregroundColor: onAccent,
+        elevation: 0,
+        focusElevation: 0,
+        hoverElevation: 0,
+        highlightElevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(MemoriaGeometry.fabRadius),
+          side: BorderSide(color: accentBorder),
+        ),
+      ),
+      switchTheme: SwitchThemeData(
+        thumbColor: WidgetStateProperty.resolveWith<Color>(
+          (Set<WidgetState> states) =>
+              states.contains(WidgetState.selected) ? onAccent : cardBgFocus,
+        ),
+        trackColor: WidgetStateProperty.resolveWith<Color>(
+          (Set<WidgetState> states) =>
+              states.contains(WidgetState.selected) ? highlight : navBorder,
+        ),
+        trackOutlineColor: WidgetStateProperty.all(cardBorder),
+        overlayColor: WidgetStateProperty.all(accentSoft),
+      ),
+      checkboxTheme: CheckboxThemeData(
+        fillColor: WidgetStateProperty.resolveWith<Color>(
+          (Set<WidgetState> states) =>
+              states.contains(WidgetState.selected) ? highlight : cardBgFocus,
+        ),
+        checkColor: WidgetStateProperty.all(onAccent),
+        side: BorderSide(color: navBorder),
+        shape: RoundedRectangleBorder(borderRadius: controlRadius),
+      ),
+      radioTheme: RadioThemeData(
+        fillColor: WidgetStateProperty.resolveWith<Color>(
+          (Set<WidgetState> states) =>
+              states.contains(WidgetState.selected) ? highlight : navBorder,
+        ),
+        overlayColor: WidgetStateProperty.all(accentSoft),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: inputFocusBg,
+        hintStyle: _outfit(color: inputPlaceholder, weight: 400)
+            .copyWith(fontSize: 14),
+        labelStyle: _outfit(color: secondaryText, weight: 500),
+        floatingLabelStyle: _outfit(color: highlight, weight: 600),
+        errorStyle: _outfit(color: danger, weight: 500).copyWith(fontSize: 12),
+        helperStyle:
+            _outfit(color: secondaryText, weight: 400).copyWith(fontSize: 12),
+        prefixIconColor: secondaryText,
+        suffixIconColor: secondaryText,
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        border: _fieldBorder(cardBorder),
+        enabledBorder: _fieldBorder(cardBorder),
+        focusedBorder: _fieldBorder(accentBorder, width: 1.4),
+        errorBorder: _fieldBorder(danger),
+        focusedErrorBorder: _fieldBorder(danger, width: 1.4),
+      ),
+      progressIndicatorTheme: ProgressIndicatorThemeData(
+        color: highlight,
+        linearTrackColor: accentSoft,
+        circularTrackColor: accentSoft,
+        linearMinHeight: 3,
+      ),
+      cardTheme: CardTheme(
+        color: cardBg,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        margin: EdgeInsets.zero,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(MemoriaGeometry.cardRadius),
+          side: BorderSide(color: cardBorder),
+        ),
+      ),
+      dialogTheme: DialogTheme(
+        backgroundColor: modalBg,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(MemoriaGeometry.modalRadius),
+          side: BorderSide(color: accentBorder),
+        ),
+        titleTextStyle:
+            _outfit(color: dateText, weight: 700).copyWith(fontSize: 20),
+        contentTextStyle:
+            _outfit(color: secondaryText, weight: 400).copyWith(fontSize: 14),
+        actionsPadding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: modalBg,
+        modalBackgroundColor: modalBg,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        modalElevation: 0,
+        showDragHandle: true,
+        dragHandleColor: navBorder,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(MemoriaGeometry.modalRadius),
+          ),
+        ),
+        constraints: const BoxConstraints(maxHeight: 720),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        backgroundColor: cardBgFocus,
+        contentTextStyle: _outfit(color: entryText, weight: 500),
+        actionTextColor: highlight,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: controlRadius),
+        elevation: 4,
+      ),
+      listTileTheme: ListTileThemeData(
+        iconColor: highlight,
+        textColor: entryText,
+        titleTextStyle:
+            _outfit(color: entryText, weight: 600).copyWith(fontSize: 14),
+        subtitleTextStyle:
+            _outfit(color: secondaryText, weight: 400).copyWith(fontSize: 12),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        shape: RoundedRectangleBorder(borderRadius: controlRadius),
+      ),
+      textSelectionTheme: TextSelectionThemeData(
+        cursorColor: caret ?? highlight,
+        selectionColor: accentSoft,
+        selectionHandleColor: highlight,
+      ),
+      dividerTheme: DividerThemeData(color: navBorder, space: 1, thickness: 1),
+      tooltipTheme: TooltipThemeData(
+        decoration: BoxDecoration(
+          color: cardBgFocus,
+          borderRadius: controlRadius,
+          border: Border.all(color: accentBorder),
+        ),
+        textStyle:
+            _outfit(color: entryText, weight: 500).copyWith(fontSize: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      ),
+      appBarTheme: AppBarTheme(
+        backgroundColor: appBg,
+        surfaceTintColor: Colors.transparent,
+        foregroundColor: foreground,
+        elevation: 0,
+        centerTitle: true,
+        titleTextStyle:
+            _outfit(color: dateText, weight: 600).copyWith(fontSize: 17),
+        iconTheme: IconThemeData(color: foreground, size: 22),
+      ),
     );
   }
+
+  OutlineInputBorder _fieldBorder(Color color, {double width = 1}) =>
+      OutlineInputBorder(
+        borderRadius:
+            BorderRadius.circular(MemoriaGeometry.modalRadiusCompact * .6),
+        borderSide: BorderSide(color: color, width: width),
+      );
 }
 
 /// Outfit Variable için ağırlık + değişken eksen ayarını birlikte uygular.
@@ -224,7 +502,7 @@ abstract final class AppThemes {
     cardShadowFocus: const Color(0x47000000),
     cardBlur: 0,
     dateText: const Color(0xFFEAF5EC),
-    dayText: _rgba(_sageAccent, .75),
+    dayText: _rgba(_sageAccent, .82),
     entryBg: _rgba(_sageAccent, .06),
     entryBorder: _rgba(_sageAccent, .12),
     entryText: const Color(0xFFEAF5EC),
@@ -264,7 +542,7 @@ abstract final class AppThemes {
     cardShadowFocus: const Color(0x14413264),
     cardBlur: 0,
     dateText: _rgba(0x1E143C, .9),
-    dayText: _rgba(0x503C8C, .72),
+    dayText: _rgba(0x503C8C, .85),
     entryBg: const Color(0x40FFFFFF),
     entryBorder: _rgba(_lightAccent, .25),
     entryText: _rgba(0x0A0814, .98),
@@ -386,7 +664,7 @@ abstract final class AppThemes {
     cardShadowFocus: const Color(0x1A4B371C),
     cardBlur: 16,
     dateText: _rgba(0x272118, .96),
-    dayText: _rgba(0x5B4C36, .72),
+    dayText: _rgba(0x5B4C36, .85),
     entryBg: _rgba(0xFFFBF1, .76),
     entryBorder: _rgba(0xFFFDF6, .95),
     entryText: _rgba(0x231E17, .98),

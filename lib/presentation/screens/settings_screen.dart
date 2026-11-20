@@ -13,6 +13,8 @@ import '../../core/error/safe_mode.dart';
 import '../../core/i18n/app_strings.dart';
 import '../../core/i18n/backup_strings.dart';
 import '../../core/i18n/lock_strings.dart';
+import '../../core/utils/memoria_feedback.dart';
+import '../../core/utils/motion.dart';
 import '../../data/datasources/preferences.dart';
 import '../../domain/repositories/ad_repository.dart';
 import '../../domain/repositories/iap_repository.dart';
@@ -57,7 +59,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late String _language;
   bool _soundEnabled = true;
   bool _hapticsEnabled = true;
-  late final Future<bool> _hasPin;
+  Future<_SecuritySummary> _securitySummary =
+      Future<_SecuritySummary>.value(_SecuritySummary.empty);
   String? _message;
   Timer? _messageTimer;
 
@@ -65,8 +68,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   void initState() {
     super.initState();
     _language = widget.currentLanguage;
-    // Rebuild'lerde yeni future üretilmesin; PIN satırı titremesin.
-    _hasPin = context.read<SecurityRepository>().hasPin();
+    // Rebuild'lerde yeni future üretilmesin; PIN/kilit satırları titremesin.
+    _securitySummary = _readSecuritySummary();
     unawaited(_loadFeedbackPreferences());
   }
 
@@ -82,19 +85,37 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   final BackupFileService _backupFiles = PlatformBackupFileService();
 
+  Future<_SecuritySummary> _readSecuritySummary() async {
+    final SecurityRepository security = context.read<SecurityRepository>();
+    final bool hasPin = await security.hasPin();
+    final Duration timeout = await security.lockTimeout();
+    return _SecuritySummary(hasPin: hasPin, timeout: timeout);
+  }
+
+  void _refreshSecuritySummary() {
+    setState(() {
+      _securitySummary = _readSecuritySummary();
+    });
+  }
+
   Future<void> _loadFeedbackPreferences() async {
     final PreferencesStore prefs = context.read<PreferencesStore>();
     final String? sound = await prefs.read(AppConstants.prefSoundEnabled);
     final String? haptics = await prefs.read(AppConstants.prefHapticsEnabled);
+    final bool hapticsEnabled = haptics != '0';
+    MemoriaFeedback.enabled = hapticsEnabled;
     if (!mounted) return;
     setState(() {
       _soundEnabled = sound != '0';
-      _hapticsEnabled = haptics != '0';
+      _hapticsEnabled = hapticsEnabled;
     });
   }
 
   Future<void> _setFeedbackPreference(String key, bool value) async {
-    HapticFeedback.selectionClick();
+    if (key == AppConstants.prefHapticsEnabled) {
+      MemoriaFeedback.enabled = value;
+    }
+    MemoriaFeedback.selection();
     setState(() {
       if (key == AppConstants.prefSoundEnabled) {
         _soundEnabled = value;
@@ -115,8 +136,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   void _close() {
-    HapticFeedback.lightImpact();
+    MemoriaFeedback.light();
     Navigator.of(context).pop();
+  }
+
+  String _timeoutLabel(Duration timeout) {
+    switch (timeout.inMinutes) {
+      case 0:
+        return _s.immediately;
+      case 1:
+        return _s.oneMinute;
+      case 5:
+        return _s.fiveMinutes;
+      case 15:
+        return _s.fifteenMinutes;
+      default:
+        return _s.immediately;
+    }
   }
 
   @override
@@ -140,19 +176,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 closeLabel: _s.close,
                 onClose: _close,
               ),
-              if (_message != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text(
-                    _message!,
-                    key: const Key('settings_message'),
-                    style: TextStyle(
-                      color: t.secondaryText,
-                      fontSize: 12,
-                      height: 1.4,
-                    ),
-                  ),
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: AnimatedSwitcher(
+                  duration: motionDuration(context, MemoriaGeometry.toastIn),
+                  switchInCurve: motionCurve(context, smoothOutCurve),
+                  switchOutCurve: motionCurve(context, smoothOutCurve),
+                  child: _message == null
+                      ? const SizedBox.shrink(
+                          key: ValueKey<String>('settings_message_empty'),
+                        )
+                      : Text(
+                          _message!,
+                          key: const Key('settings_message'),
+                          style: TextStyle(
+                            color: t.secondaryText,
+                            fontSize: 12,
+                            height: 1.4,
+                          ),
+                        ),
                 ),
+              ),
               const SizedBox(height: 10),
               Expanded(
                 child: ListView(
@@ -244,7 +288,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 tokens: t,
                 selected: code == _language,
                 onTap: () {
-                  HapticFeedback.selectionClick();
+                  MemoriaFeedback.selection();
                   Navigator.of(context).pop<String>(code);
                 },
               ),
@@ -308,13 +352,39 @@ class _SettingsScreenState extends State<SettingsScreen> {
           onSelect: (LockMode mode) => _selectLockMode(t, mode),
         ),
         Divider(color: t.extras.cardHeaderBorder, height: 12),
-        FutureBuilder<bool>(
-          future: _hasPin,
-          builder: (BuildContext context, AsyncSnapshot<bool> snapshot) {
-            final bool hasPin = snapshot.data ?? false;
+        FutureBuilder<_SecuritySummary>(
+          future: _securitySummary,
+          builder:
+              (BuildContext context, AsyncSnapshot<_SecuritySummary> snapshot) {
+            if (snapshot.connectionState == ConnectionState.waiting) {
+              return Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Center(
+                  child: SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: t.highlight,
+                    ),
+                  ),
+                ),
+              );
+            }
+            if (snapshot.hasError) {
+              return Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Text(
+                  _s.errorGeneric,
+                  style: TextStyle(color: t.danger, fontSize: 12),
+                ),
+              );
+            }
+            final _SecuritySummary summary =
+                snapshot.data ?? _SecuritySummary.empty;
             return Column(
               children: <Widget>[
-                if (hasPin)
+                if (summary.hasPin)
                   _ActionRow(
                     key: const Key('security_pin_toggle'),
                     tokens: t,
@@ -328,8 +398,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   tokens: t,
                   icon: Icons.timer_outlined,
                   title: _s.backgroundLock,
-                  trailing: _s.immediately,
-                  onTap: () => _showTimeoutDialog(t, security),
+                  trailing: _timeoutLabel(summary.timeout),
+                  onTap: () => _showTimeoutDialog(t, security, summary.timeout),
                 ),
               ],
             );
@@ -393,6 +463,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       final String? pin = await _showPinDialog(t);
       if (pin == null || !mounted) return;
       context.read<LockBloc>().add(LockPinCreated(pin));
+      _refreshSecuritySummary();
     }
     // PIN, cihaz kilidine geçerken veya kapatırken kurtarma amacıyla korunur.
     context.read<LockBloc>().add(LockModeSelected(mode));
@@ -455,6 +526,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
     if (ok == true && mounted) {
       context.read<LockBloc>().add(const LockPinCleared());
+      _refreshSecuritySummary();
       _showMessage(_s.pinOff);
     }
   }
@@ -462,9 +534,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _showTimeoutDialog(
     ThemeTokens t,
     SecurityRepository security,
+    Duration current,
   ) async {
-    final Duration current = await security.lockTimeout();
-    if (!mounted) return;
     final int currentMinutes = current.inMinutes;
     final int? choice = await showMemoriaDialog<int>(
       context: context,
@@ -483,6 +554,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
     if (choice == null) return;
     await security.setLockTimeout(Duration(minutes: choice));
+    _refreshSecuritySummary();
   }
 
   // ---------------------------------------------------------------------------
@@ -502,7 +574,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             key: const Key('settings_open_guide'),
             borderRadius: BorderRadius.circular(12),
             onTap: () {
-              HapticFeedback.mediumImpact();
+              MemoriaFeedback.medium();
               Navigator.of(context).pop();
               widget.onOpenGuide?.call();
             },
@@ -744,7 +816,7 @@ class _LockModeTile extends StatelessWidget {
           onTap: disabled
               ? null
               : () {
-                  HapticFeedback.selectionClick();
+                  MemoriaFeedback.selection();
                   onTap();
                 },
           borderRadius: BorderRadius.circular(12),
@@ -978,58 +1050,67 @@ class _ThemeTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: selected ? tokens.accentSoft : tokens.cardBg,
-      borderRadius: BorderRadius.circular(12),
-      child: InkWell(
-        key: Key('theme_${theme.id}'),
-        borderRadius: BorderRadius.circular(12),
-        onTap: () {
-          HapticFeedback.selectionClick();
-          if (unlocked) {
-            context.read<ThemeBloc>().add(ThemeSelected(theme.id));
-          } else {
-            _showRewardDialog(context);
-          }
-        },
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: selected
-                  ? tokens.accentStrong
-                  : tokens.extras.cardHeaderBorder,
-              width: selected ? 1.4 : 1,
+    const double radius = MemoriaGeometry.modalRadiusCompact * .6;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: strings.themeLabel(theme.id),
+      child: Material(
+        color: selected ? tokens.accentSoft : tokens.cardBg,
+        borderRadius: BorderRadius.circular(radius),
+        child: InkWell(
+          key: Key('theme_${theme.id}'),
+          borderRadius: BorderRadius.circular(radius),
+          onTap: () {
+            MemoriaFeedback.selection();
+            if (unlocked) {
+              context.read<ThemeBloc>().add(ThemeSelected(theme.id));
+            } else {
+              _showRewardDialog(context);
+            }
+          },
+          child: Container(
+            constraints: const BoxConstraints(
+              minHeight: MemoriaGeometry.minimumTouchTarget,
             ),
-          ),
-          child: Row(
-            children: <Widget>[
-              Icon(
-                _iconFor(theme.id),
-                size: 14,
-                color: selected ? tokens.accentStrong : tokens.secondaryText,
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(radius),
+              border: Border.all(
+                color: selected
+                    ? tokens.accentStrong
+                    : tokens.extras.cardHeaderBorder,
+                width: selected ? 1.4 : 1,
               ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  strings.themeLabel(theme.id),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: selected ? tokens.accentStrong : tokens.entryText,
-                    fontSize: 12,
-                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+            ),
+            child: Row(
+              children: <Widget>[
+                Icon(
+                  _iconFor(theme.id),
+                  size: 14,
+                  color: selected ? tokens.accentStrong : tokens.secondaryText,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    strings.themeLabel(theme.id),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: selected ? tokens.accentStrong : tokens.entryText,
+                      fontSize: 12,
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    ),
                   ),
                 ),
-              ),
-              if (!unlocked)
-                Icon(
-                  Icons.lock_outline_rounded,
-                  size: 12,
-                  color: tokens.secondaryText,
-                ),
-            ],
+                if (!unlocked)
+                  Icon(
+                    Icons.lock_outline_rounded,
+                    size: 12,
+                    color: tokens.secondaryText,
+                  ),
+              ],
+            ),
           ),
         ),
       ),
@@ -1083,39 +1164,52 @@ class _LanguageChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: selected ? tokens.accentSoft : tokens.cardBg,
-      borderRadius: BorderRadius.circular(10),
-      child: InkWell(
-        key: Key('language_$code'),
-        borderRadius: BorderRadius.circular(10),
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(
-              color: selected
-                  ? tokens.accentStrong
-                  : tokens.extras.cardHeaderBorder,
+    const double radius = MemoriaGeometry.modalRadiusCompact * .5;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      child: Material(
+        color: selected ? tokens.accentSoft : tokens.cardBg,
+        borderRadius: BorderRadius.circular(radius),
+        child: InkWell(
+          key: Key('language_$code'),
+          borderRadius: BorderRadius.circular(radius),
+          onTap: onTap,
+          child: Container(
+            constraints: const BoxConstraints(
+              minHeight: MemoriaGeometry.minimumTouchTarget,
             ),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Text(
-                label,
-                style: TextStyle(
-                  color: selected ? tokens.accentStrong : tokens.entryText,
-                  fontSize: 12,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                ),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(radius),
+              border: Border.all(
+                color: selected
+                    ? tokens.accentStrong
+                    : tokens.extras.cardHeaderBorder,
               ),
-              if (selected) ...<Widget>[
-                const SizedBox(width: 5),
-                Icon(Icons.check_rounded, size: 13, color: tokens.accentStrong),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Text(
+                  label,
+                  style: TextStyle(
+                    color: selected ? tokens.accentStrong : tokens.entryText,
+                    fontSize: 12,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  ),
+                ),
+                if (selected) ...<Widget>[
+                  const SizedBox(width: 5),
+                  Icon(
+                    Icons.check_rounded,
+                    size: 13,
+                    color: tokens.accentStrong,
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),
@@ -1141,22 +1235,46 @@ class _ToggleRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: <Widget>[
-        Icon(icon, size: 17, color: tokens.secondaryText),
-        const SizedBox(width: 9),
-        Expanded(
-          child: Text(
-            label,
-            style: TextStyle(color: tokens.entryText, fontSize: 13),
+    final ThemeTokens t = tokens;
+    const double radius = MemoriaGeometry.modalRadiusCompact * .6;
+    return Semantics(
+      container: true,
+      toggled: value,
+      label: label,
+      child: ConstrainedBox(
+        constraints:
+            const BoxConstraints(minHeight: MemoriaGeometry.minimumTouchTarget),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(radius),
+          onTap: () => onChanged(!value),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Row(
+              children: <Widget>[
+                Icon(icon, size: 17, color: t.secondaryText),
+                const SizedBox(width: 9),
+                Expanded(
+                  child: Text(
+                    label,
+                    style: TextStyle(color: t.entryText, fontSize: 13),
+                  ),
+                ),
+                ExcludeSemantics(
+                  child: Switch.adaptive(
+                    value: value,
+                    activeColor: t.highlight,
+                    activeTrackColor: t.highlight.withOpacity(.45),
+                    inactiveThumbColor: t.secondaryText.withOpacity(.85),
+                    inactiveTrackColor:
+                        t.extras.cardHeaderBorder.withOpacity(.8),
+                    onChanged: (_) => onChanged(!value),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
-        Switch(
-          value: value,
-          activeColor: tokens.highlight,
-          onChanged: onChanged,
-        ),
-      ],
+      ),
     );
   }
 }
@@ -1181,63 +1299,76 @@ class _ActionRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bool tappable = onTap != null;
+    const double radius = MemoriaGeometry.modalRadiusCompact * .5;
     return Material(
       color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(10),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: Row(
-            children: <Widget>[
-              Icon(icon, size: 17, color: tokens.highlight),
-              const SizedBox(width: 9),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      title,
-                      style: TextStyle(
-                        color: tokens.entryText,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                    if (subtitle != null)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 3),
-                        child: Text(
-                          subtitle!,
+      child: Semantics(
+        button: tappable,
+        enabled: tappable,
+        label: title,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(radius),
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              minHeight: MemoriaGeometry.minimumTouchTarget,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
+              child: Row(
+                children: <Widget>[
+                  Icon(icon, size: 17, color: tokens.highlight),
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          title,
                           style: TextStyle(
-                            color: tokens.secondaryText,
-                            fontSize: 11,
-                            height: 1.35,
+                            color: tokens.entryText,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500,
                           ),
                         ),
-                      ),
-                  ],
-                ),
-              ),
-              if (trailing != null)
-                Padding(
-                  padding: const EdgeInsets.only(left: 8),
-                  child: Text(
-                    trailing!,
-                    style: TextStyle(
-                      color: tokens.secondaryText,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
+                        if (subtitle != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 3),
+                            child: Text(
+                              subtitle!,
+                              style: TextStyle(
+                                color: tokens.secondaryText,
+                                fontSize: 11,
+                                height: 1.35,
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                   ),
-                ),
-              if (onTap != null)
-                Icon(
-                  Icons.chevron_right_rounded,
-                  size: 16,
-                  color: tokens.secondaryText,
-                ),
-            ],
+                  if (trailing != null)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 8),
+                      child: Text(
+                        trailing!,
+                        style: TextStyle(
+                          color: tokens.secondaryText,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  if (onTap != null)
+                    Icon(
+                      Icons.chevron_right_rounded,
+                      size: 16,
+                      color: tokens.secondaryText,
+                    ),
+                ],
+              ),
+            ),
           ),
         ),
       ),
@@ -1554,4 +1685,14 @@ class _OptionsDialog extends StatelessWidget {
       ],
     );
   }
+}
+
+class _SecuritySummary {
+  const _SecuritySummary({required this.hasPin, required this.timeout});
+
+  final bool hasPin;
+  final Duration timeout;
+
+  static const _SecuritySummary empty =
+      _SecuritySummary(hasPin: false, timeout: Duration.zero);
 }

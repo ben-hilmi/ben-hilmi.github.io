@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/constants/memoria_geometry.dart';
 import '../../core/constants/theme_tokens.dart';
 import '../../domain/services/swipe_nudge.dart';
 
@@ -47,9 +48,11 @@ class SwipeNudgeOverlay extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
           decoration: BoxDecoration(
             color: surface,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(
+              MemoriaGeometry.modalRadiusCompact * .6,
+            ),
             boxShadow: <BoxShadow>[
-              BoxShadow(color: Colors.black.withOpacity(.10), blurRadius: 12),
+              BoxShadow(color: tokens.cardShadow, blurRadius: 12),
             ],
           ),
           child: Text(
@@ -91,7 +94,7 @@ class SwipeNudgeOverlay extends StatelessWidget {
                           shape: BoxShape.circle,
                           boxShadow: <BoxShadow>[
                             BoxShadow(
-                              color: Colors.black.withOpacity(.10),
+                              color: tokens.cardShadow,
                               blurRadius: 12,
                             ),
                           ],

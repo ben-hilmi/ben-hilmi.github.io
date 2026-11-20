@@ -4,17 +4,23 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/constants/crypto_constants.dart';
+import '../../core/constants/memoria_geometry.dart';
 import '../../core/constants/theme_extras.dart';
 import '../../core/constants/theme_tokens.dart';
 import '../../core/crypto/backup_codec.dart';
 import '../../core/crypto/encrypted_backup.dart';
 import '../../core/i18n/app_strings.dart';
 import '../../core/i18n/backup_strings.dart';
+import '../../core/utils/memoria_feedback.dart';
+import '../../core/utils/motion.dart';
 import '../../data/datasources/preferences.dart';
 import '../../data/models/backup_model.dart';
 import '../../domain/repositories/journal_repository.dart';
 import '../../domain/services/backup_file_service.dart';
 import 'app_dialog.dart';
+
+// Geometri token'larından türetilen yerel yarıçaplar.
+const double _radiusSm = MemoriaGeometry.modalRadiusCompact * .6; // 12
 
 /// Vite `BackupActions.jsx` karşılığı: yedek alma / geri yükleme akışı.
 ///
@@ -35,7 +41,7 @@ Future<String?> showBackupFlow({
     context: context,
     tokens: tokens,
     semanticLabel: backupStrings.heading,
-    maxWidth: 380,
+    maxWidth: MemoriaGeometry.backupDialogMaxWidth,
     alignment: Alignment.center,
     barrierDismissible: false,
     builder: (BuildContext context) => BackupFlowDialog(
@@ -118,7 +124,8 @@ class _BackupFlowDialogState extends State<BackupFlowDialog> {
         BackupMode.normal => _b.normalTitle,
         BackupMode.unlock => _b.unlockTitle,
         BackupMode.review => _b.restore,
-        _ => _b.restore,
+        BackupMode.reading => _b.readingTitle,
+        BackupMode.invalid => _b.invalidTitle,
       };
 
   Future<void> _processPicked(BackupPickedFile file) async {
@@ -180,6 +187,7 @@ class _BackupFlowDialogState extends State<BackupFlowDialog> {
 
   void _fail(String message, {bool invalid = false}) {
     if (!mounted) return;
+    MemoriaFeedback.light();
     setState(() {
       _error = message;
       _mode = invalid ? BackupMode.invalid : _mode;
@@ -189,6 +197,7 @@ class _BackupFlowDialogState extends State<BackupFlowDialog> {
 
   Future<void> _submit() async {
     if (_busy) return;
+    MemoriaFeedback.selection();
     setState(() => _error = null);
     if (_mode == BackupMode.encrypted) {
       final String password = _password.text;
@@ -223,6 +232,7 @@ class _BackupFlowDialogState extends State<BackupFlowDialog> {
                 : _encodedModelForImport(),
           );
           if (!mounted) return;
+          MemoriaFeedback.medium();
           Navigator.of(context).pop<String>(
             _b.restoreDetails(
               result.added,
@@ -249,6 +259,7 @@ class _BackupFlowDialogState extends State<BackupFlowDialog> {
           }
           await _recordLastBackup();
           if (!mounted) return;
+          MemoriaFeedback.medium();
           Navigator.of(context).pop<String>(_b.ready);
           return;
         default:
@@ -297,13 +308,28 @@ class _BackupFlowDialogState extends State<BackupFlowDialog> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        Text(
-          _title,
-          style: TextStyle(
-            color: extras.modalText,
-            fontSize: 18,
-            fontWeight: FontWeight.w700,
-          ),
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: Text(
+                _title,
+                style: TextStyle(
+                  color: extras.modalText,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            if (_busy)
+              SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: widget.tokens.highlight,
+                ),
+              ),
+          ],
         ),
         if (_fileName.isNotEmpty) ...<Widget>[
           const SizedBox(height: 8),
@@ -336,21 +362,29 @@ class _BackupFlowDialogState extends State<BackupFlowDialog> {
         ],
         if (_mode == BackupMode.encrypted || _mode == BackupMode.unlock) ...[
           const SizedBox(height: 10),
-          _field(
+          _PasswordField(
+            key: const Key('backup_password'),
             controller: _password,
             label: _b.password,
+            tokens: widget.tokens,
             extras: extras,
-            key: const Key('backup_password'),
+            showLabel: _b.showPassword,
+            hideLabel: _b.hidePassword,
             autofocus: true,
+            enabled: !_busy,
           ),
         ],
         if (_mode == BackupMode.encrypted) ...<Widget>[
           const SizedBox(height: 10),
-          _field(
+          _PasswordField(
+            key: const Key('backup_confirm'),
             controller: _confirm,
             label: _b.confirmPassword,
+            tokens: widget.tokens,
             extras: extras,
-            key: const Key('backup_confirm'),
+            showLabel: _b.showPassword,
+            hideLabel: _b.hidePassword,
+            enabled: !_busy,
           ),
         ],
         if (_mode == BackupMode.review) ...<Widget>[
@@ -367,19 +401,40 @@ class _BackupFlowDialogState extends State<BackupFlowDialog> {
             const SizedBox(height: 6),
             Text(
               _b.photosSkipped(_skippedPhotos),
-              style: TextStyle(color: extras.modalSubtext, fontSize: 12.5),
+              style: TextStyle(color: extras.modalSubtext, fontSize: 12),
             ),
           ],
         ],
         if (_error != null) ...<Widget>[
           const SizedBox(height: 10),
-          Text(
-            _error!,
-            key: const Key('backup_error'),
-            style: TextStyle(
-              color: extras.modalText,
-              fontSize: 13,
-              height: 1.5,
+          Semantics(
+            liveRegion: true,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+              decoration: BoxDecoration(
+                color: widget.tokens.danger.withOpacity(.12),
+                borderRadius: BorderRadius.circular(_radiusSm),
+                border: Border.all(color: widget.tokens.danger.withOpacity(.5)),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Icon(Icons.error_outline,
+                      size: 16, color: widget.tokens.danger),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      _error!,
+                      key: const Key('backup_error'),
+                      style: TextStyle(
+                        color: widget.tokens.danger,
+                        fontSize: 12.5,
+                        height: 1.4,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ],
@@ -387,10 +442,18 @@ class _BackupFlowDialogState extends State<BackupFlowDialog> {
         Row(
           children: <Widget>[
             Expanded(
-              child: OutlinedButton(
-                key: const Key('backup_cancel'),
-                onPressed: _busy ? null : () => Navigator.of(context).pop(),
-                child: Text(_b.cancel),
+              child: SizedBox(
+                height: MemoriaGeometry.minimumTouchTarget,
+                child: OutlinedButton(
+                  key: const Key('backup_cancel'),
+                  onPressed: _busy
+                      ? null
+                      : () {
+                          MemoriaFeedback.selection();
+                          Navigator.of(context).pop();
+                        },
+                  child: Text(_b.cancel),
+                ),
               ),
             ),
             // Vite `!["reading","invalid"].includes(mode)` — bu durumlarda
@@ -398,18 +461,21 @@ class _BackupFlowDialogState extends State<BackupFlowDialog> {
             if (_mode != BackupMode.invalid && _mode != BackupMode.reading) ...[
               const SizedBox(width: 8),
               Expanded(
-                child: FilledButton(
-                  key: const Key('backup_submit'),
-                  onPressed: _busy ? null : _submit,
-                  child: Text(
-                    _busy
-                        ? _b.working
-                        : switch (_mode) {
-                            BackupMode.unlock => _b.unlock,
-                            BackupMode.review => _b.merge,
-                            BackupMode.encrypted => _b.download,
-                            _ => _b.download,
-                          },
+                child: SizedBox(
+                  height: MemoriaGeometry.minimumTouchTarget,
+                  child: FilledButton(
+                    key: const Key('backup_submit'),
+                    onPressed: _busy ? null : _submit,
+                    child: Text(
+                      _busy
+                          ? _b.working
+                          : switch (_mode) {
+                              BackupMode.unlock => _b.unlock,
+                              BackupMode.review => _b.merge,
+                              BackupMode.encrypted => _b.download,
+                              _ => _b.download,
+                            },
+                    ),
                   ),
                 ),
               ),
@@ -419,20 +485,48 @@ class _BackupFlowDialogState extends State<BackupFlowDialog> {
       ],
     );
   }
+}
 
-  Widget _field({
-    required TextEditingController controller,
-    required String label,
-    required ThemeExtras extras,
-    required Key key,
-    bool autofocus = false,
-  }) {
+/// Parola alanı + erişilebilir görünürlük düğmesi.
+class _PasswordField extends StatefulWidget {
+  const _PasswordField({
+    super.key,
+    required this.controller,
+    required this.label,
+    required this.tokens,
+    required this.extras,
+    required this.showLabel,
+    required this.hideLabel,
+    required this.enabled,
+    this.autofocus = false,
+  });
+
+  final TextEditingController controller;
+  final String label;
+  final ThemeTokens tokens;
+  final ThemeExtras extras;
+  final String showLabel;
+  final String hideLabel;
+  final bool enabled;
+  final bool autofocus;
+
+  @override
+  State<_PasswordField> createState() => _PasswordFieldState();
+}
+
+class _PasswordFieldState extends State<_PasswordField> {
+  bool _obscure = true;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeTokens t = widget.tokens;
+    final ThemeExtras extras = widget.extras;
     return TextField(
-      key: key,
-      controller: controller,
-      autofocus: autofocus,
-      obscureText: true,
-      enabled: !_busy,
+      key: widget.key,
+      controller: widget.controller,
+      autofocus: widget.autofocus,
+      obscureText: _obscure,
+      enabled: widget.enabled,
       maxLength: 1024,
       autocorrect: false,
       enableSuggestions: false,
@@ -440,27 +534,49 @@ class _BackupFlowDialogState extends State<BackupFlowDialog> {
         LengthLimitingTextInputFormatter(1024),
       ],
       style: TextStyle(color: extras.modalInputText),
-      cursorColor: widget.tokens.highlight,
+      cursorColor: t.highlight,
       decoration: InputDecoration(
-        labelText: label,
+        labelText: widget.label,
         counterText: '',
         filled: true,
         fillColor: extras.modalInputBg,
         labelStyle: TextStyle(color: extras.modalSubtext),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(_radiusSm),
           borderSide: BorderSide(color: extras.modalInputBorder),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: widget.tokens.highlight, width: 1.2),
+          borderRadius: BorderRadius.circular(_radiusSm),
+          borderSide: BorderSide(color: t.highlight, width: 1.2),
+        ),
+        suffixIcon: Semantics(
+          button: true,
+          label: _obscure ? widget.showLabel : widget.hideLabel,
+          child: SizedBox(
+            width: MemoriaGeometry.minimumTouchTarget,
+            height: MemoriaGeometry.minimumTouchTarget,
+            child: IconButton(
+              padding: EdgeInsets.zero,
+              icon: Icon(
+                _obscure
+                    ? Icons.visibility_outlined
+                    : Icons.visibility_off_outlined,
+                size: 19,
+                color: extras.modalSubtext,
+              ),
+              onPressed: () {
+                MemoriaFeedback.selection();
+                setState(() => _obscure = !_obscure);
+              },
+            ),
+          ),
         ),
       ),
     );
   }
 }
 
-/// Yedek JSON'unu yeniden üretmeden içe aktarma biçimine dönüştürür.
+/// Yedek JSON'unu yeniden üretmeden içe aktarma biçimine dönştürür.
 /// [BackupModel] zaten doğrulanmış olduğundan `BackupCodec.encode` kullanılır.
 String jsonEncodeModel(BackupModel model) => BackupCodec.encode(
       model.entries,
@@ -521,6 +637,7 @@ class _BackupActionsSectionState extends State<BackupActionsSection> {
 
   Future<void> _run(BackupMode mode) async {
     if (_busy) return;
+    MemoriaFeedback.selection();
     setState(() => _busy = true);
     BackupPickedFile? picked;
     if (mode == BackupMode.review || mode == BackupMode.unlock) {
@@ -569,7 +686,7 @@ class _BackupActionsSectionState extends State<BackupActionsSection> {
               height: 28,
               decoration: BoxDecoration(
                 color: t.accentSoft,
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(_radiusSm),
                 border: Border.all(color: t.extras.cardHeaderBorder),
               ),
               child: Icon(
@@ -597,10 +714,8 @@ class _BackupActionsSectionState extends State<BackupActionsSection> {
             Expanded(
               child: _backupButton(
                 key: const Key('backup_normal'),
-                label: widget.language == 'tr'
-                    ? 'Yedekle'
-                    : widget.backup.normalButton,
-                sub: widget.language == 'tr' ? 'Normal' : '',
+                label: widget.backup.actionLabel,
+                sub: widget.backup.normalSub,
                 icon: Icons.file_download_outlined,
                 onTap: () => _run(BackupMode.normal),
               ),
@@ -609,10 +724,8 @@ class _BackupActionsSectionState extends State<BackupActionsSection> {
             Expanded(
               child: _backupButton(
                 key: const Key('backup_encrypted'),
-                label: widget.language == 'tr'
-                    ? 'Yedekle'
-                    : widget.backup.encryptedButton,
-                sub: widget.language == 'tr' ? 'Şifreli' : '',
+                label: widget.backup.actionLabel,
+                sub: widget.backup.encryptedSub,
                 icon: Icons.lock_outline,
                 onTap: () => _run(BackupMode.encrypted),
               ),
@@ -621,10 +734,8 @@ class _BackupActionsSectionState extends State<BackupActionsSection> {
             Expanded(
               child: _backupButton(
                 key: const Key('backup_restore'),
-                label: widget.language == 'tr'
-                    ? 'Geri yükle'
-                    : widget.backup.restore,
-                sub: widget.language == 'tr' ? 'Yedekten' : '',
+                label: widget.backup.restore,
+                sub: widget.backup.restoreSub,
                 icon: Icons.restore_rounded,
                 onTap: () => _run(BackupMode.review),
               ),
@@ -646,6 +757,21 @@ class _BackupActionsSectionState extends State<BackupActionsSection> {
             '${widget.backup.lastBackup}$_lastBackup',
             style: TextStyle(color: t.secondaryText, fontSize: 11.5),
           ),
+        ] else ...<Widget>[
+          const SizedBox(height: 4),
+          Semantics(
+            liveRegion: true,
+            child: Row(
+              children: <Widget>[
+                Icon(Icons.info_outline, size: 12, color: t.secondaryText),
+                const SizedBox(width: 4),
+                Text(
+                  widget.backup.neverBackedUp,
+                  style: TextStyle(color: t.secondaryText, fontSize: 11.5),
+                ),
+              ],
+            ),
+          ),
         ],
       ],
     );
@@ -659,42 +785,48 @@ class _BackupActionsSectionState extends State<BackupActionsSection> {
     required VoidCallback onTap,
   }) {
     final ThemeTokens t = widget.tokens;
-    return Material(
-      color: t.cardBg,
-      borderRadius: BorderRadius.circular(12),
-      child: InkWell(
-        key: key,
-        borderRadius: BorderRadius.circular(12),
-        onTap: _busy ? null : onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 4),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: t.extras.cardHeaderBorder),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Icon(icon, size: 16, color: t.highlight),
-              const SizedBox(height: 3),
-              Text(
-                label,
-                textAlign: TextAlign.center,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: t.entryText,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              if (sub.isNotEmpty)
+    return AnimatedScale(
+      duration: motionDuration(context, MemoriaGeometry.toastIn),
+      scale: _busy ? .97 : 1,
+      child: Material(
+        color: t.cardBg,
+        borderRadius: BorderRadius.circular(_radiusSm),
+        child: InkWell(
+          key: key,
+          borderRadius: BorderRadius.circular(_radiusSm),
+          onTap: _busy ? null : onTap,
+          child: Container(
+            constraints: const BoxConstraints(
+                minHeight: MemoriaGeometry.minimumTouchTarget),
+            padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 4),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(_radiusSm),
+              border: Border.all(color: t.extras.cardHeaderBorder),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Icon(icon, size: 16, color: t.highlight),
+                const SizedBox(height: 3),
                 Text(
-                  sub,
+                  label,
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: t.secondaryText, fontSize: 10.5),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: t.entryText,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
-            ],
+                if (sub.isNotEmpty)
+                  Text(
+                    sub,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: t.secondaryText, fontSize: 10.5),
+                  ),
+              ],
+            ),
           ),
         ),
       ),

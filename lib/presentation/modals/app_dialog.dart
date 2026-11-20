@@ -12,7 +12,8 @@ import '../../core/utils/motion.dart';
 /// - tam ekran scrim + `blur(6px)` (`modalOverlayLayout`)
 /// - panel `maxWidth: 420`, `radius: 24`, `padding: 16`
 /// - üst hizalı, safe-area ve klavye inset'lerine saygılı
-/// - reduced-motion açıksa geçiş süresi sıfırlanır
+/// - fade + hafif scale/slide girişi; reduced-motion açıksa süre sıfırlanır
+/// - ekran okuyucular için panel bir `container` olarak tanıtılır
 Future<T?> showMemoriaDialog<T>({
   required BuildContext context,
   required ThemeTokens tokens,
@@ -23,16 +24,25 @@ Future<T?> showMemoriaDialog<T>({
   AlignmentGeometry alignment = Alignment.topCenter,
 }) {
   final ThemeExtras extras = tokens.extras;
+  final String label = semanticLabel ??
+      MaterialLocalizations.of(context).modalBarrierDismissLabel;
 
   return showGeneralDialog<T>(
     context: context,
     barrierDismissible: barrierDismissible,
-    barrierLabel: semanticLabel ??
-        MaterialLocalizations.of(context).modalBarrierDismissLabel,
+    barrierLabel: label,
     barrierColor: extras.modalOverlay,
     transitionDuration: motionDuration(context, MemoriaGeometry.modalIn),
     pageBuilder: (BuildContext context, Animation<double> animation,
         Animation<double> secondaryAnimation) {
+      final Animation<double> curved = CurvedAnimation(
+        parent: animation,
+        curve: motionCurve(context, smoothOutCurve),
+        reverseCurve: motionCurve(context, Curves.easeIn),
+      );
+      final double horizontalInset = MediaQuery.paddingOf(context).horizontal +
+          MemoriaGeometry.modalPadding;
+
       return BackdropFilter(
         filter: ImageFilter.blur(
             sigmaX: MemoriaGeometry.modalScrimBlur,
@@ -47,25 +57,30 @@ Future<T?> showMemoriaDialog<T>({
             onTap:
                 barrierDismissible ? () => Navigator.of(context).pop() : null,
             child: FadeTransition(
-              opacity: animation,
-              child: Semantics(
-                label: semanticLabel,
-                child: Align(
-                  alignment: alignment,
-                  child: SingleChildScrollView(
-                    padding: EdgeInsets.fromLTRB(
-                      16,
-                      MediaQuery.paddingOf(context).top + 20,
-                      16,
-                      MediaQuery.viewInsetsOf(context).bottom + 16,
-                    ),
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(maxWidth: maxWidth),
-                      child: GestureDetector(
-                        onTap: () {}, // panel içi dokunuşlar kapatmaz
-                        child: _MemoriaPanel(
-                          tokens: tokens,
-                          child: Builder(builder: builder),
+              opacity: curved,
+              child: _ModalEntrance(
+                animation: curved,
+                child: Semantics(
+                  container: true,
+                  label: label,
+                  child: Align(
+                    alignment: alignment,
+                    child: SingleChildScrollView(
+                      padding: EdgeInsets.fromLTRB(
+                        horizontalInset,
+                        MediaQuery.paddingOf(context).top + 20,
+                        horizontalInset,
+                        MediaQuery.viewInsetsOf(context).bottom +
+                            MemoriaGeometry.modalPadding,
+                      ),
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: maxWidth),
+                        child: GestureDetector(
+                          onTap: () {}, // panel içi dokunuşlar kapatmaz
+                          child: _MemoriaPanel(
+                            tokens: tokens,
+                            child: Builder(builder: builder),
+                          ),
                         ),
                       ),
                     ),
@@ -78,6 +93,68 @@ Future<T?> showMemoriaDialog<T>({
       );
     },
   );
+}
+
+/// Alt yüzey (bottom sheet) için aynı tema ve hareket kurallarını uygular.
+///
+/// İşlevsel akışı değiştirmez; yalnızca standart Material sheet'ini uygulama
+/// token'larına bağlar. `maxHeight` ekranın [MemoriaGeometry.sheetMaxHeightFraction]
+/// kadarıyla sınırlıdır ve klavye inset'i aşılmaz.
+Future<T?> showMemoriaBottomSheet<T>({
+  required BuildContext context,
+  required ThemeTokens tokens,
+  required WidgetBuilder builder,
+  String? semanticLabel,
+  bool isDismissible = true,
+  bool enableDrag = true,
+}) {
+  return showModalBottomSheet<T>(
+    context: context,
+    isDismissible: isDismissible,
+    enableDrag: enableDrag,
+    isScrollControlled: true,
+    backgroundColor: tokens.modalBg,
+    barrierColor: tokens.extras.modalOverlay,
+    constraints: BoxConstraints(
+      maxHeight: MediaQuery.sizeOf(context).height *
+          MemoriaGeometry.sheetMaxHeightFraction,
+    ),
+    builder: (BuildContext context) => Padding(
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.viewInsetsOf(context).bottom,
+      ),
+      child: Semantics(
+        container: true,
+        label: semanticLabel,
+        child: SafeArea(
+          top: false,
+          child: Builder(builder: builder),
+        ),
+      ),
+    ),
+  );
+}
+
+class _ModalEntrance extends StatelessWidget {
+  const _ModalEntrance({required this.animation, required this.child});
+
+  final Animation<double> animation;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: animation,
+      child: child,
+      builder: (BuildContext context, Widget? child) {
+        final double t = animation.value;
+        return Transform.translate(
+          offset: Offset(0, (1 - t) * 14),
+          child: Transform.scale(scale: 0.97 + 0.03 * t, child: child),
+        );
+      },
+    );
+  }
 }
 
 class _MemoriaPanel extends StatelessWidget {
@@ -108,8 +185,27 @@ class _MemoriaPanel extends StatelessWidget {
         ],
       ),
       child: DefaultTextStyle(
-        style: TextStyle(color: extras.modalText, fontFamily: 'Outfit'),
-        child: child,
+        style: Theme.of(context).textTheme.bodyMedium!.copyWith(
+              color: extras.modalText,
+              fontFamily: 'Outfit',
+            ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Center(
+              child: Container(
+                width: 36,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 10),
+                decoration: BoxDecoration(
+                  color: extras.modalHandle,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            child,
+          ],
+        ),
       ),
     );
   }

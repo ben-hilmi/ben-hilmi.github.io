@@ -1,0 +1,84 @@
+import 'package:flutter/material.dart';
+
+import 'theme_extras.dart';
+import 'theme_tokens.dart';
+
+/// Bir notun renk kimliği için tek doğruluk kaynağı.
+///
+/// Daha önce aynı palet `day_card.dart`, `timeline_modal.dart` ve
+/// `day_entry_menu.dart` içinde üç farklı değer kümesiyle tekrarlanıyordu;
+/// menü yalnızca 3 rengi sunarken kart 5 rengi render ediyordu.
+class EntryAccent {
+  const EntryAccent({
+    required this.id,
+    required this.rail,
+    required this.surface,
+    required this.label,
+  });
+
+  /// `JournalEntry.color` alanında saklanan kimlik. `null` = varsayılan.
+  final String id;
+  final Color rail;
+  final Color surface;
+  final String label;
+
+  static const EntryAccent yellow = EntryAccent(
+    id: 'yellow',
+    rail: Color(0xFFBF941F),
+    surface: Color(0xFFFFC107),
+    label: 'Sarı',
+  );
+  static const EntryAccent red = EntryAccent(
+    id: 'red',
+    rail: Color(0xFFCF776F),
+    surface: Color(0xFFF44336),
+    label: 'Kırmızı',
+  );
+  static const EntryAccent blue = EntryAccent(
+    id: 'blue',
+    rail: Color(0xFF6096C5),
+    surface: Color(0xFF2196F3),
+    label: 'Mavi',
+  );
+  static const EntryAccent green = EntryAccent(
+    id: 'green',
+    rail: Color(0xFF6B9D6D),
+    surface: Color(0xFF4CAF50),
+    label: 'Yeşil',
+  );
+  static const EntryAccent purple = EntryAccent(
+    id: 'purple',
+    rail: Color(0xFFA17BAD),
+    surface: Color(0xFF9C27B0),
+    label: 'Mor',
+  );
+
+  static const List<EntryAccent> all = <EntryAccent>[
+    yellow,
+    red,
+    blue,
+    green,
+    purple,
+  ];
+
+  static EntryAccent? of(String? id) {
+    for (final EntryAccent accent in all) {
+      if (accent.id == id) return accent;
+    }
+    return null;
+  }
+
+  /// Web `getEntryBg`: açık temalarda %22, koyu temalarda %12, sonra 1/3 azaltma.
+  static Color background(String? id, ThemeTokens tokens) {
+    final EntryAccent? accent = of(id);
+    if (accent == null) return tokens.accentStrong.withOpacity(_alpha(tokens));
+    return accent.surface.withOpacity(_alpha(tokens));
+  }
+
+  static double _alpha(ThemeTokens tokens) {
+    final bool isLight =
+        tokens.id == 'light' || tokens.id == 'glass' || tokens.id == 'blossom';
+    final double base = isLight ? 0.22 : 0.12;
+    return 1 - (1 - base) * 2 / 3;
+  }
+}

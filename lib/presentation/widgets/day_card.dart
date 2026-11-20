@@ -4,12 +4,14 @@ import 'dart:ui';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/constants/entry_accents.dart';
 import '../../core/constants/memoria_geometry.dart';
 import '../../core/constants/theme_extras.dart';
 import '../../core/constants/theme_tokens.dart';
 import '../../core/i18n/app_strings.dart';
 import '../../core/utils/date_labels.dart';
 import '../../core/utils/date_utils.dart';
+import '../../core/utils/motion.dart';
 import '../../data/models/journal_entry.dart';
 import '../../domain/services/swipe_nudge.dart';
 import 'day_entry_menu.dart';
@@ -70,33 +72,20 @@ class DayCard extends StatelessWidget {
   final String? highlightedEntryId;
 
   /// Vite `NOTE_ACCENTS`: nota renk verildiğinde nokta/rail aksanı.
-  static const Map<String, Color> noteAccents = <String, Color>{
-    'yellow': Color(0xFFBF941F),
-    'red': Color(0xFFCF776F),
-    'blue': Color(0xFF6096C5),
-    'green': Color(0xFF6B9D6D),
-    'purple': Color(0xFFA17BAD),
+  ///
+  /// Paletin tek doğruluk kaynağı [EntryAccent]; bu statik harita yalnızca
+  /// mevcut çağıranlar için korunur ve oradan türetilir.
+  static final Map<String, Color> noteAccents = <String, Color>{
+    for (final EntryAccent accent in EntryAccent.all) accent.id: accent.rail,
   };
 
   /// Geriye dönük uyumluluk: nokta rengi = `NOTE_ACCENTS`.
-  static const Map<String, Color> entryColors = noteAccents;
+  static final Map<String, Color> entryColors = noteAccents;
 
   /// Vite `getEntryBg` + `getDayEntryBackground`: saydamlık üçte bir azaltılır.
   static Color? entryBackground(String? color, ThemeTokens tokens) {
     if (color == null) return null;
-    final bool isLight =
-        tokens.id == 'light' || tokens.id == 'glass' || tokens.id == 'blossom';
-    final double base = isLight ? 0.22 : 0.12;
-    final double alpha = 1 - (1 - base) * 2 / 3;
-    final Color c = switch (color) {
-      'yellow' => const Color(0xFFFFC107),
-      'red' => const Color(0xFFF44336),
-      'blue' => const Color(0xFF2196F3),
-      'green' => const Color(0xFF4CAF50),
-      'purple' => const Color(0xFF9C27B0),
-      _ => tokens.accentStrong,
-    };
-    return c.withOpacity(alpha);
+    return EntryAccent.background(color, tokens);
   }
 
   @override
@@ -114,9 +103,15 @@ class DayCard extends StatelessWidget {
         borderRadius: radius,
         border: Border.all(
           color: tokens.cardOutline(isFocused),
-          width: 1.2,
+          width: MemoriaGeometry.cardBorderWidth,
         ),
+        // Yumuşak, katmanlı gölge: geniş ambient katman + yakın temas katmanı.
         boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: tokens.cardElevation(isFocused).withOpacity(0.55),
+            blurRadius: isFocused ? 40 : 28,
+            offset: Offset(0, isFocused ? 16 : 10),
+          ),
           BoxShadow(
             color: tokens.cardElevation(isFocused),
             blurRadius: isFocused ? 24 : 12,
@@ -229,7 +224,8 @@ class DayCard extends StatelessWidget {
     }
 
     final Widget visibleCard = AnimatedOpacity(
-      duration: MemoriaGeometry.cardOpacity,
+      duration: motionDuration(context, MemoriaGeometry.cardOpacity),
+      curve: motionCurve(context, smoothOutCurve),
       opacity: isFocused ? 1.0 : 0.6,
       child: card,
     );
@@ -283,7 +279,8 @@ class _HeaderNavigation extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final int yearDelta = date.year - DateTime.now().year;
-    final String yearBadge = AppStrings(language).relativeYear(yearDelta);
+    final AppStrings strings = AppStrings(language);
+    final String yearBadge = strings.relativeYear(yearDelta);
     final Color badgeBase = yearDelta < 0 ? tokens.highlight : tokens.dateText;
 
     return Row(
@@ -295,6 +292,7 @@ class _HeaderNavigation extends StatelessWidget {
               key: isFocused ? const Key('deck_settings') : null,
               icon: Icons.settings_outlined,
               tokens: tokens,
+              label: strings.settings,
               onPressed: isFocused ? onSettings : null,
             ),
             const SizedBox(width: MemoriaGeometry.navGap),
@@ -302,6 +300,7 @@ class _HeaderNavigation extends StatelessWidget {
               key: isFocused ? const Key('deck_calendar_button') : null,
               icon: Icons.calendar_today_outlined,
               tokens: tokens,
+              label: strings.goToDate,
               onPressed: isFocused ? onCalendar : null,
             ),
           ],
@@ -319,7 +318,9 @@ class _HeaderNavigation extends StatelessWidget {
                     ),
                     decoration: BoxDecoration(
                       color: badgeBase.withOpacity(0.08),
-                      borderRadius: BorderRadius.circular(999),
+                      borderRadius: BorderRadius.circular(
+                        MemoriaGeometry.navButton / 2,
+                      ),
                       border: Border.all(
                         color: badgeBase.withOpacity(0.22),
                         width: 1,
@@ -348,6 +349,7 @@ class _HeaderNavigation extends StatelessWidget {
               key: isFocused ? const Key('deck_search') : null,
               icon: Icons.search_rounded,
               tokens: tokens,
+              label: strings.searchTitle,
               onPressed: isFocused ? onSearch : null,
             ),
             const SizedBox(width: MemoriaGeometry.navGap),
@@ -355,6 +357,7 @@ class _HeaderNavigation extends StatelessWidget {
               key: isFocused ? const Key('deck_timeline_toggle') : null,
               icon: Icons.list_rounded,
               tokens: tokens,
+              label: strings.timeline,
               onPressed: isFocused ? onToggleTimeline : null,
             ),
           ],
@@ -383,33 +386,36 @@ class _HeaderDate extends StatelessWidget {
     final String month = DateLabels.monthName(date.month, language);
     final String weekday = DateLabels.weekday(date, language).toUpperCase();
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        Text(
-          '${date.day} $month ${date.year}',
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            color: tokens.dateText,
-            fontSize: 26,
-            fontWeight: FontWeight.w600,
-            letterSpacing: 0.1,
-            height: 1.25,
+    return Semantics(
+      header: true,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Text(
+            '${date.day} $month ${date.year}',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: tokens.dateText,
+              fontSize: 26,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 0.1,
+              height: 1.25,
+            ),
           ),
-        ),
-        const SizedBox(height: MemoriaGeometry.headerGap),
-        Text(
-          weekday,
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            color: isFocused ? tokens.secondaryText : tokens.dayText,
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-            letterSpacing: 1.4,
+          const SizedBox(height: MemoriaGeometry.headerGap),
+          Text(
+            weekday,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: isFocused ? tokens.secondaryText : tokens.dayText,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 1.4,
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -467,11 +473,13 @@ class _HeaderButton extends StatelessWidget {
     super.key,
     required this.icon,
     required this.tokens,
+    required this.label,
     this.onPressed,
   });
 
   final IconData icon;
   final ThemeTokens tokens;
+  final String label;
   final VoidCallback? onPressed;
 
   @override
@@ -484,19 +492,45 @@ class _HeaderButton extends StatelessWidget {
     final double iconSize =
         compact ? MemoriaGeometry.navIconCompact : MemoriaGeometry.navIcon;
 
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(radius),
-        border: Border.all(color: tokens.navButtonBorder, width: 1),
-        color: tokens.navButtonBg,
-      ),
-      child: IconButton(
-        padding: EdgeInsets.zero,
-        iconSize: iconSize,
-        icon: Icon(icon, color: tokens.foreground),
-        onPressed: onPressed,
+    final double hitSize = size < MemoriaGeometry.minimumTouchTarget
+        ? MemoriaGeometry.minimumTouchTarget
+        : size;
+    return Semantics(
+      button: true,
+      enabled: onPressed != null,
+      label: label,
+      child: SizedBox(
+        width: hitSize,
+        height: hitSize,
+        child: Center(
+          child: Container(
+            width: size,
+            height: size,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(radius),
+              border: Border.all(color: tokens.navButtonBorder, width: 1),
+              color: tokens.navButtonBg,
+              boxShadow: <BoxShadow>[
+                BoxShadow(
+                  color: tokens.cardShadow.withOpacity(0.35),
+                  blurRadius: 8,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+            ),
+            child: IconButton(
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(
+                minWidth: MemoriaGeometry.minimumTouchTarget,
+                minHeight: MemoriaGeometry.minimumTouchTarget,
+              ),
+              iconSize: iconSize,
+              tooltip: label,
+              icon: Icon(icon, color: tokens.foreground),
+              onPressed: onPressed,
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -561,14 +595,14 @@ class _EntryTileState extends State<_EntryTile> {
     final ThemeTokens tokens = _tokens;
     final JournalEntry entry = _entry;
     final Color? tint = DayCard.entryBackground(entry.color, tokens);
-    final Color accent = DayCard.noteAccents[entry.color] ?? tokens.highlight;
+    final Color accent = EntryAccent.of(entry.color)?.rail ?? tokens.highlight;
     final bool hasSideBySide = entry.image != null && entry.text.isNotEmpty;
 
     // Vite `.day-card-entry.memory-highlight`: accentSoft zemin + 4px ring.
     return AnimatedContainer(
       key: widget.isHighlighted ? const Key('memory_highlighted_entry') : null,
-      duration: MemoriaGeometry.memoryReveal,
-      curve: Curves.decelerate,
+      duration: motionDuration(context, MemoriaGeometry.memoryReveal),
+      curve: motionCurve(context, smoothOutCurve),
       padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
       decoration: BoxDecoration(
         color:
@@ -614,17 +648,24 @@ class _EntryTileState extends State<_EntryTile> {
               ],
               const Spacer(),
               if (widget.isFocused)
-                GestureDetector(
-                  key: _menuButtonKey,
-                  behavior: HitTestBehavior.opaque,
-                  onTap: _openMenu,
-                  child: Padding(
-                    padding: const EdgeInsets.all(4),
-                    child: Icon(
-                      Icons.more_horiz_rounded,
-                      key: const Key('entry-options-btn'),
-                      size: 20,
-                      color: tokens.extras.iconStroke,
+                Semantics(
+                  button: true,
+                  label: widget.strings.settingsMoreOptions,
+                  child: GestureDetector(
+                    key: _menuButtonKey,
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _openMenu,
+                    child: SizedBox(
+                      width: MemoriaGeometry.minimumTouchTarget,
+                      height: MemoriaGeometry.minimumTouchTarget,
+                      child: Center(
+                        child: Icon(
+                          Icons.more_horiz_rounded,
+                          key: const Key('entry-options-btn'),
+                          size: 20,
+                          color: tokens.extras.iconStroke,
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -743,11 +784,11 @@ class _EntryImage extends StatelessWidget {
         decoration: BoxDecoration(
           borderRadius: radius,
           border: Border.all(color: tokens.entryBorder),
-          boxShadow: const <BoxShadow>[
+          boxShadow: <BoxShadow>[
             BoxShadow(
-              color: Color(0x1F000000),
+              color: tokens.cardElevation(false).withOpacity(0.55),
               blurRadius: 14,
-              offset: Offset(0, 4),
+              offset: const Offset(0, 4),
             ),
           ],
         ),

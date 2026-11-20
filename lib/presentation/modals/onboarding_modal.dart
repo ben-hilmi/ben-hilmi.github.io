@@ -3,11 +3,27 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 
+import '../../core/constants/memoria_geometry.dart';
+import '../../core/constants/semantic_colors.dart';
 import '../../core/constants/theme_accents.dart';
+import '../../core/constants/theme_extras.dart';
 import '../../core/constants/theme_tokens.dart';
 import '../../core/i18n/app_locale.dart';
 import '../../core/i18n/app_strings.dart';
 import '../../core/utils/date_labels.dart';
+import '../../core/utils/memoria_feedback.dart';
+import '../../core/utils/motion.dart';
+
+// Yalnızca bu dosyada kullanılan, geometri token'larından türetilen yarıçaplar.
+const double _radiusXs = MemoriaGeometry.modalRadiusCompact * .3; // 6
+const double _radiusSm = MemoriaGeometry.modalRadiusCompact * .5; // 10
+const double _radiusMd = MemoriaGeometry.modalRadiusCompact * .6; // 12
+const double _radiusLg = MemoriaGeometry.modalRadiusCompact * .8; // 16
+
+/// AppStrings'e yeni anahtar eklemeden, yalnızca rehber için özel erişilebilirlik
+/// etiketi üretir (önceden yanlışlıkla "Ayarlar" kullanılıyordu).
+String _onboardingBarrierLabel(AppStrings strings) =>
+    '${strings.onboardingStart} · ${strings.onboardingStep(1, 4)}';
 
 /// Vite `OnboardingModal.jsx` + `createOnboardingSlides.jsx` karşılığı.
 ///
@@ -26,12 +42,19 @@ Future<String?> showOnboardingModal({
   return showGeneralDialog<String>(
     context: context,
     barrierDismissible: false,
-    barrierLabel: strings.settings,
+    barrierLabel: _onboardingBarrierLabel(strings),
     barrierColor: Colors.transparent,
-    transitionDuration: const Duration(milliseconds: 250),
+    transitionDuration: motionDuration(context, MemoriaGeometry.modalIn),
     transitionBuilder: (BuildContext context, Animation<double> animation,
         Animation<double> secondaryAnimation, Widget child) {
-      return FadeTransition(opacity: animation, child: child);
+      final Animation<double> curved = CurvedAnimation(
+        parent: animation,
+        curve: motionCurve(context, smoothOutCurve),
+      );
+      return FadeTransition(
+        opacity: curved,
+        child: child,
+      );
     },
     pageBuilder: (BuildContext context, Animation<double> animation,
         Animation<double> secondaryAnimation) {
@@ -63,6 +86,9 @@ class OnboardingModal extends StatefulWidget {
 class _OnboardingModalState extends State<OnboardingModal> {
   static const int _totalSlides = 4;
   int _slide = 0;
+
+  /// Slayt geçişinin yönü: ileri (+) veya geri (-).
+  int _direction = 1;
   double _touchStartX = 0;
 
   _OnboardingStyle get _s => _OnboardingStyle(widget.tokens);
@@ -71,8 +97,15 @@ class _OnboardingModalState extends State<OnboardingModal> {
     Navigator.of(context).pop(promptText);
   }
 
+  void _skip() {
+    MemoriaFeedback.selection();
+    _finish();
+  }
+
   void _next() {
+    MemoriaFeedback.selection();
     if (_slide < _totalSlides - 1) {
+      _direction = 1;
       setState(() => _slide++);
     } else {
       _finish(widget.isReopened ? null : '');
@@ -80,7 +113,18 @@ class _OnboardingModalState extends State<OnboardingModal> {
   }
 
   void _back() {
-    if (_slide > 0) setState(() => _slide--);
+    if (_slide > 0) {
+      MemoriaFeedback.selection();
+      _direction = -1;
+      setState(() => _slide--);
+    }
+  }
+
+  void _goToSlide(int index) {
+    if (index == _slide) return;
+    MemoriaFeedback.selection();
+    _direction = index > _slide ? 1 : -1;
+    setState(() => _slide = index);
   }
 
   void _onTouchStart(DragStartDetails d) => _touchStartX = d.globalPosition.dx;
@@ -125,17 +169,22 @@ class _OnboardingModalState extends State<OnboardingModal> {
                       onHorizontalDragStart: _onTouchStart,
                       onHorizontalDragEnd: _onTouchEnd,
                       child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 440),
-                        child: Container(
+                        constraints: const BoxConstraints(
+                            maxWidth: MemoriaGeometry.modalMaxWidth + 20),
+                        child: AnimatedContainer(
+                          duration: motionDuration(
+                              context, MemoriaGeometry.cardOpacity),
+                          curve: motionCurve(context, smoothOutCurve),
                           padding: EdgeInsets.fromLTRB(
-                            24,
+                            MemoriaGeometry.modalPadding + 8,
                             _slide == 0 ? 20 : 24,
-                            24,
+                            MemoriaGeometry.modalPadding + 8,
                             _slide == 0 ? 18 : 22,
                           ),
                           decoration: BoxDecoration(
                             color: s.cardBg,
-                            borderRadius: BorderRadius.circular(28),
+                            borderRadius: BorderRadius.circular(
+                                MemoriaGeometry.modalRadius),
                             border: Border.all(color: s.cardBorder),
                             boxShadow: <BoxShadow>[
                               BoxShadow(
@@ -151,14 +200,46 @@ class _OnboardingModalState extends State<OnboardingModal> {
                             children: <Widget>[
                               _header(s, str),
                               const SizedBox(height: 12),
-                              _hero(s, _slide),
-                              const SizedBox(height: 12),
-                              _titleBlock(s, slide),
-                              const SizedBox(height: 12),
-                              if (_slide == _totalSlides - 1)
-                                _inspirationBox(s, str)
-                              else
-                                _highlightsBox(s, slide),
+                              AnimatedSwitcher(
+                                duration: motionDuration(
+                                    context, MemoriaGeometry.cardOpacity),
+                                switchInCurve:
+                                    motionCurve(context, smoothOutCurve),
+                                switchOutCurve:
+                                    motionCurve(context, Curves.easeIn),
+                                transitionBuilder: (Widget child,
+                                    Animation<double> animation) {
+                                  return FadeTransition(
+                                    opacity: animation,
+                                    child: SlideTransition(
+                                      position: Tween<Offset>(
+                                        begin: Offset(_direction * .05, 0),
+                                        end: Offset.zero,
+                                      ).animate(animation),
+                                      child: child,
+                                    ),
+                                  );
+                                },
+                                child: Column(
+                                  key: ValueKey<int>(_slide),
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: <Widget>[
+                                    Semantics(
+                                      excludeSemantics: true,
+                                      child: _hero(s, _slide),
+                                    ),
+                                    const SizedBox(height: 12),
+                                    _titleBlock(s, slide),
+                                    const SizedBox(height: 12),
+                                    if (_slide == _totalSlides - 1)
+                                      _inspirationBox(s, str)
+                                    else
+                                      _highlightsBox(s, slide),
+                                  ],
+                                ),
+                              ),
                               const SizedBox(height: 12),
                               _footer(s, str),
                             ],
@@ -184,13 +265,13 @@ class _OnboardingModalState extends State<OnboardingModal> {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
           decoration: BoxDecoration(
             color: s.badgeBg,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(_radiusMd),
             border: Border.all(color: s.badgeBorder),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              const Text('✨', style: TextStyle(fontSize: 13)),
+              Icon(Icons.auto_awesome, size: 14, color: s.badgeColor),
               const SizedBox(width: 6),
               Text(
                 str.onboardingStep(_slide + 1, _totalSlides),
@@ -206,13 +287,15 @@ class _OnboardingModalState extends State<OnboardingModal> {
         ),
         TextButton(
           key: const Key('onboarding_skip'),
-          onPressed: _finish,
+          onPressed: _skip,
           style: TextButton.styleFrom(
+            minimumSize: const Size(0, MemoriaGeometry.minimumTouchTarget),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             backgroundColor: s.skipBtnBg,
             foregroundColor: s.skipBtnColor,
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(_radiusSm),
               side: BorderSide(color: s.skipBtnBorder),
             ),
           ),
@@ -235,18 +318,18 @@ class _OnboardingModalState extends State<OnboardingModal> {
           slide.title,
           textAlign: TextAlign.center,
           style: TextStyle(
-            fontSize: 21.5,
+            fontSize: 22,
             fontWeight: FontWeight.w800,
             color: s.titleColor,
             letterSpacing: -0.3,
-            height: 1.3,
+            height: 1.25,
           ),
         ),
         const SizedBox(height: 10),
         Text(
           slide.desc,
           textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 14.5, height: 1.6, color: s.descColor),
+          style: TextStyle(fontSize: 14, height: 1.55, color: s.descColor),
         ),
       ],
     );
@@ -257,32 +340,39 @@ class _OnboardingModalState extends State<OnboardingModal> {
     ({String title, String desc, String badge1, String badge2}) slide,
   ) {
     // Vite `createOnboardingSlides.jsx`: slayt başına vurgu ikonları.
-    const List<List<String>> icons = <List<String>>[
-      <String>['💼', '📸'],
-      <String>['↔️', '↕️'],
-      <String>['🔍', '🎲'],
-      <String>['🔐', '💾'],
+    const List<IconData> slideIcons = <IconData>[
+      Icons.work_outline,
+      Icons.photo_camera_outlined,
+      Icons.swap_horiz,
+      Icons.swap_vert,
+      Icons.search_rounded,
+      Icons.casino_outlined,
+      Icons.lock_outline,
+      Icons.save_outlined,
     ];
-    final List<String> pair = icons[_slide];
-    final List<({String icon, String text})> items =
-        <({String icon, String text})>[
+    final List<IconData> pair = <IconData>[
+      slideIcons[_slide * 2],
+      slideIcons[_slide * 2 + 1],
+    ];
+    final List<({IconData icon, String text})> items =
+        <({IconData icon, String text})>[
       (icon: pair[0], text: slide.badge1),
       (icon: pair[1], text: slide.badge2),
     ];
-    final List<({String icon, String text})> shown =
+    final List<({IconData icon, String text})> shown =
         _slide == 0 ? items.sublist(0, 1) : items;
     return Container(
       padding: EdgeInsets.fromLTRB(
           14, _slide == 0 ? 11 : 15, 14, _slide == 0 ? 11 : 15),
       decoration: BoxDecoration(
         color: s.highlightsBg,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(_radiusLg),
         border: Border.all(color: s.highlightsBorder),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          for (final ({String icon, String text}) item in shown)
+          for (final ({IconData icon, String text}) item in shown)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),
               child: Row(
@@ -290,8 +380,7 @@ class _OnboardingModalState extends State<OnboardingModal> {
                 children: <Widget>[
                   SizedBox(
                     width: 26,
-                    child:
-                        Text(item.icon, style: const TextStyle(fontSize: 17)),
+                    child: Icon(item.icon, size: 17, color: s.badgeColor),
                   ),
                   Expanded(
                     child: Text(
@@ -315,11 +404,17 @@ class _OnboardingModalState extends State<OnboardingModal> {
   Widget _inspirationBox(_OnboardingStyle s, AppStrings str) {
     final List<({String icon, String label, String text})> chips =
         str.onboardingPrompts;
+    const List<IconData> chipIcons = <IconData>[
+      Icons.work_outline,
+      Icons.school_outlined,
+      Icons.home_outlined,
+      Icons.flight_takeoff_outlined,
+    ];
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: s.highlightsBg,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(_radiusLg),
         border: Border.all(color: s.highlightsBorder),
       ),
       child: Column(
@@ -333,23 +428,42 @@ class _OnboardingModalState extends State<OnboardingModal> {
             spacing: 6,
             runSpacing: 6,
             children: <Widget>[
-              Text(
-                '💡 ${str.onboardingInspirationTitle}',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: s.badgeColor,
-                ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Icon(Icons.tips_and_updates_outlined,
+                      size: 14, color: s.badgeColor),
+                  const SizedBox(width: 5),
+                  Flexible(
+                    child: Text(
+                      str.onboardingInspirationTitle,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: s.badgeColor,
+                      ),
+                    ),
+                  ),
+                ],
               ),
-              Text(
-                '🔒 ${str.onboardingDemoOffline}',
-                style: TextStyle(
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w600,
-                  color: s.isDark
-                      ? const Color(0xFF6EE7B7)
-                      : const Color(0xFF059669),
-                ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Icon(Icons.lock_outline,
+                      size: 12,
+                      color: MemoriaSemanticColors.success(s.tokens.id)),
+                  const SizedBox(width: 4),
+                  Flexible(
+                    child: Text(
+                      str.onboardingDemoOffline,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: MemoriaSemanticColors.success(s.tokens.id),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -362,13 +476,16 @@ class _OnboardingModalState extends State<OnboardingModal> {
             crossAxisSpacing: 8,
             childAspectRatio: 4.2,
             children: <Widget>[
-              for (final ({String icon, String label, String text}) chip
-                  in chips)
+              for (int i = 0; i < chips.length; i++)
                 _InspirationChip(
-                  key: Key('onboarding_chip_${chip.label}'),
-                  chip: chip,
+                  key: Key('onboarding_chip_${chips[i].label}'),
+                  chip: chips[i],
+                  icon: chipIcons[i % chipIcons.length],
                   s: s,
-                  onTap: () => _finish(chip.text),
+                  onTap: () {
+                    MemoriaFeedback.selection();
+                    _finish(chips[i].text);
+                  },
                 ),
             ],
           ),
@@ -392,20 +509,34 @@ class _OnboardingModalState extends State<OnboardingModal> {
         runSpacing: 8,
         children: <Widget>[
           Row(
+            mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               for (int i = 0; i < _totalSlides; i++)
-                GestureDetector(
-                  onTap: () => setState(() => _slide = i),
-                  child: Container(
-                    margin: const EdgeInsets.only(right: 6),
-                    width: i == _slide ? 24 : 8,
-                    height: 8,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(4),
-                      gradient: i == _slide
-                          ? ThemeAccents.accentGradient(widget.tokens.id)
-                          : null,
-                      color: i == _slide ? null : s.dotInactive,
+                Semantics(
+                  button: true,
+                  selected: i == _slide,
+                  label: str.onboardingStep(i + 1, _totalSlides),
+                  child: SizedBox(
+                    width: MemoriaGeometry.minimumTouchTarget,
+                    height: MemoriaGeometry.minimumTouchTarget,
+                    child: InkWell(
+                      onTap: () => _goToSlide(i),
+                      child: Center(
+                        child: AnimatedContainer(
+                          duration: motionDuration(
+                              context, MemoriaGeometry.cardOpacity),
+                          curve: motionCurve(context, smoothOutCurve),
+                          width: i == _slide ? 24 : 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(4),
+                            gradient: i == _slide
+                                ? ThemeAccents.accentGradient(widget.tokens.id)
+                                : null,
+                            color: i == _slide ? null : s.dotInactive,
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -421,19 +552,22 @@ class _OnboardingModalState extends State<OnboardingModal> {
                     key: const Key('onboarding_back'),
                     onPressed: _back,
                     style: TextButton.styleFrom(
+                      minimumSize:
+                          const Size(0, MemoriaGeometry.minimumTouchTarget),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       backgroundColor: s.backBtnBg,
                       foregroundColor: s.backBtnColor,
                       padding: const EdgeInsets.symmetric(
                           horizontal: 16, vertical: 9),
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(_radiusMd),
                         side: BorderSide(color: s.backBtnBorder),
                       ),
                     ),
                     child: Text(
                       str.onboardingBack,
                       style: const TextStyle(
-                          fontSize: 13.5, fontWeight: FontWeight.w600),
+                          fontSize: 13, fontWeight: FontWeight.w600),
                     ),
                   ),
                 ),
@@ -445,7 +579,7 @@ class _OnboardingModalState extends State<OnboardingModal> {
                       end: Alignment.bottomRight,
                       colors: <Color>[s.ctaStart, s.ctaEnd],
                     ),
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(_radiusMd),
                     boxShadow: <BoxShadow>[
                       BoxShadow(
                         color: ThemeAccents.accentAlpha(widget.tokens.id, .35),
@@ -454,39 +588,51 @@ class _OnboardingModalState extends State<OnboardingModal> {
                       ),
                     ],
                   ),
-                  child: TextButton(
-                    key: const Key('onboarding_next'),
-                    onPressed: _next,
-                    style: TextButton.styleFrom(
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 20, vertical: 9),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        Flexible(
-                          child: Text(
-                            _slide == _totalSlides - 1
-                                ? (widget.isReopened
-                                    ? str.onboardingReturn
-                                    : str.onboardingSlide4Action)
-                                : str.onboardingNext,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                                fontSize: 14, fontWeight: FontWeight.w700),
+                  child: Material(
+                    color: Colors.transparent,
+                    child: Semantics(
+                      button: true,
+                      label: _slide == _totalSlides - 1
+                          ? (widget.isReopened
+                              ? str.onboardingReturn
+                              : str.onboardingSlide4Action)
+                          : str.onboardingNext,
+                      child: InkWell(
+                        key: const Key('onboarding_next'),
+                        onTap: _next,
+                        child: Container(
+                          constraints: const BoxConstraints(
+                              minHeight: MemoriaGeometry.minimumTouchTarget),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 20, vertical: 9),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: <Widget>[
+                              Flexible(
+                                child: Text(
+                                  _slide == _totalSlides - 1
+                                      ? (widget.isReopened
+                                          ? str.onboardingReturn
+                                          : str.onboardingSlide4Action)
+                                      : str.onboardingNext,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700,
+                                    color: s.ctaText,
+                                  ),
+                                ),
+                              ),
+                              if (_slide < _totalSlides - 1) ...<Widget>[
+                                const SizedBox(width: 6),
+                                Icon(Icons.arrow_forward,
+                                    size: 15, color: s.ctaText),
+                              ],
+                            ],
                           ),
                         ),
-                        if (_slide < _totalSlides - 1) ...<Widget>[
-                          const SizedBox(width: 6),
-                          const Icon(Icons.arrow_forward,
-                              size: 14, color: Colors.white),
-                        ],
-                      ],
+                      ),
                     ),
                   ),
                 ),
@@ -525,48 +671,59 @@ class _InspirationChip extends StatelessWidget {
   const _InspirationChip({
     super.key,
     required this.chip,
+    required this.icon,
     required this.s,
     required this.onTap,
   });
 
   final ({String icon, String label, String text}) chip;
+  final IconData icon;
   final _OnboardingStyle s;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: s.isDark ? const Color(0x14FFFFFF) : const Color(0xF2FFFFFF),
-      borderRadius: BorderRadius.circular(12),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: s.isDark
-                  ? const Color(0x29FFFFFF)
-                  : ThemeAccents.accentAlpha(s.tokens.id, .25),
-            ),
-          ),
-          child: Row(
-            children: <Widget>[
-              Text(chip.icon, style: const TextStyle(fontSize: 15)),
-              const SizedBox(width: 7),
-              Expanded(
-                child: Text(
-                  chip.label,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                    color: s.highlightTextColor,
-                  ),
+    return Semantics(
+      button: true,
+      // Test sözleşmesi: etiket tam olarak `onboardingPromptJobLabel`'a eşit.
+      label: chip.label,
+      child: SizedBox(
+        height: MemoriaGeometry.minimumTouchTarget,
+        child: Material(
+          color: s.isDark
+              ? ThemeAccents.accentAlpha(s.tokens.id, .08)
+              : s.tokens.cardBg,
+          borderRadius: BorderRadius.circular(_radiusMd),
+          child: InkWell(
+            onTap: onTap,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(_radiusMd),
+                border: Border.all(
+                  color: s.isDark
+                      ? s.highlightsBorder
+                      : ThemeAccents.accentAlpha(s.tokens.id, .25),
                 ),
               ),
-            ],
+              child: Row(
+                children: <Widget>[
+                  Icon(icon, size: 15, color: s.badgeColor),
+                  const SizedBox(width: 7),
+                  Expanded(
+                    child: Text(
+                      chip.label,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: s.highlightTextColor,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
       ),
@@ -575,9 +732,6 @@ class _InspirationChip extends StatelessWidget {
 }
 
 /// Vite `demoDate(year, month, day, withYear)` — kısa yerel tarih.
-///
-/// Tarayıcının `toLocaleDateString(lang, {day, month:'short', year})` çıktısına
-/// yakın bir karşılık; dekoratif demo kartlarında kullanılır.
 String _demoDate(
   String language,
   int year,
@@ -621,15 +775,16 @@ Widget _noteShell({
 
 /// İkon + etiket + tarih satırı (üst/alt mini notlar).
 Widget _noteRow({
-  required String icon,
+  required IconData icon,
   required String label,
   required Color labelColor,
   required String date,
   required Color dateColor,
+  required Color iconColor,
 }) {
   return Row(
     children: <Widget>[
-      Text(icon, style: const TextStyle(fontSize: 12)),
+      Icon(icon, size: 13, color: iconColor),
       const SizedBox(width: 6),
       Expanded(
         child: Text(
@@ -665,7 +820,6 @@ class _StackedNotesHero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool dark = s.isDark;
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 272),
@@ -677,65 +831,53 @@ class _StackedNotesHero extends StatelessWidget {
               FractionallySizedBox(
                 widthFactor: .92,
                 child: _noteShell(
-                  radius: 14,
+                  radius: _radiusMd,
                   padding:
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                  gradient: dark
-                      ? const <Color>[Color(0xF52E1E48), Color(0xF51C122E)]
-                      : const <Color>[Color(0xFFF5EFFE), Color(0xFFEAE0FD)],
-                  border:
-                      dark ? const Color(0x8CA855F7) : const Color(0x66A855F7),
+                  gradient: <Color>[s.demoVioletBg, s.demoVioletBg],
+                  border: s.demoVioletBorder,
                   shadow: <BoxShadow>[
                     BoxShadow(
-                      color: dark
-                          ? const Color(0x59000000)
-                          : const Color(0x1FA855F7),
+                      color: s.demoShadow,
                       blurRadius: 14,
                       offset: const Offset(0, 4),
                     ),
                   ],
                   child: _noteRow(
-                    icon: '🎓',
+                    icon: Icons.school_outlined,
+                    iconColor: s.badgeColor,
                     label: str.onboardingDemoGrad,
-                    labelColor: dark ? Colors.white : const Color(0xEB231441),
+                    labelColor: s.highlightTextColor,
                     date: _demoDate(str.language, 2024, 5, 1),
-                    dateColor: dark
-                        ? const Color(0xFFC8AFFF)
-                        : const Color(0xFF6D50AD),
+                    dateColor: s.badgeColor,
                   ),
                 ),
               ),
               const SizedBox(height: 8),
-              SizedBox(width: double.infinity, child: _mainNote(dark)),
+              SizedBox(width: double.infinity, child: _mainNote()),
               const SizedBox(height: 8),
               FractionallySizedBox(
                 widthFactor: .92,
                 child: _noteShell(
-                  radius: 14,
+                  radius: _radiusMd,
                   padding:
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                  gradient: dark
-                      ? const <Color>[Color(0xF5122442), Color(0xF50C162C)]
-                      : const <Color>[Color(0xFFF0F7FF), Color(0xFFDBEAFE)],
-                  border:
-                      dark ? const Color(0x8C3B82F6) : const Color(0x663B82F6),
+                  gradient: <Color>[s.demoBlueBg, s.demoBlueBg],
+                  border: s.demoBlueBorder,
                   shadow: <BoxShadow>[
                     BoxShadow(
-                      color: dark
-                          ? const Color(0x59000000)
-                          : const Color(0x1F3B82F6),
+                      color: s.demoShadow,
                       blurRadius: 14,
                       offset: const Offset(0, 4),
                     ),
                   ],
                   child: _noteRow(
-                    icon: '🚗',
+                    icon: Icons.directions_car_outlined,
+                    iconColor: s.badgeColor,
                     label: str.onboardingDemoCarGoal,
-                    labelColor: dark ? Colors.white : const Color(0xEB142346),
+                    labelColor: s.highlightTextColor,
                     date: _demoDate(str.language, 2026, 5, 1),
-                    dateColor: dark
-                        ? const Color(0xFF93C5FD)
-                        : const Color(0xFF2563EB),
+                    dateColor: s.badgeColor,
                   ),
                 ),
               ),
@@ -746,39 +888,19 @@ class _StackedNotesHero extends StatelessWidget {
     );
   }
 
-  Widget _mainNote(bool dark) {
+  Widget _mainNote() {
     return _noteShell(
-      radius: 16,
+      radius: _radiusLg,
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      gradient: dark
-          ? const <Color>[Color(0xFA261C14), Color(0xFA18120E)]
-          : const <Color>[Color(0xFFFFFFFF), Color(0xFFFFFDF7)],
-      border: dark ? const Color(0xA6F59E0B) : const Color(0x80F59E0B),
-      shadow: dark
-          ? const <BoxShadow>[
-              BoxShadow(
-                color: Color(0xA6000000),
-                blurRadius: 30,
-                offset: Offset(0, 14),
-              ),
-              BoxShadow(
-                color: Color(0x40F59E0B),
-                blurRadius: 0,
-                spreadRadius: 1,
-              ),
-            ]
-          : const <BoxShadow>[
-              BoxShadow(
-                color: Color(0x38F59E0B),
-                blurRadius: 28,
-                offset: Offset(0, 12),
-              ),
-              BoxShadow(
-                color: Color(0x0F000000),
-                blurRadius: 6,
-                offset: Offset(0, 2),
-              ),
-            ],
+      gradient: <Color>[s.cardBg, s.cardBg],
+      border: MemoriaSemanticColors.warning(s.tokens.id),
+      shadow: <BoxShadow>[
+        BoxShadow(
+          color: s.demoShadow,
+          blurRadius: 30,
+          offset: const Offset(0, 14),
+        ),
+      ],
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
@@ -788,19 +910,23 @@ class _StackedNotesHero extends StatelessWidget {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
                 decoration: BoxDecoration(
-                  color:
-                      dark ? const Color(0x26F59E0B) : const Color(0x1FF59E0B),
-                  borderRadius: BorderRadius.circular(6),
+                  color: s.highlightsBg,
+                  borderRadius: BorderRadius.circular(_radiusXs),
                 ),
-                child: Text(
-                  '⏱️ 09:30',
-                  style: TextStyle(
-                    fontSize: 9.5,
-                    fontWeight: FontWeight.w600,
-                    color: dark
-                        ? const Color(0xD9FCD34D)
-                        : const Color(0xFFB45309),
-                  ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Icon(Icons.schedule, size: 11, color: s.demoGold),
+                    const SizedBox(width: 3),
+                    Text(
+                      '09:30',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w600,
+                        color: s.demoGold,
+                      ),
+                    ),
+                  ],
                 ),
               ),
               const Spacer(),
@@ -809,8 +935,7 @@ class _StackedNotesHero extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 10,
                   fontWeight: FontWeight.w700,
-                  color:
-                      dark ? const Color(0xFFFCD34D) : const Color(0xFFD97706),
+                  color: s.demoGold,
                   letterSpacing: .2,
                 ),
               ),
@@ -819,7 +944,7 @@ class _StackedNotesHero extends StatelessWidget {
           const SizedBox(height: 4),
           Row(
             children: <Widget>[
-              const Text('💼', style: TextStyle(fontSize: 12)),
+              Icon(Icons.work_outline, size: 13, color: s.badgeColor),
               const SizedBox(width: 5),
               Expanded(
                 child: Text(
@@ -829,7 +954,7 @@ class _StackedNotesHero extends StatelessWidget {
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w800,
-                    color: dark ? Colors.white : const Color(0xF21E143C),
+                    color: s.highlightTextColor,
                   ),
                 ),
               ),
@@ -839,9 +964,9 @@ class _StackedNotesHero extends StatelessWidget {
           Text(
             str.onboardingDemoOffice,
             style: TextStyle(
-              fontSize: 9.5,
+              fontSize: 10,
               fontWeight: FontWeight.w500,
-              color: dark ? const Color(0xB3F0EBFF) : const Color(0xBF503C8C),
+              color: s.descColor,
             ),
           ),
         ],
@@ -859,14 +984,6 @@ class _SwipeStageHero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool dark = s.isDark;
-    final Color peekBg =
-        dark ? const Color(0x2E3B82F6) : const Color(0x173B82F6);
-    final Color peekBorder =
-        dark ? const Color(0x6B60A5FA) : const Color(0x473B82F6);
-    final Color peekText =
-        dark ? const Color(0xFFBFDBFE) : const Color(0xFF2563EB);
-
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 300),
@@ -882,9 +999,6 @@ class _SwipeStageHero extends StatelessWidget {
                   child: _arrowPeek(
                     up: true,
                     text: _demoDate(str.language, 2024, 5, 1),
-                    bg: peekBg,
-                    border: peekBorder,
-                    color: peekText,
                   ),
                 ),
               ),
@@ -899,20 +1013,14 @@ class _SwipeStageHero extends StatelessWidget {
                       date:
                           _demoDate(str.language, 2025, 4, 30, withYear: false),
                       label: str.onboardingDemoYesterday,
-                      bg: peekBg,
-                      border: peekBorder,
-                      color: peekText,
                     ),
                     const SizedBox(width: 6),
-                    _todayCard(dark),
+                    _todayCard(),
                     const SizedBox(width: 6),
                     _sidePeek(
                       date:
                           _demoDate(str.language, 2025, 5, 2, withYear: false),
                       label: str.onboardingDemoTomorrow,
-                      bg: peekBg,
-                      border: peekBorder,
-                      color: peekText,
                     ),
                   ],
                 ),
@@ -925,9 +1033,6 @@ class _SwipeStageHero extends StatelessWidget {
                   child: _arrowPeek(
                     up: false,
                     text: _demoDate(str.language, 2026, 5, 1),
-                    bg: peekBg,
-                    border: peekBorder,
-                    color: peekText,
                   ),
                 ),
               ),
@@ -938,39 +1043,27 @@ class _SwipeStageHero extends StatelessWidget {
     );
   }
 
-  Widget _arrowPeek({
-    required bool up,
-    required String text,
-    required Color bg,
-    required Color border,
-    required Color color,
-  }) {
+  Widget _arrowPeek({required bool up, required String text}) {
     return Container(
       width: 176,
       height: 26,
       decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: border),
+        color: s.demoBlueBg,
+        borderRadius: BorderRadius.circular(_radiusSm),
+        border: Border.all(color: s.demoBlueBorder),
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: <Widget>[
-          Text(
-            up ? '↑' : '↓',
-            style: TextStyle(
-              fontSize: 10.5,
-              fontWeight: FontWeight.w700,
-              color: color,
-            ),
-          ),
+          Icon(up ? Icons.arrow_upward : Icons.arrow_downward,
+              size: 12, color: s.badgeColor),
           const SizedBox(width: 6),
           Text(
             text,
             style: TextStyle(
-              fontSize: 10.5,
+              fontSize: 11,
               fontWeight: FontWeight.w700,
-              color: color,
+              color: s.badgeColor,
             ),
           ),
         ],
@@ -978,20 +1071,14 @@ class _SwipeStageHero extends StatelessWidget {
     );
   }
 
-  Widget _sidePeek({
-    required String date,
-    required String label,
-    required Color bg,
-    required Color border,
-    required Color color,
-  }) {
+  Widget _sidePeek({required String date, required String label}) {
     return Container(
       width: 70,
       height: 54,
       decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: border),
+        color: s.demoBlueBg,
+        borderRadius: BorderRadius.circular(_radiusMd),
+        border: Border.all(color: s.demoBlueBorder),
       ),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -1001,16 +1088,16 @@ class _SwipeStageHero extends StatelessWidget {
             style: TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.w700,
-              color: color,
+              color: s.badgeColor,
             ),
           ),
           const SizedBox(height: 3),
           Text(
             label,
             style: TextStyle(
-              fontSize: 9,
+              fontSize: 10,
               fontWeight: FontWeight.w600,
-              color: color.withOpacity(.78),
+              color: s.descColor,
             ),
           ),
         ],
@@ -1018,7 +1105,7 @@ class _SwipeStageHero extends StatelessWidget {
     );
   }
 
-  Widget _todayCard(bool dark) {
+  Widget _todayCard() {
     return Container(
       width: 132,
       height: 64,
@@ -1026,19 +1113,14 @@ class _SwipeStageHero extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: dark
-              ? const <Color>[Color(0xFA101C34), Color(0xFA0A1224)]
-              : const <Color>[Color(0xFFFFFFFF), Color(0xFFF0F9FF)],
+          colors: <Color>[s.cardBg, s.tokens.cardBgFocus],
         ),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: dark ? const Color(0xB338BDF8) : const Color(0x8038BDF8),
-          width: 1.5,
-        ),
+        borderRadius: BorderRadius.circular(_radiusMd),
+        border: Border.all(color: s.demoBlueBorder, width: 1.5),
         boxShadow: <BoxShadow>[
           BoxShadow(
-            color: dark ? const Color(0x380EA5E9) : const Color(0x290E7AD1),
-            blurRadius: dark ? 20 : 18,
+            color: s.demoShadow,
+            blurRadius: 20,
             offset: const Offset(0, 8),
           ),
         ],
@@ -1051,16 +1133,16 @@ class _SwipeStageHero extends StatelessWidget {
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w800,
-              color: dark ? const Color(0xFF7DD3FC) : const Color(0xFF0284C7),
+              color: s.badgeColor,
             ),
           ),
           const SizedBox(height: 5),
           Text(
             '${str.today} · 2025',
             style: TextStyle(
-              fontSize: 9.5,
+              fontSize: 10,
               fontWeight: FontWeight.w600,
-              color: dark ? const Color(0xBFFFFFFF) : const Color(0xAD1E143C),
+              color: s.descColor,
             ),
           ),
         ],
@@ -1078,7 +1160,6 @@ class _SearchDiceHero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool dark = s.isDark;
     return Center(
       child: SizedBox(
         width: 220,
@@ -1090,9 +1171,9 @@ class _SearchDiceHero extends StatelessWidget {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: <Widget>[
-                  _searchBar(dark),
+                  _searchBar(),
                   const SizedBox(height: 5),
-                  _resultCard(dark),
+                  _resultCard(),
                 ],
               ),
             ),
@@ -1104,21 +1185,17 @@ class _SearchDiceHero extends StatelessWidget {
     );
   }
 
-  Widget _searchBar(bool dark) {
-    final Color cyan = dark ? const Color(0xFF67E8F9) : const Color(0xFF0891B2);
+  Widget _searchBar() {
     return Container(
       height: 32,
       padding: const EdgeInsets.symmetric(horizontal: 8),
       decoration: BoxDecoration(
-        color: dark ? const Color(0xE6081824) : const Color(0xF2FFFFFF),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: dark ? const Color(0x9906B6D4) : const Color(0x7306B6D4),
-          width: 1.5,
-        ),
+        color: s.tokens.inputFocusBg,
+        borderRadius: BorderRadius.circular(_radiusSm),
+        border: Border.all(color: s.demoBlueBorder, width: 1.5),
         boxShadow: <BoxShadow>[
           BoxShadow(
-            color: dark ? const Color(0x3306B6D4) : const Color(0x1F06B6D4),
+            color: s.demoShadow,
             blurRadius: 16,
             offset: const Offset(0, 6),
           ),
@@ -1126,7 +1203,7 @@ class _SearchDiceHero extends StatelessWidget {
       ),
       child: Row(
         children: <Widget>[
-          const Text('🔍', style: TextStyle(fontSize: 12)),
+          Icon(Icons.search, size: 13, color: s.badgeColor),
           const SizedBox(width: 6),
           Expanded(
             child: Text(
@@ -1136,7 +1213,7 @@ class _SearchDiceHero extends StatelessWidget {
               style: TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w700,
-                color: cyan,
+                color: s.badgeColor,
               ),
             ),
           ),
@@ -1145,7 +1222,7 @@ class _SearchDiceHero extends StatelessWidget {
             style: TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.w800,
-              color: cyan,
+              color: s.badgeColor,
             ),
           ),
         ],
@@ -1153,7 +1230,7 @@ class _SearchDiceHero extends StatelessWidget {
     );
   }
 
-  Widget _resultCard(bool dark) {
+  Widget _resultCard() {
     return Container(
       height: 34,
       padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -1161,17 +1238,13 @@ class _SearchDiceHero extends StatelessWidget {
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: dark
-              ? const <Color>[Color(0x4006B6D4), Color(0x400EA5E9)]
-              : const <Color>[Color(0xF2ECFEFF), Color(0xF2F0F9FF)],
+          colors: <Color>[s.highlightsBg, s.tokens.cardBgFocus],
         ),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: dark ? const Color(0x8C06B6D4) : const Color(0x5906B6D4),
-        ),
+        borderRadius: BorderRadius.circular(_radiusSm),
+        border: Border.all(color: s.demoBlueBorder),
         boxShadow: <BoxShadow>[
           BoxShadow(
-            color: dark ? const Color(0x3306B6D4) : const Color(0x1A06B6D4),
+            color: s.demoShadow,
             blurRadius: 12,
             offset: const Offset(0, 4),
           ),
@@ -1179,7 +1252,7 @@ class _SearchDiceHero extends StatelessWidget {
       ),
       child: Row(
         children: <Widget>[
-          const Text('💼', style: TextStyle(fontSize: 11)),
+          Icon(Icons.work_outline, size: 12, color: s.badgeColor),
           const SizedBox(width: 5),
           Expanded(
             child: Text(
@@ -1187,27 +1260,35 @@ class _SearchDiceHero extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 10.5,
+                fontSize: 11,
                 fontWeight: FontWeight.w700,
-                color: dark ? Colors.white : const Color(0xE61E143C),
+                color: s.highlightTextColor,
               ),
             ),
           ),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
             decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: <Color>[Color(0xFF06B6D4), Color(0xFF0EA5E9)],
-              ),
-              borderRadius: BorderRadius.circular(6),
+              gradient: LinearGradient(colors: <Color>[
+                ThemeAccents.accentColor(s.tokens.id),
+                s.tokens.highlight,
+              ]),
+              borderRadius: BorderRadius.circular(_radiusXs),
             ),
-            child: Text(
-              '⚡ ${str.onboardingDemoGo}',
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 9,
-                fontWeight: FontWeight.w800,
-              ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Icon(Icons.flash_on, size: 10, color: s.ctaText),
+                const SizedBox(width: 2),
+                Text(
+                  str.onboardingDemoGo,
+                  style: TextStyle(
+                    color: s.ctaText,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -1216,27 +1297,29 @@ class _SearchDiceHero extends StatelessWidget {
   }
 
   Widget _dice() {
+    final AccessibleAccentFill fill =
+        ThemeAccents.accessibleAccentFill(s.tokens.id);
     return Container(
       width: 54,
       height: 54,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
+        gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: <Color>[Color(0xFFEC4899), Color(0xFFF43F5E)],
+          colors: <Color>[fill.start, fill.end],
         ),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0x66FFFFFF), width: 1.5),
-        boxShadow: const <BoxShadow>[
+        borderRadius: BorderRadius.circular(_radiusLg),
+        border: Border.all(color: s.tokens.accentBorder, width: 1.5),
+        boxShadow: <BoxShadow>[
           BoxShadow(
-            color: Color(0x73F43F5E),
+            color: ThemeAccents.accentAlpha(s.tokens.id, .4),
             blurRadius: 24,
-            offset: Offset(0, 10),
+            offset: const Offset(0, 10),
           ),
         ],
       ),
-      child: const Text('🎲', style: TextStyle(fontSize: 28)),
+      child: Icon(Icons.casino_outlined, size: 28, color: fill.color),
     );
   }
 }
@@ -1250,7 +1333,6 @@ class _MemoryCardHero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bool dark = s.isDark;
     final String theme = s.tokens.id;
     final AccessibleAccentFill fill = ThemeAccents.accessibleAccentFill(theme);
     return Center(
@@ -1263,22 +1345,22 @@ class _MemoryCardHero extends StatelessWidget {
               top: 2,
               left: 4,
               child: _floatTag(
-                text: '✨ ${str.onboardingDemoFirst}',
-                bg: dark ? const Color(0x40A855F7) : const Color(0x24A855F7),
-                border:
-                    dark ? const Color(0x80A855F7) : const Color(0x59A855F7),
-                color: dark ? const Color(0xFFC8AFFF) : const Color(0xFF9333EA),
+                text: str.onboardingDemoFirst,
+                icon: Icons.auto_awesome,
+                bg: ThemeAccents.accentAlpha(theme, .25),
+                border: ThemeAccents.accentAlpha(theme, .5),
+                color: s.badgeColor,
               ),
             ),
             Positioned(
               bottom: 2,
               right: 4,
               child: _floatTag(
-                text: '🔒 ${str.onboardingDemoOffline}',
-                bg: dark ? const Color(0x3810B981) : const Color(0x2410B981),
-                border:
-                    dark ? const Color(0x7310B981) : const Color(0x4D10B981),
-                color: dark ? const Color(0xFF6EE7B7) : const Color(0xFF059669),
+                text: str.onboardingDemoOffline,
+                icon: Icons.lock_outline,
+                bg: MemoriaSemanticColors.success(theme).withOpacity(.18),
+                border: MemoriaSemanticColors.success(theme).withOpacity(.45),
+                color: MemoriaSemanticColors.success(theme),
               ),
             ),
             Center(
@@ -1290,40 +1372,20 @@ class _MemoryCardHero extends StatelessWidget {
                   gradient: LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
-                    colors: dark
-                        ? const <Color>[Color(0xF51E1432), Color(0xF5120C20)]
-                        : const <Color>[Color(0xFFFFFFFF), Color(0xFFFDF4FF)],
+                    colors: <Color>[s.cardBg, s.tokens.cardBgFocus],
                   ),
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(_radiusLg),
                   border: Border.all(
-                    color: ThemeAccents.accentAlpha(theme, dark ? .60 : .45),
+                    color: ThemeAccents.accentAlpha(theme, .5),
                     width: 1.5,
                   ),
-                  boxShadow: dark
-                      ? <BoxShadow>[
-                          BoxShadow(
-                            color: ThemeAccents.accentAlpha(theme, .30),
-                            blurRadius: 28,
-                            offset: const Offset(0, 12),
-                          ),
-                          const BoxShadow(
-                            color: Color(0x0FFFFFFF),
-                            blurRadius: 0,
-                            spreadRadius: 1,
-                          ),
-                        ]
-                      : <BoxShadow>[
-                          BoxShadow(
-                            color: ThemeAccents.accentAlpha(theme, .20),
-                            blurRadius: 24,
-                            offset: const Offset(0, 10),
-                          ),
-                          const BoxShadow(
-                            color: Color(0x0A000000),
-                            blurRadius: 4,
-                            offset: Offset(0, 2),
-                          ),
-                        ],
+                  boxShadow: <BoxShadow>[
+                    BoxShadow(
+                      color: ThemeAccents.accentAlpha(theme, .28),
+                      blurRadius: 28,
+                      offset: const Offset(0, 12),
+                    ),
+                  ],
                 ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -1336,10 +1398,7 @@ class _MemoryCardHero extends StatelessWidget {
                           style: TextStyle(
                             fontSize: 10,
                             fontWeight: FontWeight.w700,
-                            color: dark
-                                ? ThemeAccents.accentColor(theme)
-                                : ThemeAccents.accentColor(theme,
-                                    role: 'strong'),
+                            color: s.badgeColor,
                           ),
                         ),
                         const Spacer(),
@@ -1351,17 +1410,27 @@ class _MemoryCardHero extends StatelessWidget {
                               gradient: LinearGradient(
                                 colors: <Color>[fill.start, fill.end],
                               ),
-                              borderRadius: BorderRadius.circular(8),
+                              borderRadius: BorderRadius.circular(_radiusXs),
                             ),
-                            child: Text(
-                              '✍️ ${str.onboardingDemoFirst}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: fill.color,
-                                fontSize: 9,
-                                fontWeight: FontWeight.w800,
-                              ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                Icon(Icons.edit_outlined,
+                                    size: 10, color: fill.color),
+                                const SizedBox(width: 2),
+                                Flexible(
+                                  child: Text(
+                                    str.onboardingDemoFirst,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: fill.color,
+                                      fontSize: 9,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ),
@@ -1370,7 +1439,7 @@ class _MemoryCardHero extends StatelessWidget {
                     const SizedBox(height: 4),
                     Row(
                       children: <Widget>[
-                        const Text('✨', style: TextStyle(fontSize: 12)),
+                        Icon(Icons.auto_awesome, size: 12, color: s.badgeColor),
                         const SizedBox(width: 5),
                         Expanded(
                           child: Text(
@@ -1380,8 +1449,7 @@ class _MemoryCardHero extends StatelessWidget {
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w800,
-                              color:
-                                  dark ? Colors.white : const Color(0xF21E143C),
+                              color: s.highlightTextColor,
                             ),
                           ),
                         ),
@@ -1390,7 +1458,7 @@ class _MemoryCardHero extends StatelessWidget {
                     const SizedBox(height: 4),
                     Row(
                       children: <Widget>[
-                        const Text('✍️', style: TextStyle(fontSize: 10)),
+                        Icon(Icons.edit_outlined, size: 11, color: s.descColor),
                         const SizedBox(width: 4),
                         Expanded(
                           child: Text(
@@ -1398,11 +1466,9 @@ class _MemoryCardHero extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: 9.5,
+                              fontSize: 10,
                               fontWeight: FontWeight.w500,
-                              color: dark
-                                  ? const Color(0xB3F0EBFF)
-                                  : const Color(0xBF503C8C),
+                              color: s.descColor,
                             ),
                           ),
                         ),
@@ -1420,6 +1486,7 @@ class _MemoryCardHero extends StatelessWidget {
 
   Widget _floatTag({
     required String text,
+    required IconData icon,
     required Color bg,
     required Color border,
     required Color color,
@@ -1428,110 +1495,81 @@ class _MemoryCardHero extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(_radiusMd),
         border: Border.all(color: border),
-        boxShadow: const <BoxShadow>[
+        boxShadow: <BoxShadow>[
           BoxShadow(
-            color: Color(0x1F000000),
+            color: s.demoShadow,
             blurRadius: 12,
-            offset: Offset(0, 4),
+            offset: const Offset(0, 4),
           ),
         ],
       ),
-      child: Text(
-        text,
-        style:
-            TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: color),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Icon(icon, size: 11, color: color),
+          const SizedBox(width: 3),
+          Text(
+            text,
+            style: TextStyle(
+                fontSize: 10, fontWeight: FontWeight.w700, color: color),
+          ),
+        ],
       ),
     );
   }
 }
 
-/// Vite `onboardingStyles(theme)`.
+/// Vite `onboardingStyles(theme)`. Tüm renkler tema token'larından türetilir.
 class _OnboardingStyle {
   _OnboardingStyle(this.tokens);
 
   final ThemeTokens tokens;
 
   bool get isDark => tokens.isDark;
-  bool get isMidnight => tokens.id == 'midnight';
-  bool get isDim => tokens.id == 'dim';
-  bool get isSage => tokens.id == 'sage';
-  bool get isGlass => tokens.id == 'glass';
 
-  Color get scrim => isDark ? const Color(0xC705040C) : const Color(0xA6EBEBF5);
+  Color get scrim => isDark
+      ? Colors.black.withOpacity(.78)
+      : tokens.extras.modalOverlay.withOpacity(.72);
+  Color get cardBg => tokens.modalBg;
+  Color get cardBorder => tokens.extras.modalBorder;
+  Color get cardShadow => tokens.extras.modalShadow;
 
-  Color get cardBg => isSage
-      ? const Color(0xF7142019)
-      : isMidnight
-          ? const Color(0xF70E0E16)
-          : isDim
-              ? const Color(0xF71A1430)
-              : isGlass
-                  ? const Color(0xE6FFFAEE)
-                  : const Color(0xFAFFFFFF);
+  Color get titleColor => tokens.extras.modalText;
+  Color get descColor => tokens.extras.modalSubtext;
+  Color get highlightTextColor => tokens.extras.modalText;
 
-  Color get cardBorder => isSage
-      ? ThemeAccents.accentAlpha('sage', .35)
-      : isMidnight
-          ? ThemeAccents.accentAlpha('midnight', .3)
-          : isDim
-              ? ThemeAccents.accentAlpha('dim', .35)
-              : isGlass
-                  ? const Color(0xF2FFFDF6)
-                  : const Color(0xD9D2C8F0);
-
-  Color get cardShadow =>
-      isDark ? const Color(0xBF000000) : const Color(0x2E6450C8);
-
-  Color get titleColor => isDark ? Colors.white : const Color(0xF2191432);
-
-  Color get descColor =>
-      isDark ? const Color(0xE6F0EBFF) : const Color(0xD93C3250);
-
-  Color get highlightTextColor =>
-      isDark ? Colors.white : const Color(0xEB191232);
-
-  Color get highlightsBg => isSage
-      ? ThemeAccents.accentAlpha('sage', .08)
-      : isMidnight
-          ? const Color(0x0FFFFFFF)
-          : isDim
-              ? const Color(0xA62D2350)
-              : const Color(0xD9F5F3FF);
-
-  Color get highlightsBorder => ThemeAccents.accentAlpha(tokens.id, .22);
+  Color get highlightsBg => tokens.accentSoft;
+  Color get highlightsBorder => tokens.accentBorder;
 
   Color get badgeBg => ThemeAccents.accentAlpha(tokens.id, .12);
-  Color get badgeColor => isDark
-      ? ThemeAccents.accentColor(tokens.id)
-      : ThemeAccents.accentColor(tokens.id, role: 'strong');
+  Color get badgeColor => isDark ? tokens.highlight : tokens.accentStrong;
   Color get badgeBorder => ThemeAccents.accentAlpha(tokens.id, .35);
 
-  Color get skipBtnBg =>
-      isDark ? const Color(0x14FFFFFF) : const Color(0x0D000000);
-  Color get skipBtnBorder =>
-      isDark ? const Color(0x26FFFFFF) : const Color(0x14000000);
-  Color get skipBtnColor =>
-      isDark ? const Color(0xD9FFFFFF) : const Color(0xD93C2D64);
+  Color get skipBtnBg => tokens.accentSoft;
+  Color get skipBtnBorder => tokens.accentBorder;
+  Color get skipBtnColor => tokens.foreground;
 
-  Color get backBtnBg =>
-      isDark ? const Color(0x1FFFFFFF) : const Color(0x0F000000);
-  Color get backBtnBorder =>
-      isDark ? const Color(0x33FFFFFF) : const Color(0x14000000);
-  Color get backBtnColor => isDark ? Colors.white : const Color(0xE61E143C);
+  Color get backBtnBg => tokens.accentSoft;
+  Color get backBtnBorder => tokens.accentBorder;
+  Color get backBtnColor => tokens.foreground;
 
-  Color get divider =>
-      isDark ? const Color(0x1FFFFFFF) : const Color(0x14000000);
-  Color get dotInactive =>
-      isDark ? const Color(0x47FFFFFF) : const Color(0x33000000);
+  Color get divider => tokens.navBorder;
+  Color get dotInactive => tokens.extras.modalHandle;
 
-  Color get ctaStart => mixColors(
-      ThemeAccents.accentColor(tokens.id, role: 'strong'),
-      const Color(0xFF000000),
-      .82);
-  Color get ctaEnd => mixColors(
-      ThemeAccents.accentColor(tokens.id, role: 'strong'),
-      const Color(0xFF000000),
-      .70);
+  AccessibleAccentFill get ctaFill =>
+      ThemeAccents.accessibleAccentFill(tokens.id);
+  Color get ctaStart => ctaFill.start;
+  Color get ctaEnd => ctaFill.end;
+  Color get ctaText => ctaFill.color;
+
+  // Demo kartlarının dekoratif renkleri de tema aksanından gelir.
+  Color get demoVioletBg =>
+      ThemeAccents.accentAlpha(tokens.id, isDark ? .30 : .12);
+  Color get demoVioletBorder => ThemeAccents.accentAlpha(tokens.id, .45);
+  Color get demoBlueBg => tokens.accentSoft;
+  Color get demoBlueBorder => tokens.accentBorder;
+  Color get demoGold => MemoriaSemanticColors.warning(tokens.id);
+  Color get demoShadow => tokens.cardShadow;
 }

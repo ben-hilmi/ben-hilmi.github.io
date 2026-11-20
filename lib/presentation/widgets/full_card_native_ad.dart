@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 
 import '../../core/constants/app_constants.dart';
+import '../../core/constants/memoria_geometry.dart';
+import '../../core/constants/theme_extras.dart';
 import '../../core/constants/theme_tokens.dart';
 import '../../core/i18n/app_strings.dart';
+import '../../core/utils/motion.dart';
 import '../../core/utils/swipe_threshold.dart';
 import '../../domain/entities/ad_native.dart';
 import '../../domain/services/full_card_ad_flow.dart';
@@ -70,6 +73,15 @@ class _FullCardNativeAdState extends State<FullCardNativeAd>
       _presented = true;
       widget.onGesture(id: widget.flow.slotId, action: 'presented');
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _settle.duration = motionDuration(
+      context,
+      _settle.duration ?? MemoriaGeometry.cardTransition,
+    );
   }
 
   Offset? _settleTarget;
@@ -150,33 +162,32 @@ class _FullCardNativeAdState extends State<FullCardNativeAd>
   void _animateOut({required bool finish, required String? direction}) {
     if (_dismissing) return;
     _dismissing = true;
-    final bool reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final bool reduced = reduceMotion(context);
     final Size size = MediaQuery.sizeOf(context);
     final Offset target = finish
         ? (_axis == 'horizontal'
             ? Offset(direction == 'left' ? -size.width : size.width, 0)
             : Offset(0, direction == 'up' ? -size.height : size.height))
         : Offset.zero;
-    final int duration = reduceMotion
-        ? 0
-        : finish
-            ? 240
-            : 220;
+    final Duration duration = motionDuration(
+      context,
+      finish ? MemoriaGeometry.cardTransition : MemoriaGeometry.ghostTransition,
+    );
     widget.onGesture(
       id: widget.flow.slotId,
       action: 'settle',
       direction: direction ?? 'left',
       progress: finish ? 1 : 0,
       finish: finish,
-      duration: duration,
+      duration: duration.inMilliseconds,
     );
-    if (reduceMotion) {
+    if (reduced) {
       _offset.value = target;
       _finishDismiss(finish, direction);
       return;
     }
     _settleTarget = target;
-    _settle.duration = Duration(milliseconds: duration);
+    _settle.duration = duration;
     _settle.forward(from: 0).whenComplete(
           () => _finishDismiss(finish, direction),
         );
@@ -218,7 +229,7 @@ class _FullCardNativeAdState extends State<FullCardNativeAd>
             child: child,
           ),
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(24),
+            borderRadius: BorderRadius.circular(MemoriaGeometry.modalRadius),
             child: Container(
               color: t.cardBgFocus,
               constraints: const BoxConstraints(
@@ -240,11 +251,27 @@ class _FullCardNativeAdState extends State<FullCardNativeAd>
                     child: Semantics(
                       button: true,
                       label: closeLabel,
-                      child: IconButton(
-                        key: const Key('full_card_ad_close'),
-                        tooltip: closeLabel,
-                        icon: Icon(Icons.close, color: t.entryText, size: 20),
-                        onPressed: _close,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(
+                          minWidth: MemoriaGeometry.minimumTouchTarget,
+                          minHeight: MemoriaGeometry.minimumTouchTarget,
+                        ),
+                        child: Material(
+                          color: t.modalBg,
+                          shape: CircleBorder(
+                            side: BorderSide(color: t.extras.modalBorder),
+                          ),
+                          child: IconButton(
+                            key: const Key('full_card_ad_close'),
+                            tooltip: closeLabel,
+                            icon: Icon(
+                              Icons.close,
+                              color: t.entryText,
+                              size: 20,
+                            ),
+                            onPressed: _close,
+                          ),
+                        ),
                       ),
                     ),
                   ),

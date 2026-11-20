@@ -4,11 +4,13 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 
+import '../../core/constants/memoria_geometry.dart';
+import '../../core/utils/motion.dart';
+
 /// Vite `StorageErrorNotice.jsx` karşılığı.
 ///
-/// Alt ortada `bottom: 90`, `min(340px, 90vw)`, `radius 16`, hata metni ve
-/// "Tekrar dene" düğmesi. `partial`/`keyUnavailable` durumlarına göre metin
-/// değişir.
+/// Alt ortada [MemoriaGeometry.noticeBottomInset], `min(noticeMaxWidth, noticeWidthFraction)`,
+/// [MemoriaGeometry.modalRadiusCompact], hata metni ve "Tekrar dene" düğmesi.
 class StorageErrorNotice extends StatelessWidget {
   const StorageErrorNotice({
     super.key,
@@ -29,43 +31,72 @@ class StorageErrorNotice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final double width = MediaQuery.sizeOf(context).width * 0.9 < 340
-        ? MediaQuery.sizeOf(context).width * 0.9
-        : 340;
+    final double width = MediaQuery.sizeOf(context).width *
+                MemoriaGeometry.noticeWidthFraction <
+            MemoriaGeometry.noticeMaxWidth
+        ? MediaQuery.sizeOf(context).width * MemoriaGeometry.noticeWidthFraction
+        : MemoriaGeometry.noticeMaxWidth;
     return Positioned(
       left: 0,
       right: 0,
-      bottom: MediaQuery.paddingOf(context).bottom + 92,
+      bottom: MediaQuery.paddingOf(context).bottom +
+          MemoriaGeometry.noticeBottomInset,
       child: Center(
-        child: Container(
-          key: const Key('storage_error_notice'),
-          width: width,
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: backgroundColor,
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Text(
-                message,
-                style: TextStyle(color: textColor, fontSize: 13, height: 1.45),
-              ),
-              const SizedBox(height: 8),
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton(
-                  key: const Key('storage_error_retry'),
-                  onPressed: onRetry,
-                  child: Text(
-                    retryLabel,
-                    style: TextStyle(color: buttonColor, fontSize: 13),
+        child: Semantics(
+          liveRegion: true,
+          container: true,
+          label: message,
+          child: Container(
+            key: const Key('storage_error_notice'),
+            width: width,
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: backgroundColor,
+              borderRadius:
+                  BorderRadius.circular(MemoriaGeometry.modalRadiusCompact),
+              border: Border.all(color: textColor.withOpacity(0.12)),
+              boxShadow: <BoxShadow>[
+                BoxShadow(
+                  color: backgroundColor.withOpacity(0.55),
+                  blurRadius: MemoriaGeometry.modalRadius,
+                  offset: const Offset(0, 10),
+                ),
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  message,
+                  style:
+                      TextStyle(color: textColor, fontSize: 13, height: 1.45),
+                ),
+                const SizedBox(height: 8),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Semantics(
+                    button: true,
+                    label: retryLabel,
+                    child: TextButton(
+                      key: const Key('storage_error_retry'),
+                      onPressed: onRetry,
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(
+                          MemoriaGeometry.minimumTouchTarget,
+                          MemoriaGeometry.minimumTouchTarget,
+                        ),
+                        foregroundColor: buttonColor,
+                      ),
+                      child: Text(
+                        retryLabel,
+                        style: TextStyle(color: buttonColor, fontSize: 13),
+                      ),
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -137,72 +168,96 @@ class _ImageLightboxState extends State<ImageLightbox> {
   @override
   Widget build(BuildContext context) {
     final Uint8List? bytes = _decode(widget.data);
+    final Color scrim = const Color(0xFF000000).withOpacity(0.82);
+    final Color glassFill = const Color(0xFFFFFFFF).withOpacity(0.14);
+    final Color glassBorder = const Color(0xFFFFFFFF).withOpacity(0.24);
     return Material(
-      color: Colors.transparent,
-      child: Stack(
-        children: <Widget>[
-          Positioned.fill(
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 40, sigmaY: 40),
-              child: Container(color: const Color(0xFC010104)),
+      color: const Color(0x00000000),
+      child: TweenAnimationBuilder<double>(
+        tween: Tween<double>(begin: 0, end: 1),
+        duration: motionDuration(context, MemoriaGeometry.modalIn),
+        curve: motionCurve(context, smoothOutCurve),
+        builder: (BuildContext context, double value, Widget? child) =>
+            Opacity(opacity: value, child: child),
+        child: Stack(
+          children: <Widget>[
+            Positioned.fill(
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+                child: Container(color: scrim),
+              ),
             ),
-          ),
-          Positioned.fill(
-            child: GestureDetector(
-              key: const Key('image_lightbox'),
-              behavior: HitTestBehavior.opaque,
-              onTap: widget.onClose,
-              onDoubleTap: _toggleZoom,
-              child: bytes == null
-                  ? const Center(
-                      child: Icon(
-                        Icons.broken_image_outlined,
-                        size: 48,
-                        color: Colors.white54,
-                      ),
-                    )
-                  : InteractiveViewer(
-                      transformationController: _controller,
-                      minScale: 0.8,
-                      maxScale: 5,
-                      onInteractionEnd: (_) {
-                        _zoomed = !_controller.value.isIdentity();
-                      },
-                      child: Center(
-                        child: Image.memory(
-                          bytes,
-                          fit: BoxFit.contain,
-                          errorBuilder: (_, __, ___) => const Center(
-                            child: Icon(
-                              Icons.broken_image_outlined,
-                              size: 48,
-                              color: Colors.white54,
+            Positioned.fill(
+              child: Semantics(
+                image: bytes != null,
+                label: MaterialLocalizations.of(context).closeButtonTooltip,
+                button: true,
+                child: GestureDetector(
+                  key: const Key('image_lightbox'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: widget.onClose,
+                  onDoubleTap: _toggleZoom,
+                  child: bytes == null
+                      ? Center(
+                          child: Icon(
+                            Icons.broken_image_outlined,
+                            size: 48,
+                            color: glassBorder,
+                          ),
+                        )
+                      : InteractiveViewer(
+                          transformationController: _controller,
+                          minScale: 0.8,
+                          maxScale: 5,
+                          onInteractionEnd: (_) {
+                            _zoomed = !_controller.value.isIdentity();
+                          },
+                          child: Center(
+                            child: Image.memory(
+                              bytes,
+                              fit: BoxFit.contain,
+                              errorBuilder: (_, __, ___) => Center(
+                                child: Icon(
+                                  Icons.broken_image_outlined,
+                                  size: 48,
+                                  color: glassBorder,
+                                ),
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                    ),
+                ),
+              ),
             ),
-          ),
-          Positioned(
-            top: MediaQuery.paddingOf(context).top + 12,
-            right: 16,
-            child: _GlassCloseButton(
-              onTap: widget.onClose,
-              label: MaterialLocalizations.of(context).closeButtonTooltip,
+            Positioned(
+              top: MediaQuery.paddingOf(context).top + 12,
+              right: 16,
+              child: _GlassCloseButton(
+                onTap: widget.onClose,
+                label: MaterialLocalizations.of(context).closeButtonTooltip,
+                fill: glassFill,
+                border: glassBorder,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 }
 
 class _GlassCloseButton extends StatelessWidget {
-  const _GlassCloseButton({required this.onTap, required this.label});
+  const _GlassCloseButton({
+    required this.onTap,
+    required this.label,
+    required this.fill,
+    required this.border,
+  });
 
   final VoidCallback onTap;
   final String label;
+  final Color fill;
+  final Color border;
 
   @override
   Widget build(BuildContext context) {
@@ -210,18 +265,24 @@ class _GlassCloseButton extends StatelessWidget {
       child: BackdropFilter(
         filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
         child: Material(
-          color: const Color(0x33FFFFFF),
-          shape: const CircleBorder(
-            side: BorderSide(color: Color(0x4DFFFFFF)),
-          ),
-          child: InkWell(
-            key: const Key('image_lightbox_close'),
-            customBorder: const CircleBorder(),
-            onTap: onTap,
-            child: const SizedBox(
-              width: 36,
-              height: 36,
-              child: Icon(Icons.close_rounded, size: 20, color: Colors.white),
+          color: fill,
+          shape: CircleBorder(side: BorderSide(color: border)),
+          child: Semantics(
+            button: true,
+            label: label,
+            child: InkWell(
+              key: const Key('image_lightbox_close'),
+              customBorder: const CircleBorder(),
+              onTap: onTap,
+              child: const SizedBox(
+                width: MemoriaGeometry.modalCloseHit,
+                height: MemoriaGeometry.modalCloseHit,
+                child: Icon(
+                  Icons.close_rounded,
+                  size: 20,
+                  color: Color(0xFFFFFFFF),
+                ),
+              ),
             ),
           ),
         ),

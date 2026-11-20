@@ -17,6 +17,7 @@ import '../../core/i18n/app_strings.dart';
 import '../../core/i18n/timeline_strings.dart';
 import '../../core/utils/date_labels.dart';
 import '../../core/utils/date_utils.dart';
+import '../../core/utils/memoria_feedback.dart';
 import '../../core/utils/swipe_threshold.dart';
 import '../../data/datasources/preferences.dart';
 import '../../data/models/journal_entry.dart';
@@ -433,7 +434,7 @@ class _HomeDeckState extends State<HomeDeck>
         _composerText = null;
       });
     }
-    HapticFeedback.selectionClick();
+    MemoriaFeedback.selection();
     _fullCardAd.refreshDate(key);
     unawaited(_cadence.onDateChanged(key));
     context.read<JournalBloc>().add(JournalDateSelected(key));
@@ -474,7 +475,7 @@ class _HomeDeckState extends State<HomeDeck>
     // Vite `onNavigateComplete`: dikey geçiş de tek bir gün ziyaretidir.
     // Ara günler için ayrı cadence olayı üretilmez.
     unawaited(_cadence.onDateChanged(key));
-    HapticFeedback.selectionClick();
+    MemoriaFeedback.selection();
   }
 
   /// Vite `useCardSwiper.onBeforeNavigate`: tam kart reklamı hazırsa yatay
@@ -588,7 +589,7 @@ class _HomeDeckState extends State<HomeDeck>
 
   /// Vite `useJournalEntryActions.startEdit`: composer doldurulur, odaklanır.
   void _onEditEntry(JournalEntry entry) {
-    HapticFeedback.selectionClick();
+    MemoriaFeedback.selection();
     setState(() {
       _editingEntry = entry;
       _composerText = null;
@@ -608,7 +609,7 @@ class _HomeDeckState extends State<HomeDeck>
         ? entry.copyWith(clearColor: true)
         : entry.copyWith(color: color);
     context.read<JournalBloc>().add(JournalEntryUpdated(dateKey, updated));
-    HapticFeedback.lightImpact();
+    MemoriaFeedback.light();
   }
 
   /// Vite `copyToClipboard` + `onCopy(copySuccess)`: panoya kopyala, toast.
@@ -626,7 +627,7 @@ class _HomeDeckState extends State<HomeDeck>
   void _onDeleteEntry(String dateKey, JournalEntry entry) {
     final JournalBloc bloc = context.read<JournalBloc>();
     bloc.add(JournalEntryRemoved(dateKey, entry.id));
-    HapticFeedback.mediumImpact();
+    MemoriaFeedback.medium();
     final AppStrings s = AppStrings(_language);
     _toasts.show(
       s.deleted,
@@ -697,7 +698,7 @@ class _HomeDeckState extends State<HomeDeck>
   }
 
   void _jumpToToday() {
-    HapticFeedback.mediumImpact();
+    MemoriaFeedback.medium();
     final String key = JournalDateUtils.todayKey();
     context.read<JournalBloc>().add(JournalDateSelected(key));
     _syncPage(key);
@@ -1295,7 +1296,7 @@ class _HomeDeckState extends State<HomeDeck>
   }
 
   void _openGuide() {
-    HapticFeedback.mediumImpact();
+    MemoriaFeedback.medium();
     unawaited(_showOnboarding(isReopened: true));
   }
 

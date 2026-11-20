@@ -3,11 +3,14 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import '../../core/constants/entry_accents.dart';
 import '../../core/constants/memoria_geometry.dart';
 import '../../core/constants/theme_extras.dart';
 import '../../core/constants/theme_tokens.dart';
 import '../../core/i18n/timeline_strings.dart';
 import '../../core/utils/date_utils.dart';
+import '../../core/utils/memoria_feedback.dart';
+import '../../core/utils/motion.dart';
 import '../../data/models/journal_entry.dart';
 
 enum _TimelineRowType { header, entry, ad, empty }
@@ -117,24 +120,32 @@ class TimelineModal extends StatelessWidget {
       children: <Widget>[
         _header(context, t, s, selected, total),
         const SizedBox(height: 12),
-        ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.sizeOf(context).height * 0.6,
-          ),
-          child: ListView.builder(
-            key: const Key('timeline_modal_list'),
-            // Kısa listeler modalı içeriğe göre sarar; uzun listelerde
-            // shrinkWrap tüm satırları ölçmek zorunda olduğu için tembellik
-            // kaybolur. Bu eşik yalnızca layout modunu seçer, içerik/sıra aynıdır.
-            shrinkWrap: rows.length <= 24,
-            padding: const EdgeInsets.fromLTRB(2, 2, 2, 4),
-            itemCount: rows.length,
-            itemBuilder: (BuildContext context, int index) => _buildRow(
-              context,
-              t,
-              s,
-              rows[index],
-              sideImageWidth,
+        AnimatedSwitcher(
+          duration: motionDuration(context, MemoriaGeometry.modalIn),
+          switchInCurve: motionCurve(context, smoothOutCurve),
+          switchOutCurve: motionCurve(context, Curves.easeIn),
+          child: KeyedSubtree(
+            key: ValueKey<String>('timeline_month_$prefix'),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.sizeOf(context).height * 0.6,
+              ),
+              child: ListView.builder(
+                key: const Key('timeline_modal_list'),
+                // Kısa listeler modalı içeriğe göre sarar; uzun listelerde
+                // shrinkWrap tüm satırları ölçmek zorunda olduğu için tembellik
+                // kaybolur. Bu eşik yalnızca layout modunu seçer, içerik/sıra aynıdır.
+                shrinkWrap: rows.length <= 24,
+                padding: const EdgeInsets.fromLTRB(2, 2, 2, 4),
+                itemCount: rows.length,
+                itemBuilder: (BuildContext context, int index) => _buildRow(
+                  context,
+                  t,
+                  s,
+                  rows[index],
+                  sideImageWidth,
+                ),
+              ),
             ),
           ),
         ),
@@ -143,6 +154,7 @@ class TimelineModal extends StatelessWidget {
   }
 
   void _close(BuildContext context) {
+    MemoriaFeedback.selection();
     if (onClose != null) {
       onClose!();
     } else {
@@ -151,6 +163,7 @@ class TimelineModal extends StatelessWidget {
   }
 
   void _goToDay(BuildContext context, String key) {
+    MemoriaFeedback.light();
     onDateSelected(key);
     _close(context);
   }
@@ -173,18 +186,30 @@ class TimelineModal extends StatelessWidget {
       ),
       child: Row(
         children: <Widget>[
-          Container(
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(
-              color: t.accentSoft,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: t.highlight.withOpacity(0.22)),
-            ),
-            child: Icon(
-              Icons.calendar_month_outlined,
-              size: 17,
-              color: t.foreground,
+          Semantics(
+            excludeSemantics: true,
+            child: Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: t.accentSoft,
+                borderRadius: BorderRadius.circular(
+                  MemoriaGeometry.modalRadiusCompact * .5,
+                ),
+                border: Border.all(color: t.highlight.withOpacity(0.22)),
+                boxShadow: <BoxShadow>[
+                  BoxShadow(
+                    color: t.cardShadow.withOpacity(.35),
+                    blurRadius: 8,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
+              ),
+              child: Icon(
+                Icons.calendar_month_outlined,
+                size: 17,
+                color: t.foreground,
+              ),
             ),
           ),
           const SizedBox(width: 10),
@@ -205,14 +230,18 @@ class TimelineModal extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  key: const Key('timeline_modal_subtitle'),
-                  style: TextStyle(
-                    color: t.entryTime,
-                    fontFamily: 'Outfit',
-                    fontSize: 12,
-                    height: 1.35,
+                Semantics(
+                  liveRegion: true,
+                  container: true,
+                  child: Text(
+                    subtitle,
+                    key: const Key('timeline_modal_subtitle'),
+                    style: TextStyle(
+                      color: t.entryTime,
+                      fontFamily: 'Outfit',
+                      fontSize: 12,
+                      height: 1.35,
+                    ),
                   ),
                 ),
               ],
@@ -221,25 +250,37 @@ class TimelineModal extends StatelessWidget {
           SizedBox(
             width: MemoriaGeometry.modalCloseHit,
             height: MemoriaGeometry.modalCloseHit,
-            child: Material(
-              color: t.highlight.withOpacity(0.12),
-              borderRadius: BorderRadius.circular(12),
-              child: InkWell(
-                key: const Key('timeline_modal_close'),
-                borderRadius: BorderRadius.circular(12),
-                onTap: () => _close(context),
-                child: Container(
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: t.highlight.withOpacity(0.30),
-                    ),
+            child: Semantics(
+              button: true,
+              label: MaterialLocalizations.of(context).closeButtonTooltip,
+              child: Material(
+                color: t.highlight.withOpacity(0.12),
+                borderRadius: BorderRadius.circular(
+                  MemoriaGeometry.modalRadiusCompact * .6,
+                ),
+                child: InkWell(
+                  key: const Key('timeline_modal_close'),
+                  borderRadius: BorderRadius.circular(
+                    MemoriaGeometry.modalRadiusCompact * .6,
                   ),
-                  child: Icon(
-                    Icons.close_rounded,
-                    size: 16,
-                    color: t.foreground,
+                  onTap: () => _close(context),
+                  child: Container(
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(
+                        MemoriaGeometry.modalRadiusCompact * .6,
+                      ),
+                      border: Border.all(
+                        color: t.highlight.withOpacity(0.30),
+                      ),
+                    ),
+                    child: ExcludeSemantics(
+                      child: Icon(
+                        Icons.close_rounded,
+                        size: 16,
+                        color: t.foreground,
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -257,25 +298,31 @@ class TimelineModal extends StatelessWidget {
       child: SizedBox(
         height: 220,
         child: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              const Text(
-                '🕰️',
-                style: TextStyle(fontSize: 36, height: 1),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                s.emptyText,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: t.entryTime,
-                  fontFamily: 'Outfit',
-                  fontSize: 13.5,
-                  height: 1.5,
+          child: Semantics(
+            liveRegion: true,
+            container: true,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                const ExcludeSemantics(
+                  child: Text(
+                    '🕰️',
+                    style: TextStyle(fontSize: 36, height: 1),
+                  ),
                 ),
-              ),
-            ],
+                const SizedBox(height: 10),
+                Text(
+                  s.emptyText,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: t.entryTime,
+                    fontFamily: 'Outfit',
+                    fontSize: 13.5,
+                    height: 1.5,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -354,77 +401,101 @@ class TimelineModal extends StatelessWidget {
     List<JournalEntry> list,
   ) {
     final DateTime date = JournalDateUtils.parse(key);
-    return InkWell(
-      key: Key('timeline_modal_day_$key'),
-      onTap: () => _goToDay(context, key),
-      borderRadius: BorderRadius.circular(12),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
-        child: Row(
-          children: <Widget>[
-            Container(
-              width: 42,
-              height: 42,
-              decoration: BoxDecoration(
-                color: t.extras.timelineDateBg,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: t.extras.cardHeaderBorder),
-              ),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: <Widget>[
-                  Text(
-                    '${date.day}',
-                    style: TextStyle(
-                      color: t.foreground,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      height: 1,
-                    ),
-                  ),
-                  Text(
-                    s.shortMonth(date.month),
-                    style: TextStyle(
-                      color: t.entryTime,
-                      fontFamily: 'Outfit',
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.4,
-                      height: 1.1,
-                    ),
-                  ),
-                ],
-              ),
+    final String label =
+        '${date.day} ${s.shortMonth(date.month)} ${date.year}, ${s.weekday(date)}, ${s.totalMemories(list.length)}';
+    return Semantics(
+      button: true,
+      label: label,
+      container: true,
+      child: ExcludeSemantics(
+        child: InkWell(
+          key: Key('timeline_modal_day_$key'),
+          onTap: () => _goToDay(context, key),
+          borderRadius: BorderRadius.circular(
+            MemoriaGeometry.modalRadiusCompact * .6,
+          ),
+          child: Container(
+            constraints: const BoxConstraints(
+              minHeight: MemoriaGeometry.minimumTouchTarget,
             ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text(
-                    '${s.weekday(date)} · ${date.year}',
-                    style: TextStyle(
-                      color: t.entryText,
-                      fontFamily: 'Outfit',
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w600,
-                      height: 1.3,
+            padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 2),
+            child: Row(
+              children: <Widget>[
+                Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    color: t.extras.timelineDateBg,
+                    borderRadius: BorderRadius.circular(
+                      MemoriaGeometry.modalRadiusCompact * .6,
                     ),
+                    border: Border.all(color: t.extras.cardHeaderBorder),
+                    boxShadow: <BoxShadow>[
+                      BoxShadow(
+                        color: t.cardShadow.withOpacity(.35),
+                        blurRadius: 6,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 1),
-                  Text(
-                    s.totalMemories(list.length),
-                    style: TextStyle(
-                      color: t.entryTime,
-                      fontFamily: 'Outfit',
-                      fontSize: 12,
-                      height: 1.3,
-                    ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: <Widget>[
+                      Text(
+                        '${date.day}',
+                        style: TextStyle(
+                          color: t.foreground,
+                          fontFamily: 'Outfit',
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          height: 1,
+                        ),
+                      ),
+                      Text(
+                        s.shortMonth(date.month),
+                        style: TextStyle(
+                          color: t.entryTime,
+                          fontFamily: 'Outfit',
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.4,
+                          height: 1.1,
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        '${s.weekday(date)} · ${date.year}',
+                        style: TextStyle(
+                          color: t.entryText,
+                          fontFamily: 'Outfit',
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          height: 1.3,
+                        ),
+                      ),
+                      const SizedBox(height: 1),
+                      Text(
+                        s.totalMemories(list.length),
+                        style: TextStyle(
+                          color: t.entryTime,
+                          fontFamily: 'Outfit',
+                          fontSize: 12,
+                          height: 1.3,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -439,7 +510,7 @@ class TimelineModal extends StatelessWidget {
   ) {
     final bool hasImage = entry.image != null && entry.image!.isNotEmpty;
     final bool sideBySide = hasImage && entry.text.isNotEmpty;
-    final Color background = _entryBackground(entry.color, t) ?? t.entryBg;
+    final Color background = EntryAccent.background(entry.color, t);
     final double weight = (t.id == 'dim' || t.id == 'midnight') ? 450 : 480;
     final TextStyle textStyle = TextStyle(
       color: t.entryText,
@@ -450,67 +521,101 @@ class TimelineModal extends StatelessWidget {
       letterSpacing: -0.12,
       height: 1.55,
     );
+    final String semanticLabel = <String>[
+      entry.time,
+      if (entry.mood != null && entry.mood!.isNotEmpty) entry.mood!,
+      if (entry.text.isNotEmpty) entry.text,
+    ].join(', ');
 
-    return Material(
-      color: background,
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
-        key: Key('timeline_modal_entry_${entry.id}'),
-        borderRadius: BorderRadius.circular(14),
-        onTap: () => _goToDay(context, dateKey),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  Text(
-                    entry.time,
-                    style: TextStyle(
-                      color: t.entryTime,
-                      fontFamily: 'Outfit',
-                      fontSize: 12,
-                    ),
+    return Semantics(
+      button: true,
+      label: semanticLabel.isEmpty ? entry.time : semanticLabel,
+      container: true,
+      child: ExcludeSemantics(
+        child: Material(
+          color: background,
+          borderRadius: BorderRadius.circular(
+            MemoriaGeometry.modalRadiusCompact * .7,
+          ),
+          elevation: 0,
+          child: InkWell(
+            key: Key('timeline_modal_entry_${entry.id}'),
+            borderRadius: BorderRadius.circular(
+              MemoriaGeometry.modalRadiusCompact * .7,
+            ),
+            onTap: () => _goToDay(context, dateKey),
+            child: Container(
+              constraints: const BoxConstraints(
+                minHeight: MemoriaGeometry.minimumTouchTarget,
+              ),
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(
+                  MemoriaGeometry.modalRadiusCompact * .7,
+                ),
+                border: Border.all(color: t.extras.cardHeaderBorder),
+                boxShadow: <BoxShadow>[
+                  BoxShadow(
+                    color: t.cardShadow.withOpacity(.28),
+                    blurRadius: 8,
+                    offset: const Offset(0, 2),
                   ),
-                  if (entry.mood != null && entry.mood!.isNotEmpty) ...<Widget>[
-                    const SizedBox(width: 6),
-                    Text(
-                      entry.mood!,
-                      style: const TextStyle(fontSize: 13),
-                    ),
-                  ],
                 ],
               ),
-              const SizedBox(height: 7),
-              if (sideBySide)
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    _entryImage(
-                      entry.image!,
-                      t,
-                      width: sideImageWidth,
-                      square: true,
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(child: Text(entry.text, style: textStyle)),
-                  ],
-                )
-              else if (hasImage)
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxHeight: 140),
-                  child: _entryImage(
-                    entry.image!,
-                    t,
-                    width: double.infinity,
-                    square: false,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Text(
+                        entry.time,
+                        style: TextStyle(
+                          color: t.entryTime,
+                          fontFamily: 'Outfit',
+                          fontSize: 12,
+                        ),
+                      ),
+                      if (entry.mood != null &&
+                          entry.mood!.isNotEmpty) ...<Widget>[
+                        const SizedBox(width: 6),
+                        Text(
+                          entry.mood!,
+                          style: const TextStyle(fontSize: 13),
+                        ),
+                      ],
+                    ],
                   ),
-                )
-              else
-                Text(entry.text, style: textStyle),
-            ],
+                  const SizedBox(height: 7),
+                  if (sideBySide)
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        _entryImage(
+                          entry.image!,
+                          t,
+                          width: sideImageWidth,
+                          square: true,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(child: Text(entry.text, style: textStyle)),
+                      ],
+                    )
+                  else if (hasImage)
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxHeight: 140),
+                      child: _entryImage(
+                        entry.image!,
+                        t,
+                        width: double.infinity,
+                        square: false,
+                      ),
+                    )
+                  else
+                    Text(entry.text, style: textStyle),
+                ],
+              ),
+            ),
           ),
         ),
       ),
@@ -547,9 +652,14 @@ class TimelineModal extends StatelessWidget {
             errorBuilder: (_, __, ___) => placeholder(),
           );
 
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(10),
-      child: SizedBox(width: width, height: height, child: image),
+    return Semantics(
+      excludeSemantics: true,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(
+          MemoriaGeometry.modalRadiusCompact * .5,
+        ),
+        child: SizedBox(width: width, height: height, child: image),
+      ),
     );
   }
 
@@ -563,22 +673,5 @@ class TimelineModal extends StatelessWidget {
     } catch (_) {
       return null;
     }
-  }
-
-  /// Vite `getEntryBg(entry.color, theme)` — varsa kart rengi, yoksa
-  /// `T.entryBg` çağrı tarafında uygulanır.
-  static Color? _entryBackground(String? color, ThemeTokens t) {
-    if (color == null || color.isEmpty) return null;
-    final bool isLight =
-        t.id == 'light' || t.id == 'glass' || t.id == 'blossom';
-    final double alpha = isLight ? 0.22 : 0.12;
-    return switch (color) {
-      'yellow' => const Color(0xFFFFC107).withOpacity(alpha),
-      'red' => const Color(0xFFF44336).withOpacity(alpha),
-      'blue' => const Color(0xFF2196F3).withOpacity(alpha),
-      'green' => const Color(0xFF4CAF50).withOpacity(alpha),
-      'purple' => const Color(0xFF9C27B0).withOpacity(alpha),
-      _ => null,
-    };
   }
 }

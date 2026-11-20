@@ -8,9 +8,11 @@ import 'app.dart';
 import 'app/app_dependencies.dart';
 import 'core/constants/ad_constants.dart';
 import 'core/constants/app_constants.dart';
+import 'core/constants/theme_tokens.dart';
 import 'core/crypto/key_manager.dart';
 import 'core/error/global_error_handler.dart';
 import 'core/error/safe_mode.dart';
+import 'core/utils/memoria_feedback.dart';
 import 'data/datasources/biometric.dart';
 import 'data/datasources/local_database.dart';
 import 'data/datasources/preferences.dart';
@@ -30,6 +32,12 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   final PreferencesStore preferences = await SharedPreferencesStore.create();
+
+  // Dokunsal geri bildirim tercihi uygulama genelinde tek kapıdan okunur.
+  // Ayarlar ekranı bu alanı canlı olarak günceller.
+  MemoriaFeedback.enabled =
+      await preferences.read(AppConstants.prefHapticsEnabled) != '0';
+
   final SecureKeyValueStore secure = FlutterSecureKeyValueStore();
   final LocalDatabase database = LocalDatabase();
   final KeyManager keyManager = KeyManager(SecureStorageKeyStore(secure));
@@ -67,6 +75,7 @@ Future<void> main() async {
     buildCrashScreen: (CrashReport report, CrashReporter reporter) =>
         MaterialApp(
       debugShowCheckedModeBanner: false,
+      theme: AppThemes.midnight.toThemeData(),
       home: CrashScreen(
         report: report,
         language: reporter.language,
@@ -110,6 +119,7 @@ Future<void> main() async {
   if (defaultTargetPlatform == TargetPlatform.android && migrationNeeded) {
     runApp(MaterialApp(
       debugShowCheckedModeBanner: false,
+      theme: AppThemes.midnight.toThemeData(),
       home: LegacyMigrationScreen(
         preferences: preferences,
         dayStore: database,

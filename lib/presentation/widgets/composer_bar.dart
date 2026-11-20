@@ -5,9 +5,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/constants/memoria_geometry.dart';
+import '../../core/constants/theme_accents.dart';
 import '../../core/constants/theme_extras.dart';
 import '../../core/constants/theme_tokens.dart';
 import '../../core/i18n/app_strings.dart';
+import '../../core/utils/memoria_feedback.dart';
+import '../../core/utils/motion.dart';
 
 /// Alt metin ekleme çubuğu:
 /// - Sol tarafta dairesel Zar (Dice) butonu (rastgele anıya atlar)
@@ -114,7 +117,7 @@ class _ComposerBarState extends State<ComposerBar> {
   /// Composer metnine dokunulmaz; yazmaya teşvik edici prompt'lar artık
   /// zar düğmesi tarafından kullanılmaz.
   void _rollDice() {
-    HapticFeedback.selectionClick();
+    MemoriaFeedback.selection();
     widget.onRandomMemory?.call();
     if (!mounted) return;
     setState(() => _diceRolling = true);
@@ -132,8 +135,10 @@ class _ComposerBarState extends State<ComposerBar> {
     final double controlSize = compact
         ? MemoriaGeometry.composerControlCompact
         : MemoriaGeometry.composerControl;
+    // Kompakt kapsül 42px olsa da ataş düğmesinin 44×44 dokunma alanını
+    // sığdırmak için yükseklik minimum hedefe yükseltilir.
     final double capsuleHeight = compact
-        ? MemoriaGeometry.capsuleCompact
+        ? MemoriaGeometry.minimumTouchTarget
         : MemoriaGeometry.capsuleMinHeight;
     final double bottomInset = MediaQuery.paddingOf(context).bottom;
     final Color bubble = _focused ? t.inputFocusBg : t.inputBubbleBg;
@@ -163,16 +168,23 @@ class _ComposerBarState extends State<ComposerBar> {
               key: const Key('composer_dice'),
               tooltip: _strings.randomMemory,
               padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(
+                minWidth: MemoriaGeometry.minimumTouchTarget,
+                minHeight: MemoriaGeometry.minimumTouchTarget,
+              ),
               iconSize: 22,
-              icon: AnimatedRotation(
-                turns: _diceRolling ? 1 : 0,
-                duration: MemoriaGeometry.diceRoll,
-                curve: Curves.easeOutBack,
-                child: AnimatedScale(
-                  scale: _diceRolling ? 1.2 : 1,
-                  duration: MemoriaGeometry.diceRoll,
-                  curve: Curves.easeOutBack,
-                  child: Icon(Icons.casino_outlined, color: t.foreground),
+              icon: Semantics(
+                excludeSemantics: true,
+                child: AnimatedRotation(
+                  turns: _diceRolling ? 1 : 0,
+                  duration: motionDuration(context, MemoriaGeometry.diceRoll),
+                  curve: motionCurve(context, cardSpringCurve),
+                  child: AnimatedScale(
+                    scale: _diceRolling ? 1.2 : 1,
+                    duration: motionDuration(context, MemoriaGeometry.diceRoll),
+                    curve: motionCurve(context, cardSpringCurve),
+                    child: Icon(Icons.casino_outlined, color: t.foreground),
+                  ),
                 ),
               ),
               onPressed: _rollDice,
@@ -192,6 +204,13 @@ class _ComposerBarState extends State<ComposerBar> {
                 borderRadius:
                     BorderRadius.circular(MemoriaGeometry.capsuleRadius),
                 border: Border.all(color: bubbleBorder, width: 1.0),
+                boxShadow: <BoxShadow>[
+                  BoxShadow(
+                    color: t.cardShadow.withOpacity(0.35),
+                    blurRadius: 12,
+                    offset: const Offset(0, 3),
+                  ),
+                ],
               ),
               child: Row(
                 children: <Widget>[
@@ -222,11 +241,14 @@ class _ComposerBarState extends State<ComposerBar> {
                     key: const Key('composer_attachment'),
                     tooltip: _strings.attachFile,
                     padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(),
+                    constraints: const BoxConstraints(
+                      minWidth: MemoriaGeometry.minimumTouchTarget,
+                      minHeight: MemoriaGeometry.minimumTouchTarget,
+                    ),
                     iconSize: 20,
                     icon: Icon(
                       Icons.attach_file_rounded,
-                      color: t.highlight.withOpacity(0.8),
+                      color: ThemeAccents.accentAlpha(t.id, 0.8),
                     ),
                     onPressed: widget.onAttachment,
                   ),
@@ -252,56 +274,77 @@ class _ComposerBarState extends State<ComposerBar> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          if (image != null)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                MemoriaGeometry.composerHorizontalPadding,
-                6,
-                MemoriaGeometry.composerHorizontalPadding,
-                0,
-              ),
-              child: Row(
-                children: <Widget>[
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(10),
-                    child: Image.memory(
-                      _decodeDataUrl(image),
-                      key: const Key('composer_image_preview'),
-                      width: 44,
-                      height: 44,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => Container(
-                        width: 44,
-                        height: 44,
-                        color: t.entryBg,
-                        child: Icon(
-                          Icons.broken_image_outlined,
-                          size: 18,
-                          color: t.secondaryText,
-                        ),
-                      ),
-                    ),
+          AnimatedSwitcher(
+            duration: motionDuration(context, MemoriaGeometry.ghostTransition),
+            switchInCurve: motionCurve(context, smoothOutCurve),
+            switchOutCurve: motionCurve(context, smoothOutCurve),
+            transitionBuilder: (Widget child, Animation<double> animation) =>
+                FadeTransition(opacity: animation, child: child),
+            child: image == null
+                ? const SizedBox.shrink(key: ValueKey<String>('no_image'))
+                : KeyedSubtree(
+                    key: ValueKey<String>(image),
+                    child: _imagePreview(t, image),
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      _strings.photoAttached,
-                      style: TextStyle(color: t.secondaryText, fontSize: 12),
-                    ),
-                  ),
-                  IconButton(
-                    key: const Key('composer_image_clear'),
-                    tooltip: _strings.deleteEntry,
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(),
-                    iconSize: 18,
-                    icon: Icon(Icons.close_rounded, color: t.secondaryText),
-                    onPressed: widget.onClearImage,
-                  ),
-                ],
+          ),
+          bar,
+        ],
+      ),
+    );
+  }
+
+  Widget _imagePreview(ThemeTokens t, String image) {
+    const double previewSize = MemoriaGeometry.minimumTouchTarget;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        MemoriaGeometry.composerHorizontalPadding,
+        6,
+        MemoriaGeometry.composerHorizontalPadding,
+        0,
+      ),
+      child: Row(
+        children: <Widget>[
+          ClipRRect(
+            borderRadius: BorderRadius.circular(
+              MemoriaGeometry.modalRadiusCompact * .5,
+            ),
+            child: Image.memory(
+              _decodeDataUrl(image),
+              key: const Key('composer_image_preview'),
+              width: previewSize,
+              height: previewSize,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => Container(
+                width: previewSize,
+                height: previewSize,
+                color: t.entryBg,
+                child: Icon(
+                  Icons.broken_image_outlined,
+                  size: 18,
+                  color: t.secondaryText,
+                ),
               ),
             ),
-          bar,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              _strings.photoAttached,
+              style: TextStyle(color: t.secondaryText, fontSize: 12),
+            ),
+          ),
+          IconButton(
+            key: const Key('composer_image_clear'),
+            tooltip: _strings.deleteEntry,
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(
+              minWidth: MemoriaGeometry.minimumTouchTarget,
+              minHeight: MemoriaGeometry.minimumTouchTarget,
+            ),
+            iconSize: 18,
+            icon: Icon(Icons.close_rounded, color: t.secondaryText),
+            onPressed: widget.onClearImage,
+          ),
         ],
       ),
     );
@@ -363,9 +406,15 @@ class _SendButton extends StatelessWidget {
         key: const Key('composer_send'),
         tooltip: strings.send,
         padding: EdgeInsets.zero,
+        constraints: const BoxConstraints(
+          minWidth: MemoriaGeometry.minimumTouchTarget,
+          minHeight: MemoriaGeometry.minimumTouchTarget,
+        ),
         iconSize: 20,
-        // Vite `textOnAccent`: açık yüzeylerde koyu metin/ikon.
-        color: lightSurface ? tokens.entryText : Colors.white,
+        // Vite `textOnAccent`: okunabilirlik yüzeyin parlaklığına göre seçilir.
+        color: lightSurface
+            ? ThemeAccents.accessibleAccentFill(tokens.id).color
+            : const Color(0xFFFFFFFF),
         icon: const Icon(Icons.send_rounded),
         onPressed: onPressed,
       ),

@@ -1,12 +1,15 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import 'app/app_dependencies.dart';
 import 'app/app_dependency_scope.dart';
 import 'core/constants/app_constants.dart';
+import 'core/constants/theme_tokens.dart';
 import 'core/error/global_error_handler.dart';
+import 'core/utils/motion.dart';
 import 'core/error/safe_mode.dart';
 import 'data/datasources/preferences.dart';
 import 'data/repositories/ad_repository_impl.dart';
@@ -175,6 +178,25 @@ class _MemoriaAppState extends State<MemoriaApp> {
     return deck;
   }
 
+  /// Status bar / navigation bar, o anki tema yüzeyiyle aynı renkte olur.
+  /// `AnnotatedRegion` MaterialApp'in kendi overlay'inden sonra okunduğu için
+  /// tema değişiminde sistem çubukları bir kare gecikmeden güncellenir.
+  Widget _systemChrome(ThemeTokens tokens, Widget child) =>
+      AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle(
+          statusBarColor: Colors.transparent,
+          statusBarIconBrightness:
+              tokens.isDark ? Brightness.light : Brightness.dark,
+          statusBarBrightness:
+              tokens.isDark ? Brightness.dark : Brightness.light,
+          systemNavigationBarColor: tokens.appBg,
+          systemNavigationBarDividerColor: Colors.transparent,
+          systemNavigationBarIconBrightness:
+              tokens.isDark ? Brightness.light : Brightness.dark,
+        ),
+        child: child,
+      );
+
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<CrashReport?>(
@@ -184,10 +206,14 @@ class _MemoriaAppState extends State<MemoriaApp> {
           return MaterialApp(
             title: AppConstants.appName,
             debugShowCheckedModeBanner: false,
-            home: CrashScreen(
-              report: crash,
-              language: _language,
-              onSafeMode: _startSafeMode,
+            theme: AppThemes.midnight.toThemeData(),
+            home: _systemChrome(
+              AppThemes.midnight,
+              CrashScreen(
+                report: crash,
+                language: _language,
+                onSafeMode: _startSafeMode,
+              ),
             ),
           );
         }
@@ -223,13 +249,22 @@ class _MemoriaAppState extends State<MemoriaApp> {
             child: BlocBuilder<ThemeBloc, ThemeState>(
               builder: (BuildContext context, ThemeState theme) {
                 final Widget deck = _deckFor();
+                final ThemeData data = theme.tokens.toThemeData();
                 return MaterialApp(
                   title: AppConstants.appName,
                   debugShowCheckedModeBanner: false,
-                  theme: theme.tokens.toThemeData(),
-                  home: LockGate(
-                    language: _language,
-                    child: deck,
+                  theme: data,
+                  home: _systemChrome(
+                    theme.tokens,
+                    AnimatedTheme(
+                      data: data,
+                      duration: themeDuration(context),
+                      curve: motionCurve(context, Curves.easeOutCubic),
+                      child: LockGate(
+                        language: _language,
+                        child: deck,
+                      ),
+                    ),
                   ),
                 );
               },

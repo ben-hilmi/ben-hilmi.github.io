@@ -6,6 +6,8 @@ import '../../core/constants/theme_tokens.dart';
 import '../../core/i18n/app_strings.dart';
 import '../../core/utils/date_labels.dart';
 import '../../core/utils/date_utils.dart';
+import '../../core/utils/memoria_feedback.dart';
+import '../../core/utils/motion.dart';
 import '../../data/models/journal_entry.dart';
 
 /// Vite `SearchModal.jsx` karşılığı: not metninde Türkçe'ye duyarlı arama,
@@ -192,6 +194,7 @@ class _SearchModalState extends State<SearchModal> {
                 s.searchTitle,
                 style: TextStyle(
                   color: t.dateText,
+                  fontFamily: 'Outfit',
                   fontSize: 19,
                   fontWeight: FontWeight.w700,
                 ),
@@ -200,11 +203,20 @@ class _SearchModalState extends State<SearchModal> {
             SizedBox(
               width: MemoriaGeometry.modalCloseHit,
               height: MemoriaGeometry.modalCloseHit,
-              child: IconButton(
-                key: const Key('search_close'),
-                tooltip: s.close,
-                onPressed: () => Navigator.of(context).pop(),
-                icon: Icon(Icons.close_rounded, color: t.foreground),
+              child: Semantics(
+                button: true,
+                label: s.close,
+                child: ExcludeSemantics(
+                  child: IconButton(
+                    key: const Key('search_close'),
+                    tooltip: s.close,
+                    onPressed: () {
+                      MemoriaFeedback.selection();
+                      Navigator.of(context).pop();
+                    },
+                    icon: Icon(Icons.close_rounded, color: t.foreground),
+                  ),
+                ),
               ),
             ),
           ],
@@ -216,81 +228,154 @@ class _SearchModalState extends State<SearchModal> {
           focusNode: _focus,
           cursorColor: t.caret ?? t.highlight,
           onChanged: (_) => setState(() => _limit = _pageSize),
-          style: TextStyle(color: t.extras.inputText, fontSize: 15),
+          style: TextStyle(
+            color: t.extras.inputText,
+            fontFamily: 'Outfit',
+            fontSize: 15,
+          ),
           decoration: InputDecoration(
             hintText: s.searchPlaceholder,
-            hintStyle: TextStyle(color: t.inputPlaceholder),
+            hintStyle: TextStyle(
+              color: t.inputPlaceholder,
+              fontFamily: 'Outfit',
+            ),
             prefixIcon: Icon(Icons.search_rounded, color: t.secondaryText),
             filled: true,
             fillColor: t.extras.modalInputBg,
-            contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+            contentPadding:
+                const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
             enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(
+                MemoriaGeometry.modalRadiusCompact * .7,
+              ),
               borderSide: BorderSide(color: t.extras.modalInputBorder),
             ),
             focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(
+                MemoriaGeometry.modalRadiusCompact * .7,
+              ),
               borderSide: BorderSide(color: t.inputFocusBorder),
             ),
           ),
         ),
         const SizedBox(height: 10),
-        if (!hasQuery)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 28),
-            child: Text(
-              s.searchNoQuery,
-              textAlign: TextAlign.center,
-              style: TextStyle(color: t.secondaryText, fontSize: 13),
-            ),
-          )
-        else if (results.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 28),
-            child: Text(
-              s.searchNoResult(query.trim()),
-              textAlign: TextAlign.center,
-              style: TextStyle(color: t.secondaryText, fontSize: 13),
-            ),
-          )
-        else
-          ConstrainedBox(
-            constraints: BoxConstraints(
-              maxHeight: MediaQuery.sizeOf(context).height * 0.6,
-            ),
-            child: ListView.separated(
-              shrinkWrap: true,
-              key: const Key('search_results'),
-              itemCount: results.length < _limit ? results.length : _limit + 1,
-              separatorBuilder: (_, __) => const SizedBox(height: 8),
-              itemBuilder: (BuildContext context, int index) {
-                if (index == _limit) {
-                  return TextButton(
-                    key: const Key('search_load_more'),
-                    onPressed: () => setState(() => _limit += _pageSize),
-                    child: Text(s.loadMore),
-                  );
-                }
-                final _IndexedEntry result = results[index];
-                final DateTime date =
-                    JournalDateUtils.parse(result.result.dateKey);
-                final String label =
-                    '${DateLabels.monthName(date.month, widget.language)} '
-                    '${date.day}, ${date.year}';
-                return _ResultTile(
-                  dateKey: result.result.dateKey,
-                  label: label,
-                  time: result.result.entry.time,
-                  spans: _highlight(result, needle),
-                  tokens: t,
-                  onTap: () {
-                    widget.onSelectedDate(result.result.dateKey);
-                    Navigator.of(context).pop(result.result.dateKey);
-                  },
-                );
-              },
-            ),
-          ),
+        AnimatedSwitcher(
+          duration: motionDuration(context, MemoriaGeometry.toastIn),
+          switchInCurve: motionCurve(context, smoothOutCurve),
+          switchOutCurve: motionCurve(context, Curves.easeIn),
+          child: !hasQuery
+              ? Semantics(
+                  key: const ValueKey<String>('search_state_empty_query'),
+                  liveRegion: true,
+                  container: true,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 28),
+                    child: Text(
+                      s.searchNoQuery,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: t.secondaryText,
+                        fontFamily: 'Outfit',
+                        fontSize: 13,
+                      ),
+                    ),
+                  ),
+                )
+              : results.isEmpty
+                  ? Semantics(
+                      key: const ValueKey<String>('search_state_no_result'),
+                      liveRegion: true,
+                      container: true,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 28),
+                        child: Text(
+                          s.searchNoResult(query.trim()),
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: t.secondaryText,
+                            fontFamily: 'Outfit',
+                            fontSize: 13,
+                          ),
+                        ),
+                      ),
+                    )
+                  : ConstrainedBox(
+                      key: ValueKey<String>('search_results_${results.length}'),
+                      constraints: BoxConstraints(
+                        maxHeight: MediaQuery.sizeOf(context).height * 0.6,
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
+                          Semantics(
+                            liveRegion: true,
+                            container: true,
+                            child: Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: Text(
+                                s.notesCount(results.length),
+                                style: TextStyle(
+                                  color: t.secondaryText,
+                                  fontFamily: 'Outfit',
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                          ),
+                          Flexible(
+                            child: ListView.separated(
+                              shrinkWrap: true,
+                              key: const Key('search_results'),
+                              itemCount: results.length < _limit
+                                  ? results.length
+                                  : _limit + 1,
+                              separatorBuilder: (_, __) =>
+                                  const SizedBox(height: 8),
+                              itemBuilder: (BuildContext context, int index) {
+                                if (index == _limit) {
+                                  return SizedBox(
+                                    height: MemoriaGeometry.minimumTouchTarget,
+                                    child: Center(
+                                      child: TextButton(
+                                        key: const Key('search_load_more'),
+                                        onPressed: () {
+                                          MemoriaFeedback.selection();
+                                          setState(() => _limit += _pageSize);
+                                        },
+                                        child: Text(s.loadMore),
+                                      ),
+                                    ),
+                                  );
+                                }
+                                final _IndexedEntry result = results[index];
+                                final DateTime date = JournalDateUtils.parse(
+                                    result.result.dateKey);
+                                final String label =
+                                    '${DateLabels.monthName(date.month, widget.language)} '
+                                    '${date.day}, ${date.year}';
+                                return _ResultTile(
+                                  dateKey: result.result.dateKey,
+                                  label: label,
+                                  time: result.result.entry.time,
+                                  spans: _highlight(result, needle),
+                                  tokens: t,
+                                  onTap: () {
+                                    MemoriaFeedback.light();
+                                    widget
+                                        .onSelectedDate(result.result.dateKey);
+                                    Navigator.of(context)
+                                        .pop(result.result.dateKey);
+                                  },
+                                );
+                              },
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+        ),
       ],
     );
   }
@@ -315,50 +400,95 @@ class _ResultTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: tokens.entryBg,
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
-        key: Key('search_result_$dateKey'),
-        borderRadius: BorderRadius.circular(14),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Row(
-                children: <Widget>[
-                  Icon(Icons.calendar_today_outlined,
-                      size: 13, color: tokens.entryTime),
-                  const SizedBox(width: 6),
-                  Text(
-                    label,
-                    style: TextStyle(color: tokens.entryTime, fontSize: 12),
+    final String plain = spans.map((TextSpan s) => s.text ?? '').join();
+    final String semanticLabel = <String>[
+      label,
+      if (time.isNotEmpty) time,
+      plain,
+    ].join(', ');
+    return Semantics(
+      button: true,
+      label: semanticLabel,
+      container: true,
+      child: ExcludeSemantics(
+        child: Material(
+          color: tokens.entryBg,
+          borderRadius: BorderRadius.circular(
+            MemoriaGeometry.modalRadiusCompact * .7,
+          ),
+          elevation: 0,
+          child: InkWell(
+            key: Key('search_result_$dateKey'),
+            borderRadius: BorderRadius.circular(
+              MemoriaGeometry.modalRadiusCompact * .7,
+            ),
+            onTap: onTap,
+            child: Container(
+              constraints: const BoxConstraints(
+                minHeight: MemoriaGeometry.minimumTouchTarget,
+              ),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(
+                  MemoriaGeometry.modalRadiusCompact * .7,
+                ),
+                border: Border.all(color: tokens.extras.cardHeaderBorder),
+                boxShadow: <BoxShadow>[
+                  BoxShadow(
+                    color: tokens.cardShadow.withOpacity(.35),
+                    blurRadius: 8,
+                    offset: const Offset(0, 2),
                   ),
-                  if (time.isNotEmpty) ...<Widget>[
-                    const SizedBox(width: 8),
-                    Text(
-                      time,
-                      style: TextStyle(color: tokens.entryTime, fontSize: 12),
-                    ),
-                  ],
                 ],
               ),
-              const SizedBox(height: 6),
-              RichText(
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-                text: TextSpan(
-                  style: TextStyle(
-                    color: tokens.entryText,
-                    fontSize: 14,
-                    fontFamily: 'Outfit',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      Icon(
+                        Icons.calendar_today_outlined,
+                        size: 13,
+                        color: tokens.entryTime,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        label,
+                        style: TextStyle(
+                          color: tokens.entryTime,
+                          fontFamily: 'Outfit',
+                          fontSize: 12,
+                        ),
+                      ),
+                      if (time.isNotEmpty) ...<Widget>[
+                        const SizedBox(width: 8),
+                        Text(
+                          time,
+                          style: TextStyle(
+                            color: tokens.entryTime,
+                            fontFamily: 'Outfit',
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
-                  children: spans,
-                ),
+                  const SizedBox(height: 6),
+                  RichText(
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    text: TextSpan(
+                      style: TextStyle(
+                        color: tokens.entryText,
+                        fontSize: 14,
+                        fontFamily: 'Outfit',
+                      ),
+                      children: spans,
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),

@@ -99,12 +99,15 @@ class _MemoriaBlobsState extends State<MemoriaBlobs>
   @override
   Widget build(BuildContext context) {
     final List<_BlobLayer> layers = _layers();
-    return IgnorePointer(
-      child: Stack(
-        fit: StackFit.expand,
-        children: <Widget>[
-          for (final _BlobLayer layer in layers) RepaintBoundary(child: layer),
-        ],
+    return ExcludeSemantics(
+      child: IgnorePointer(
+        child: Stack(
+          fit: StackFit.expand,
+          children: <Widget>[
+            for (final _BlobLayer layer in layers)
+              RepaintBoundary(child: layer),
+          ],
+        ),
       ),
     );
   }

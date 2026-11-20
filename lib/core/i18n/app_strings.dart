@@ -370,6 +370,17 @@ class AppStrings {
   String get reviewDesc => _v('reviewDesc');
   String get reviewAccept => _v('reviewAccept');
   String get reviewDecline => _v('reviewDecline');
+
+  // PRD v3 §8 — tek seferlik eski veri geçiş ekranı.
+  String get migrationChecking => _v('migrationChecking');
+  String get migrationImporting => _v('migrationImporting');
+  String get migrationFailed => _v('migrationFailed');
+  String get migrationSuccess => _v('migrationSuccess');
+  String migrationReadError(String error) =>
+      _v('migrationReadError').replaceFirst('{error}', error);
+  String get migrationBackupHint => _v('migrationBackupHint');
+  String get migrationContinue => _v('migrationContinue');
+  String get migrationHeaderSubtitle => _v('migrationHeaderSubtitle');
 }
 
 typedef _Row = LocaleRow;
@@ -1361,4 +1372,76 @@ const List<_Row> _rows = <_Row>[
       '✈️ 잊지 못할 특별한 여행: ',
       '✈️ 毕生难忘的一趟旅行：',
       '✈️ Minha viagem inesquecível: '),
+  _Row(
+      'migrationChecking',
+      'Eski veri kontrol ediliyor…',
+      'Checking your previous data…',
+      'Vorherige Daten werden geprüft…',
+      '以前のデータを確認しています…',
+      '이전 데이터를 확인하고 있습니다…',
+      '正在检查旧数据…',
+      'Verificando seus dados anteriores…'),
+  _Row(
+      'migrationImporting',
+      'Notların aktarılıyor…',
+      'Transferring your notes…',
+      'Notizen werden übertragen…',
+      'メモを移行しています…',
+      '메모를 전송하고 있습니다…',
+      '正在转移你的笔记…',
+      'Transferindo suas notas…'),
+  _Row(
+      'migrationFailed',
+      'Eski notlar okunamadı. Verilerin silinmedi.',
+      'Your old notes could not be read. No data was deleted.',
+      'Deine alten Notizen konnten nicht gelesen werden. Es wurden keine Daten gelöscht.',
+      '以前のメモを読み取れませんでした。データは削除されていません。',
+      '이전 메모를 읽지 못했습니다. 데이터는 삭제되지 않았습니다.',
+      '无法读取旧笔记。你的数据未被删除。',
+      'Não foi possível ler suas notas antigas. Nenhum dado foi excluído.'),
+  _Row(
+      'migrationSuccess',
+      'Notların aktarıldı ✓',
+      'Your notes were transferred ✓',
+      'Deine Notizen wurden übertragen ✓',
+      'メモを移行しました ✓',
+      '메모를 전송했습니다 ✓',
+      '笔记已转移 ✓',
+      'Suas notas foram transferidas ✓'),
+  _Row(
+      'migrationReadError',
+      'Eski veri okunamadı: {error}',
+      'Could not read previous data: {error}',
+      'Vorherige Daten konnten nicht gelesen werden: {error}',
+      '以前のデータを読み取れませんでした: {error}',
+      '이전 데이터를 읽지 못했습니다: {error}',
+      '无法读取旧数据：{error}',
+      'Não foi possível ler os dados anteriores: {error}'),
+  _Row(
+      'migrationBackupHint',
+      'Eski uygulamadan aldığın JSON yedeğini Ayarlar → Yedek içe aktar ile yükleyebilirsin.',
+      'You can upload the JSON backup from the old app via Settings → Import backup.',
+      'Du kannst die JSON-Sicherung aus der alten App über Einstellungen → Backup importieren hochladen.',
+      '古いアプリのJSONバックアップを「設定 → バックアップを読み込む」から読み込めます。',
+      '이전 앱의 JSON 백업을 「설정 → 백업 가져오기」에서 업로드할 수 있습니다.',
+      '你可以通过「设置 → 导入备份」上传旧应用导出的 JSON 备份。',
+      'Você pode carregar o backup JSON do app antigo em Configurações → Importar backup.'),
+  _Row(
+      'migrationContinue',
+      'Uygulamaya geç ve yedeği içe aktar',
+      'Continue to app and import backup',
+      'Zur App wechseln und Backup importieren',
+      'アプリに進んでバックアップを読み込む',
+      '앱으로 이동해 백업 가져오기',
+      '进入应用并导入备份',
+      'Ir para o app e importar backup'),
+  _Row(
+      'migrationHeaderSubtitle',
+      'Verilerin güvende, bir an sürecek.',
+      'Your data is safe — this will only take a moment.',
+      'Deine Daten sind sicher — das dauert nur einen Moment.',
+      'データは安全です。少しお待ちください。',
+      '데이터는 안전합니다. 잠시만 기다려 주세요.',
+      '你的数据安全无虞，只需片刻。',
+      'Seus dados estão seguros — isso levará só um momento.'),
 ];

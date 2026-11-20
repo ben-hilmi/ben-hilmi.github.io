@@ -137,6 +137,19 @@ abstract final class MemoriaGeometry {
   static const Duration diceRoll = Duration(milliseconds: 600);
   static const Duration pinShake = Duration(milliseconds: 500);
 
+  // --- Paylaşılan yüzey ölçüleri -------------------------------------------
+  /// Toast ve hata bildirimi aynı genişlikte ve aynı yükseklikte hizalanır.
+  static const double noticeMaxWidth = 360;
+  static const double noticeWidthFraction = .88;
+  static const double noticeBottomInset = 92;
+  static const double reviewDialogMaxWidth = 360;
+  static const double backupDialogMaxWidth = 380;
+  static const double minimumTouchTarget = 44;
+  static const double entryMenuWidth = 148;
+  static const double entryMenuDot = 22;
+  static const double entryMenuRowHeight = 44;
+  static const double sheetMaxHeightFraction = .86;
+
   // --- Diğer ---------------------------------------------------------------
   static const double restScale = .92;
   static const double restOpacity = .28;

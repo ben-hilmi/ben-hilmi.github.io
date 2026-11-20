@@ -47,6 +47,18 @@ class BackupStrings {
   String get merge => _v('merge');
   String get download => _v('download');
 
+  // Presentation-only labels added by the UI polish pass. Existing keys and
+  // values above are intentionally left untouched.
+  String get readingTitle => _v('readingTitle');
+  String get invalidTitle => _v('invalidTitle');
+  String get actionLabel => _v('actionLabel');
+  String get normalSub => _v('normalSub');
+  String get encryptedSub => _v('encryptedSub');
+  String get restoreSub => _v('restoreSub');
+  String get neverBackedUp => _v('neverBackedUp');
+  String get showPassword => _v('showPassword');
+  String get hidePassword => _v('hidePassword');
+
   /// Vite `reliabilityTranslations.js` — `{count}` içe aktarılan, `{dup}`
   /// zaten var olan, `{conflict}` farklı sürüm olarak korunan not sayısı.
   String restoreDetails(int count, int duplicate, int conflict) {
@@ -375,6 +387,44 @@ const List<_Row> _rows = <_Row>[
       '{date}의 메모를 작성 중입니다',
       '正在为{date}写笔记',
       'Você está escrevendo para {date}'),
+  _Row(
+      'readingTitle',
+      'Yedek okunuyor…',
+      'Reading backup…',
+      'Sicherung wird gelesen…',
+      'バックアップを読み込み中…',
+      '백업을 읽는 중…',
+      '正在读取备份…',
+      'Lendo backup…'),
+  _Row(
+      'invalidTitle',
+      'Yedek açılamadı',
+      'Could not open backup',
+      'Sicherung konnte nicht geöffnet werden',
+      'バックアップを開けませんでした',
+      '백업을 열 수 없습니다',
+      '无法打开备份',
+      'Não foi possível abrir o backup'),
+  _Row('actionLabel', 'Yedekle', 'Back up', 'Sichern', 'バックアップ', '백업', '备份',
+      'Fazer backup'),
+  _Row('normalSub', 'Normal', 'Normal', 'Normal', '通常', '일반', '普通', 'Normal'),
+  _Row('encryptedSub', 'Şifreli', 'Protected', 'Geschützt', 'パスワード', '보호됨',
+      '加密', 'Protegido'),
+  _Row('restoreSub', 'Yedekten', 'Restore', 'Wiederherstellen', '復元', '복원',
+      '恢复', 'Restaurar'),
+  _Row(
+      'neverBackedUp',
+      'Henüz yedek alınmadı',
+      'Never backed up',
+      'Noch keine Sicherung erstellt',
+      'まだバックアップがありません',
+      '아직 백업이 없습니다',
+      '尚未备份',
+      'Nunca foi feito backup'),
+  _Row('showPassword', 'Parolayı göster', 'Show password', 'Passwort anzeigen',
+      'パスワードを表示', '비밀번호 표시', '显示密码', 'Mostrar senha'),
+  _Row('hidePassword', 'Parolayı gizle', 'Hide password', 'Passwort verbergen',
+      'パスワードを隠す', '비밀번호 숨기기', '隐藏密码', 'Ocultar senha'),
 ];
 
 final Map<String, _Row> _byKey = <String, _Row>{

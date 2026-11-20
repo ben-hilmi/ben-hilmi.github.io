@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../../core/constants/memoria_geometry.dart';
 import '../../core/constants/theme_tokens.dart';
 import '../../core/i18n/app_strings.dart';
 import '../../core/utils/date_labels.dart';
+import '../../core/utils/memoria_feedback.dart';
 import '../../data/models/journal_entry.dart';
 
 /// v120 `timeline` görünümü: günler özet akışı (native ad Faz 5'te eklenir).
@@ -30,9 +32,16 @@ class TimelineView extends StatelessWidget {
 
     if (keys.isEmpty) {
       return Center(
-        child: Text(
-          s.noEntries,
-          style: TextStyle(color: tokens.secondaryText, fontSize: 15),
+        child: Semantics(
+          liveRegion: true,
+          child: Text(
+            s.noEntries,
+            style: TextStyle(
+              color: tokens.secondaryText,
+              fontFamily: 'Outfit',
+              fontSize: 15,
+            ),
+          ),
         ),
       );
     }
@@ -45,58 +54,89 @@ class TimelineView extends StatelessWidget {
         final String key = descending.elementAt(index);
         final List<JournalEntry> list = entries[key] ?? <JournalEntry>[];
         final bool selected = key == selectedDateKey;
-        return InkWell(
-          key: Key('timeline_day_$key'),
-          borderRadius: BorderRadius.circular(18),
-          onTap: () => onDateSelected(key),
-          child: Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: tokens.cardBg,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(
-                color: selected ? tokens.highlight : tokens.navBorder,
+        final String label =
+            '${DateLabels.format(key, language)}, ${s.notesCount(list.length)}';
+        return Semantics(
+          button: true,
+          selected: selected,
+          label: label,
+          container: true,
+          child: ExcludeSemantics(
+            child: InkWell(
+              key: Key('timeline_day_$key'),
+              borderRadius: BorderRadius.circular(
+                MemoriaGeometry.modalRadiusCompact * .9,
               ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Row(
-                  children: <Widget>[
-                    Text(
-                      DateLabels.format(key, language),
-                      style: TextStyle(
-                        color: tokens.dateText,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const Spacer(),
-                    Text(
-                      s.notesCount(list.length),
-                      style: TextStyle(
-                        color: tokens.secondaryText,
-                        fontSize: 12,
-                      ),
+              onTap: () {
+                MemoriaFeedback.light();
+                onDateSelected(key);
+              },
+              child: Container(
+                constraints: const BoxConstraints(
+                  minHeight: MemoriaGeometry.minimumTouchTarget,
+                ),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: tokens.cardBg,
+                  borderRadius: BorderRadius.circular(
+                    MemoriaGeometry.modalRadiusCompact * .9,
+                  ),
+                  border: Border.all(
+                    color: selected ? tokens.highlight : tokens.navBorder,
+                    width: selected ? 1.5 : 1,
+                  ),
+                  boxShadow: <BoxShadow>[
+                    BoxShadow(
+                      color: tokens.cardShadow.withOpacity(.35),
+                      blurRadius: 10,
+                      offset: const Offset(0, 3),
                     ),
                   ],
                 ),
-                const SizedBox(height: 8),
-                ...list.take(3).map(
-                      (JournalEntry entry) => Padding(
-                        padding: const EdgeInsets.only(top: 4),
-                        child: Text(
-                          '${entry.time}  ${entry.text}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Row(
+                      children: <Widget>[
+                        Text(
+                          DateLabels.format(key, language),
                           style: TextStyle(
-                            color: tokens.secondaryText,
-                            fontSize: 13,
+                            color: tokens.dateText,
+                            fontFamily: 'Outfit',
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
-                      ),
+                        const Spacer(),
+                        Text(
+                          s.notesCount(list.length),
+                          style: TextStyle(
+                            color: tokens.secondaryText,
+                            fontFamily: 'Outfit',
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
                     ),
-              ],
+                    const SizedBox(height: 8),
+                    ...list.take(3).map(
+                          (JournalEntry entry) => Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: Text(
+                              '${entry.time}  ${entry.text}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: tokens.secondaryText,
+                                fontFamily: 'Outfit',
+                                fontSize: 13,
+                              ),
+                            ),
+                          ),
+                        ),
+                  ],
+                ),
+              ),
             ),
           ),
         );

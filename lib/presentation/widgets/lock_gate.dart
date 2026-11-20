@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../core/constants/memoria_geometry.dart';
+import '../../core/utils/motion.dart';
 import '../blocs/lock/lock_bloc.dart';
 import '../blocs/lock/lock_event.dart';
 import '../blocs/lock/lock_state.dart' as lock;
@@ -55,14 +57,33 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
     return BlocBuilder<LockBloc, lock.LockState>(
       builder: (BuildContext context, lock.LockState state) {
         // Başlatma tamamlanmadan (unknown) özel içeriği asla gösterme.
-        if (state.status == lock.LockStatus.locked ||
-            state.status == lock.LockStatus.unknown) {
-          return LockScreen(
-            tokens: context.watch<ThemeBloc>().state.tokens,
-            language: widget.language,
-          );
-        }
-        return widget.child;
+        final bool locked = state.status == lock.LockStatus.locked ||
+            state.status == lock.LockStatus.unknown;
+        return Semantics(
+          container: true,
+          child: AnimatedSwitcher(
+            duration: motionDuration(context, MemoriaGeometry.cardOpacity),
+            switchInCurve: motionCurve(context, smoothOutCurve),
+            switchOutCurve: motionCurve(context, smoothOutCurve),
+            layoutBuilder:
+                (Widget? currentChild, List<Widget> previousChildren) =>
+                    currentChild ?? const SizedBox.shrink(),
+            transitionBuilder: (Widget child, Animation<double> animation) =>
+                FadeTransition(opacity: animation, child: child),
+            child: locked
+                ? KeyedSubtree(
+                    key: const ValueKey<String>('lock_gate_locked'),
+                    child: LockScreen(
+                      tokens: context.watch<ThemeBloc>().state.tokens,
+                      language: widget.language,
+                    ),
+                  )
+                : KeyedSubtree(
+                    key: const ValueKey<String>('lock_gate_unlocked'),
+                    child: widget.child,
+                  ),
+          ),
+        );
       },
     );
   }

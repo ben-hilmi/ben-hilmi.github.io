@@ -3,15 +3,19 @@ import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/constants/entry_accents.dart';
+import '../../core/constants/memoria_geometry.dart';
+import '../../core/constants/theme_accents.dart';
 import '../../core/constants/theme_extras.dart';
 import '../../core/constants/theme_tokens.dart';
 import '../../core/i18n/app_strings.dart';
+import '../../core/utils/motion.dart';
 import '../../data/models/journal_entry.dart';
 
 /// Vite `DayEntryMenu.jsx` karşılığı: not kartının sağ üstündeki "..." menüsü.
 ///
-/// - Genişlik `130`, `radius 14`, `padding 6 6 8`
-/// - Renk seçenekleri: `default` / `yellow` / `red`
+/// - Genişlik [MemoriaGeometry.entryMenuWidth]
+/// - Renk seçenekleri: `default` + [EntryAccent.all] (5 renk)
 /// - Düzenle / Kopyala / Sil satırları
 /// - Dışına dokunma veya kapat düğmesi menüyü kapatır
 void showDayEntryMenu({
@@ -30,10 +34,10 @@ void showDayEntryMenu({
   final double screenW = mq.size.width;
   final double screenH = mq.size.height;
 
-  const double menuWidth = 130;
-  const double estimatedHeight = 240;
-  final double right =
-      (screenW - buttonRect.right).clamp(14, screenW - menuWidth);
+  const double menuWidth = MemoriaGeometry.entryMenuWidth;
+  const double estimatedHeight = MemoriaGeometry.entryMenuRowHeight * 6 + 24;
+  final double maxRight = screenW > menuWidth + 28 ? screenW - menuWidth : 14;
+  final double right = (screenW - buttonRect.right).clamp(14, maxRight);
   final bool openUpward = (screenH - buttonRect.bottom) < estimatedHeight &&
       buttonRect.top > (screenH - buttonRect.bottom);
   final double top = openUpward ? 0 : buttonRect.bottom + 4;
@@ -175,88 +179,70 @@ class _EntryMenuPanel extends StatelessWidget {
   final VoidCallback onCopy;
   final VoidCallback onDelete;
 
-  bool get _isLight =>
-      tokens.id == 'light' || tokens.id == 'glass' || tokens.id == 'blossom';
-
-  Color get _background => switch (tokens.id) {
-        'glass' => const Color(0xFAF9F5EB),
-        'light' || 'blossom' => const Color(0xFAFFFFFF),
-        'dim' => const Color(0xFA443B5C),
-        'sage' => tokens.modalBg,
-        _ => const Color(0xFA12101A),
-      };
-
-  Color get _border {
-    switch (tokens.id) {
-      case 'glass':
-        return const Color(0xF2FFFCF2);
-      case 'light':
-        return const Color(0x1F000000);
-      case 'blossom':
-        return tokens.accentStrong.withOpacity(0.22);
-      case 'sage':
-        return tokens.accentStrong.withOpacity(0.35);
-      default:
-        return tokens.accentStrong
-            .withOpacity(tokens.id == 'dim' ? 0.28 : 0.30);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     // Overlay girişleri Scaffold'un `Material`'ının üstünde yer alır; bu
     // yüzden `InkWell`/`Text` için şeffaf bir `Material` kabuğu gerekir.
+    const double radius = MemoriaGeometry.modalRadiusCompact * .7;
     return Material(
       type: MaterialType.transparency,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(14),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-          child: Container(
-            width: 130,
-            padding: const EdgeInsets.fromLTRB(6, 6, 6, 8),
-            decoration: BoxDecoration(
-              color: _background,
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: _border),
-              boxShadow: <BoxShadow>[
-                BoxShadow(
-                  color: tokens.id == 'light'
-                      ? const Color(0x2E000000)
-                      : const Color(0xB3000000),
-                  blurRadius: 30,
-                  offset: const Offset(0, 12),
-                ),
-              ],
+      child: TweenAnimationBuilder<double>(
+        tween: Tween<double>(begin: 0, end: 1),
+        duration: motionDuration(context, MemoriaGeometry.modalIn),
+        curve: motionCurve(context, smoothOutCurve),
+        builder: (BuildContext context, double value, Widget? child) =>
+            Opacity(opacity: value, child: child),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(radius),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(
+              sigmaX: tokens.modalBlur,
+              sigmaY: tokens.modalBlur,
             ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: <Widget>[
-                _header(),
-                _colorRow(),
-                _actionRow(
-                  key: const Key('entry_menu_edit'),
-                  icon: Icons.edit_outlined,
-                  label: strings.edit,
-                  color: tokens.entryText,
-                  onTap: onEdit,
-                ),
-                _actionRow(
-                  key: const Key('entry_menu_copy'),
-                  icon: Icons.copy_rounded,
-                  label: strings.copy,
-                  color: tokens.entryText,
-                  onTap: onCopy,
-                ),
-                _actionRow(
-                  key: const Key('entry_menu_delete'),
-                  icon: Icons.delete_outline_rounded,
-                  label: strings.deleteEntry,
-                  color: tokens.danger,
-                  onTap: onDelete,
-                ),
-              ],
+            child: Container(
+              width: MemoriaGeometry.entryMenuWidth,
+              padding: const EdgeInsets.fromLTRB(6, 6, 6, 8),
+              decoration: BoxDecoration(
+                color: tokens.modalBg,
+                borderRadius: BorderRadius.circular(radius),
+                border: Border.all(color: tokens.accentBorder),
+                boxShadow: <BoxShadow>[
+                  BoxShadow(
+                    color: tokens.extras.modalShadow,
+                    blurRadius: MemoriaGeometry.modalRadius * 1.25,
+                    offset: const Offset(0, 12),
+                  ),
+                ],
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  _header(),
+                  _colorRow(),
+                  _actionRow(
+                    key: const Key('entry_menu_edit'),
+                    icon: Icons.edit_outlined,
+                    label: strings.edit,
+                    color: tokens.entryText,
+                    onTap: onEdit,
+                  ),
+                  _actionRow(
+                    key: const Key('entry_menu_copy'),
+                    icon: Icons.copy_rounded,
+                    label: strings.copy,
+                    color: tokens.entryText,
+                    onTap: onCopy,
+                  ),
+                  _actionRow(
+                    key: const Key('entry_menu_delete'),
+                    icon: Icons.delete_outline_rounded,
+                    label: strings.deleteEntry,
+                    color: tokens.danger,
+                    onTap: onDelete,
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -266,7 +252,7 @@ class _EntryMenuPanel extends StatelessWidget {
 
   Widget _header() {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 4, 8, 2),
+      padding: const EdgeInsets.fromLTRB(8, 2, 4, 2),
       child: Row(
         children: <Widget>[
           Expanded(
@@ -282,16 +268,24 @@ class _EntryMenuPanel extends StatelessWidget {
               ),
             ),
           ),
-          InkWell(
-            key: const Key('entry_menu_close'),
-            borderRadius: BorderRadius.circular(20),
-            onTap: onClose,
-            child: Padding(
-              padding: const EdgeInsets.all(4),
-              child: Icon(
-                Icons.close_rounded,
-                size: 16,
-                color: tokens.entryTime,
+          Semantics(
+            button: true,
+            label: strings.close,
+            child: InkWell(
+              key: const Key('entry_menu_close'),
+              borderRadius:
+                  BorderRadius.circular(MemoriaGeometry.navButton / 2),
+              onTap: onClose,
+              child: SizedBox(
+                width: MemoriaGeometry.modalCloseHit,
+                height: MemoriaGeometry.modalCloseHit,
+                child: Center(
+                  child: Icon(
+                    Icons.close_rounded,
+                    size: MemoriaGeometry.navIconCompact,
+                    color: tokens.entryTime,
+                  ),
+                ),
               ),
             ),
           ),
@@ -301,38 +295,36 @@ class _EntryMenuPanel extends StatelessWidget {
   }
 
   Widget _colorRow() {
-    final Color defaultDot =
-        _isLight ? const Color(0x2E000000) : const Color(0x40FFFFFF);
+    final Color defaultDot = tokens.navBorder;
     final String? current = entry.color;
     return Container(
-      padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+      padding: const EdgeInsets.fromLTRB(6, 4, 6, 8),
       margin: const EdgeInsets.only(bottom: 4),
       decoration: BoxDecoration(
         border: Border(
           bottom: BorderSide(color: tokens.extras.cardHeaderBorder),
         ),
       ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceAround,
+      // 3'erli iki satır: her renk 44×44 dokunma hücresine sahip olur.
+      child: Wrap(
+        alignment: WrapAlignment.spaceAround,
+        runAlignment: WrapAlignment.center,
         children: <Widget>[
           _colorDot(
             key: const Key('entry_color_default'),
             color: defaultDot,
             active: current == null || current == 'default',
+            label: strings.cardColor,
             onTap: () => onColorSelected(null),
           ),
-          _colorDot(
-            key: const Key('entry_color_yellow'),
-            color: const Color(0xFFFFC107),
-            active: current == 'yellow',
-            onTap: () => onColorSelected('yellow'),
-          ),
-          _colorDot(
-            key: const Key('entry_color_red'),
-            color: const Color(0xFFF44336),
-            active: current == 'red',
-            onTap: () => onColorSelected('red'),
-          ),
+          for (final EntryAccent accent in EntryAccent.all)
+            _colorDot(
+              key: Key('entry_color_${accent.id}'),
+              color: accent.surface,
+              active: current == accent.id,
+              label: accent.label,
+              onTap: () => onColorSelected(accent.id),
+            ),
         ],
       ),
     );
@@ -342,25 +334,45 @@ class _EntryMenuPanel extends StatelessWidget {
     required Key key,
     required Color color,
     required bool active,
+    required String label,
     required VoidCallback onTap,
   }) {
-    return GestureDetector(
-      key: key,
-      onTap: onTap,
-      child: Container(
-        width: 22,
-        height: 22,
-        decoration: BoxDecoration(
-          color: color,
-          shape: BoxShape.circle,
-          border: active ? Border.all(color: Colors.white, width: 2) : null,
-          boxShadow: <BoxShadow>[
-            BoxShadow(
-              color: active ? const Color(0x80000000) : const Color(0x33000000),
-              blurRadius: active ? 8 : 6,
-              offset: const Offset(0, 2),
+    return Semantics(
+      button: true,
+      selected: active,
+      label: label,
+      child: GestureDetector(
+        key: key,
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: SizedBox(
+          width: MemoriaGeometry.minimumTouchTarget,
+          height: MemoriaGeometry.minimumTouchTarget,
+          child: Center(
+            child: Container(
+              width: MemoriaGeometry.entryMenuDot,
+              height: MemoriaGeometry.entryMenuDot,
+              decoration: BoxDecoration(
+                color: color,
+                shape: BoxShape.circle,
+                border: active
+                    ? Border.all(
+                        color:
+                            ThemeAccents.accessibleAccentFill(tokens.id).color,
+                        width: 2,
+                      )
+                    : null,
+                boxShadow: <BoxShadow>[
+                  BoxShadow(
+                    color:
+                        tokens.cardShadowFocus.withOpacity(active ? 0.55 : 0.3),
+                    blurRadius: active ? 8 : 6,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
+              ),
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -373,23 +385,31 @@ class _EntryMenuPanel extends StatelessWidget {
     required Color color,
     required VoidCallback onTap,
   }) {
-    return InkWell(
-      key: key,
-      borderRadius: BorderRadius.circular(8),
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-        child: Row(
-          children: <Widget>[
-            Icon(icon, size: 14, color: color),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                label,
-                style: TextStyle(color: color, fontSize: 12),
-              ),
+    return SizedBox(
+      height: MemoriaGeometry.entryMenuRowHeight,
+      child: Semantics(
+        button: true,
+        label: label,
+        child: InkWell(
+          key: key,
+          borderRadius:
+              BorderRadius.circular(MemoriaGeometry.modalRadiusCompact * .4),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+            child: Row(
+              children: <Widget>[
+                Icon(icon, size: MemoriaGeometry.navIconCompact, color: color),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    label,
+                    style: TextStyle(color: color, fontSize: 12),
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
