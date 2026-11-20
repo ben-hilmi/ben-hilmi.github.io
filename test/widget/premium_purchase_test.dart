@@ -1,0 +1,61 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:memoria_flutter/core/constants/ad_constants.dart';
+
+import '../helpers/faz3_app.dart';
+
+void main() {
+  testWidgets('SKU satın alımı premium temayı kalıcı açar',
+      (WidgetTester tester) async {
+    final Faz3AppBundle bundle = buildFaz3App();
+    await tester.pumpWidget(bundle.app);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('deck_settings')));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const Key('buy_button_${AdConstants.blossomSku}')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(bundle.iap.isPurchased(AdConstants.blossomSku), isTrue);
+    expect(bundle.theme.isUnlocked('blossom'), isTrue);
+    expect(find.byIcon(Icons.check_circle), findsWidgets);
+  });
+
+  testWidgets('satın alımları geri yükleme akışı tetiklenir',
+      (WidgetTester tester) async {
+    final Faz3AppBundle bundle = buildFaz3App(
+      purchasedThemes: <String>{'sage'},
+    );
+    await tester.pumpWidget(bundle.app);
+    await tester.pumpAndSettle();
+    expect(bundle.theme.isUnlocked('sage'), isTrue);
+
+    await tester.tap(find.byKey(const Key('deck_settings')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('iap_restore')));
+    await tester.pumpAndSettle();
+
+    expect(bundle.iap.isPurchased(AdConstants.sageSku), isTrue);
+  });
+
+  testWidgets('ödül reklamı tamamlanmazsa tema kilitli kalır',
+      (WidgetTester tester) async {
+    final Faz3AppBundle bundle = buildFaz3App(rewardedSucceeds: false);
+    await tester.pumpWidget(bundle.app);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('deck_settings')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('theme_blossom')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('reward_unlock')));
+    await tester.pumpAndSettle();
+
+    expect(bundle.ads.rewardedShows, 1);
+    expect(bundle.theme.isUnlocked('blossom'), isFalse);
+    expect(find.text('Ödül reklamı tamamlanamadı'), findsOneWidget);
+  });
+}

@@ -1,0 +1,758 @@
+import 'dart:convert';
+import 'dart:ui';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+
+import '../../core/constants/memoria_geometry.dart';
+import '../../core/constants/theme_extras.dart';
+import '../../core/constants/theme_tokens.dart';
+import '../../core/i18n/app_strings.dart';
+import '../../core/utils/date_labels.dart';
+import '../../core/utils/date_utils.dart';
+import '../../data/models/journal_entry.dart';
+import '../../domain/services/swipe_nudge.dart';
+import 'day_entry_menu.dart';
+import 'storage_error_notice.dart';
+import 'swipe_nudge_overlay.dart';
+
+/// Referans tasarıma uygun gün kartı:
+/// - Üstte dairesel aksiyon butonları (Ayarlar, Takvim, Arama, Liste)
+/// - Merkezlenmiş "19 Kasım 2026" ve "PERŞEMBE" başlık grubu
+/// - Boş durumda altın sarısı "Bugün neyi hatırlamak istersin?" sorusu
+/// - Odaklanmamış yan kartlar için hayalet görünüm
+class DayCard extends StatelessWidget {
+  const DayCard({
+    super.key,
+    required this.dateKey,
+    required this.entries,
+    required this.tokens,
+    required this.language,
+    this.onDelete,
+    this.onSettings,
+    this.onCalendar,
+    this.onSearch,
+    this.onToggleTimeline,
+    this.onEditEntry,
+    this.onColorChanged,
+    this.onCopyEntry,
+    this.isFocused = false,
+    this.isNudging = false,
+    this.nudgeProgress,
+    this.highlightedEntryId,
+  });
+
+  final String dateKey;
+  final List<JournalEntry> entries;
+  final ThemeTokens tokens;
+  final String language;
+  final void Function(JournalEntry entry)? onDelete;
+  final VoidCallback? onSettings;
+  final VoidCallback? onCalendar;
+  final VoidCallback? onSearch;
+  final VoidCallback? onToggleTimeline;
+
+  /// Vite `onEdit` → composer doldurma.
+  final void Function(JournalEntry entry)? onEditEntry;
+
+  /// Vite `onUpdate(id, { color })`: `null` renk varsayılana döner.
+  final void Function(JournalEntry entry, String? color)? onColorChanged;
+
+  /// Vite `onCopy`: panoya kopyalama + başarı toast'ı.
+  final void Function(JournalEntry entry)? onCopyEntry;
+  final bool isFocused;
+
+  /// Vite `useSwipeNudge`: yalnızca odaktaki kart kaydırılırken gösterilir.
+  final bool isNudging;
+  final ValueListenable<double>? nudgeProgress;
+
+  /// Vite `highlightedEntryId`: rastgele anı seçildiğinde 7 sn vurgulanan not.
+  final String? highlightedEntryId;
+
+  /// Vite `NOTE_ACCENTS`: nota renk verildiğinde nokta/rail aksanı.
+  static const Map<String, Color> noteAccents = <String, Color>{
+    'yellow': Color(0xFFBF941F),
+    'red': Color(0xFFCF776F),
+    'blue': Color(0xFF6096C5),
+    'green': Color(0xFF6B9D6D),
+    'purple': Color(0xFFA17BAD),
+  };
+
+  /// Geriye dönük uyumluluk: nokta rengi = `NOTE_ACCENTS`.
+  static const Map<String, Color> entryColors = noteAccents;
+
+  /// Vite `getEntryBg` + `getDayEntryBackground`: saydamlık üçte bir azaltılır.
+  static Color? entryBackground(String? color, ThemeTokens tokens) {
+    if (color == null) return null;
+    final bool isLight =
+        tokens.id == 'light' || tokens.id == 'glass' || tokens.id == 'blossom';
+    final double base = isLight ? 0.22 : 0.12;
+    final double alpha = 1 - (1 - base) * 2 / 3;
+    final Color c = switch (color) {
+      'yellow' => const Color(0xFFFFC107),
+      'red' => const Color(0xFFF44336),
+      'blue' => const Color(0xFF2196F3),
+      'green' => const Color(0xFF4CAF50),
+      'purple' => const Color(0xFF9C27B0),
+      _ => tokens.accentStrong,
+    };
+    return c.withOpacity(alpha);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final DateTime date = JournalDateUtils.parse(dateKey);
+    final AppStrings strings = AppStrings(language);
+    final BorderRadius radius =
+        BorderRadius.circular(MemoriaGeometry.cardRadius);
+
+    // Shipping AAB: `cardBlur: none` (yalnızca glass 16px kullanır).
+    // Bu yüzden BackdropFilter yalnızca blur token'ı sıfırdan büyükse kurulur.
+    Widget card = Container(
+      decoration: BoxDecoration(
+        color: tokens.cardBackground(isFocused),
+        borderRadius: radius,
+        border: Border.all(
+          color: tokens.cardOutline(isFocused),
+          width: 1.2,
+        ),
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: tokens.cardElevation(isFocused),
+            blurRadius: isFocused ? 24 : 12,
+            offset: Offset(0, isFocused ? 8 : 4),
+          ),
+        ],
+      ),
+      // Vite: kartın kendisi padding taşımaz; başlık ve liste bölgesel
+      // padding kullanır. Bu, tarihi üstten 16+44+14 ≈ 74px yerine 48px'e
+      // taşır ve dikey alanı kompaktlaştırır.
+      child: Stack(
+        children: <Widget>[
+          Positioned(
+            top: MemoriaGeometry.navTopOffset,
+            left: MemoriaGeometry.navInset,
+            right: MemoriaGeometry.navInset,
+            child: _HeaderNavigation(
+              tokens: tokens,
+              language: language,
+              date: date,
+              isFocused: isFocused,
+              onSettings: onSettings,
+              onCalendar: onCalendar,
+              onSearch: onSearch,
+              onToggleTimeline: onToggleTimeline,
+            ),
+          ),
+          Positioned.fill(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    MemoriaGeometry.headerHorizontalPadding,
+                    MemoriaGeometry.headerTopPadding,
+                    MemoriaGeometry.headerHorizontalPadding,
+                    MemoriaGeometry.headerBottomPadding,
+                  ),
+                  child: _HeaderDate(
+                    date: date,
+                    tokens: tokens,
+                    language: language,
+                    isFocused: isFocused,
+                  ),
+                ),
+                Expanded(
+                  // Vite `.swipe-guide-hide-content > .entries-container`.
+                  // Alt padding, Flutter tarafındaki composer üst boşluğuyla
+                  // çift boşluk oluşturmamak için 4px tutulur.
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      MemoriaGeometry.entryListHorizontalPadding,
+                      MemoriaGeometry.entryListTopPadding,
+                      MemoriaGeometry.entryListHorizontalPadding,
+                      4,
+                    ),
+                    child: Opacity(
+                      opacity: isNudging ? 0 : 1,
+                      child: IgnorePointer(
+                        ignoring: isNudging,
+                        child: entries.isEmpty
+                            ? _EmptyPrompt(
+                                tokens: tokens,
+                                text: strings.emptyPrompt,
+                                isFocused: isFocused,
+                              )
+                            : ListView.separated(
+                                padding: EdgeInsets.zero,
+                                itemCount: entries.length,
+                                separatorBuilder: (_, __) => const SizedBox(
+                                  height: MemoriaGeometry.entryGap,
+                                ),
+                                itemBuilder:
+                                    (BuildContext context, int index) =>
+                                        _EntryTile(
+                                  entry: entries[index],
+                                  tokens: tokens,
+                                  isFocused: isFocused,
+                                  isHighlighted:
+                                      entries[index].id == highlightedEntryId,
+                                  onDelete: onDelete,
+                                  onEditEntry: onEditEntry,
+                                  onColorChanged: onColorChanged,
+                                  onCopyEntry: onCopyEntry,
+                                  strings: strings,
+                                ),
+                              ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (tokens.cardBlur > 0) {
+      card = ClipRRect(
+        borderRadius: radius,
+        child: BackdropFilter(
+          filter: ImageFilter.blur(
+            sigmaX: tokens.cardBlur,
+            sigmaY: tokens.cardBlur,
+          ),
+          child: card,
+        ),
+      );
+    }
+
+    final Widget visibleCard = AnimatedOpacity(
+      duration: MemoriaGeometry.cardOpacity,
+      opacity: isFocused ? 1.0 : 0.6,
+      child: card,
+    );
+    if (!isNudging || nudgeProgress == null) return visibleCard;
+    return ValueListenableBuilder<double>(
+      valueListenable: nudgeProgress!,
+      builder: (BuildContext context, double progress, Widget? child) =>
+          Transform.translate(
+        offset: SwipeNudgeVisual.cardOffset(progress),
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: <Widget>[
+            child!,
+            SwipeNudgeOverlay(
+              progress: progress,
+              tokens: tokens,
+              language: language,
+            ),
+          ],
+        ),
+      ),
+      child: visibleCard,
+    );
+  }
+}
+
+/// Vite `.no-swipe` üst navigasyon overlay'i: kartın üstünde 5px,
+/// yatayda 16px içeride. Tarih bloğundan ayrıdır; böylece başlık 48px'ten
+/// başlar ve nav satırı dikey akışta yer kaplamaz.
+class _HeaderNavigation extends StatelessWidget {
+  const _HeaderNavigation({
+    required this.date,
+    required this.tokens,
+    required this.language,
+    required this.isFocused,
+    this.onSettings,
+    this.onCalendar,
+    this.onSearch,
+    this.onToggleTimeline,
+  });
+
+  final DateTime date;
+  final ThemeTokens tokens;
+  final String language;
+  final bool isFocused;
+  final VoidCallback? onSettings;
+  final VoidCallback? onCalendar;
+  final VoidCallback? onSearch;
+  final VoidCallback? onToggleTimeline;
+
+  @override
+  Widget build(BuildContext context) {
+    final int yearDelta = date.year - DateTime.now().year;
+    final String yearBadge = AppStrings(language).relativeYear(yearDelta);
+    final Color badgeBase = yearDelta < 0 ? tokens.highlight : tokens.dateText;
+
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: <Widget>[
+        Row(
+          children: <Widget>[
+            _HeaderButton(
+              key: isFocused ? const Key('deck_settings') : null,
+              icon: Icons.settings_outlined,
+              tokens: tokens,
+              onPressed: isFocused ? onSettings : null,
+            ),
+            const SizedBox(width: MemoriaGeometry.navGap),
+            _HeaderButton(
+              key: isFocused ? const Key('deck_calendar_button') : null,
+              icon: Icons.calendar_today_outlined,
+              tokens: tokens,
+              onPressed: isFocused ? onCalendar : null,
+            ),
+          ],
+        ),
+        // Vite `nav-year-slot { flex:1; justify-content:center }`: rozet
+        // varsa da yoksa da aynı merkezi slot korunur; butonlar simetrik kalır.
+        Expanded(
+          child: Center(
+            child: yearBadge.isEmpty
+                ? null
+                : Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 7,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: badgeBase.withOpacity(0.08),
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(
+                        color: badgeBase.withOpacity(0.22),
+                        width: 1,
+                      ),
+                    ),
+                    child: Text(
+                      yearBadge,
+                      maxLines: 2,
+                      textAlign: TextAlign.center,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: tokens.id == 'midnight'
+                            ? tokens.foreground
+                            : tokens.dateText,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w500,
+                        height: 1.2,
+                      ),
+                    ),
+                  ),
+          ),
+        ),
+        Row(
+          children: <Widget>[
+            _HeaderButton(
+              key: isFocused ? const Key('deck_search') : null,
+              icon: Icons.search_rounded,
+              tokens: tokens,
+              onPressed: isFocused ? onSearch : null,
+            ),
+            const SizedBox(width: MemoriaGeometry.navGap),
+            _HeaderButton(
+              key: isFocused ? const Key('deck_timeline_toggle') : null,
+              icon: Icons.list_rounded,
+              tokens: tokens,
+              onPressed: isFocused ? onToggleTimeline : null,
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// Vite `gi()` başlığı: 48px 20px 14px, 8px satır aralığı.
+class _HeaderDate extends StatelessWidget {
+  const _HeaderDate({
+    required this.date,
+    required this.tokens,
+    required this.language,
+    required this.isFocused,
+  });
+
+  final DateTime date;
+  final ThemeTokens tokens;
+  final String language;
+  final bool isFocused;
+
+  @override
+  Widget build(BuildContext context) {
+    final String month = DateLabels.monthName(date.month, language);
+    final String weekday = DateLabels.weekday(date, language).toUpperCase();
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Text(
+          '${date.day} $month ${date.year}',
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: tokens.dateText,
+            fontSize: 26,
+            fontWeight: FontWeight.w600,
+            letterSpacing: 0.1,
+            height: 1.25,
+          ),
+        ),
+        const SizedBox(height: MemoriaGeometry.headerGap),
+        Text(
+          weekday,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: isFocused ? tokens.secondaryText : tokens.dayText,
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            letterSpacing: 1.4,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Vite `xi()` / `Oi()` boş durum stilleri: odaklı 16/500/260/1.5,
+/// odaksız 14/500/240/1.45. Sabit genişlik yerine maxWidth kullanılır.
+class _EmptyPrompt extends StatelessWidget {
+  const _EmptyPrompt({
+    required this.tokens,
+    required this.text,
+    required this.isFocused,
+  });
+
+  final ThemeTokens tokens;
+  final String text;
+  final bool isFocused;
+
+  @override
+  Widget build(BuildContext context) {
+    final double maxWidth = isFocused ? 260 : 240;
+    final double fontSize = isFocused ? 16 : 14;
+    final double height = isFocused ? 1.5 : 1.45;
+
+    return Center(
+      child: Padding(
+        padding: isFocused
+            ? const EdgeInsets.symmetric(horizontal: 16, vertical: 28)
+            : const EdgeInsets.all(20),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: maxWidth),
+          child: Text(
+            text,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: tokens.emptyText,
+              fontSize: fontSize,
+              fontWeight: FontWeight.w500,
+              height: height,
+              shadows: <Shadow>[
+                Shadow(
+                  color: tokens.highlight.withOpacity(0.22),
+                  blurRadius: 12,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _HeaderButton extends StatelessWidget {
+  const _HeaderButton({
+    super.key,
+    required this.icon,
+    required this.tokens,
+    this.onPressed,
+  });
+
+  final IconData icon;
+  final ThemeTokens tokens;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final bool compact = MemoriaGeometry.isCompact(MediaQuery.sizeOf(context));
+    final double size =
+        compact ? MemoriaGeometry.navButtonCompact : MemoriaGeometry.navButton;
+    final double radius =
+        compact ? MemoriaGeometry.navRadiusCompact : MemoriaGeometry.navRadius;
+    final double iconSize =
+        compact ? MemoriaGeometry.navIconCompact : MemoriaGeometry.navIcon;
+
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(radius),
+        border: Border.all(color: tokens.navButtonBorder, width: 1),
+        color: tokens.navButtonBg,
+      ),
+      child: IconButton(
+        padding: EdgeInsets.zero,
+        iconSize: iconSize,
+        icon: Icon(icon, color: tokens.foreground),
+        onPressed: onPressed,
+      ),
+    );
+  }
+}
+
+class _EntryTile extends StatefulWidget {
+  const _EntryTile({
+    required this.entry,
+    required this.tokens,
+    required this.isFocused,
+    this.isHighlighted = false,
+    required this.onDelete,
+    required this.onEditEntry,
+    required this.onColorChanged,
+    required this.onCopyEntry,
+    required this.strings,
+  });
+
+  final JournalEntry entry;
+  final ThemeTokens tokens;
+  final bool isFocused;
+  final bool isHighlighted;
+  final void Function(JournalEntry entry)? onDelete;
+  final void Function(JournalEntry entry)? onEditEntry;
+  final void Function(JournalEntry entry, String? color)? onColorChanged;
+  final void Function(JournalEntry entry)? onCopyEntry;
+  final AppStrings strings;
+
+  @override
+  State<_EntryTile> createState() => _EntryTileState();
+}
+
+class _EntryTileState extends State<_EntryTile> {
+  final GlobalKey _menuButtonKey = GlobalKey();
+
+  JournalEntry get _entry => widget.entry;
+  ThemeTokens get _tokens => widget.tokens;
+
+  /// Vite `DayEntryList` options butonu: yalnızca odaklı kartta görünür.
+  void _openMenu() {
+    final BuildContext? buttonContext = _menuButtonKey.currentContext;
+    if (buttonContext == null) return;
+    final RenderBox box = buttonContext.findRenderObject()! as RenderBox;
+    final Offset global = box.localToGlobal(Offset.zero);
+    final Rect rect = global & box.size;
+    showDayEntryMenu(
+      context: buttonContext,
+      tokens: _tokens,
+      strings: widget.strings,
+      entry: _entry,
+      buttonRect: rect,
+      onColorSelected: (String? color) =>
+          widget.onColorChanged?.call(_entry, color),
+      onEdit: () => widget.onEditEntry?.call(_entry),
+      onCopy: () => widget.onCopyEntry?.call(_entry),
+      onDelete: () => widget.onDelete?.call(_entry),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeTokens tokens = _tokens;
+    final JournalEntry entry = _entry;
+    final Color? tint = DayCard.entryBackground(entry.color, tokens);
+    final Color accent = DayCard.noteAccents[entry.color] ?? tokens.highlight;
+    final bool hasSideBySide = entry.image != null && entry.text.isNotEmpty;
+
+    // Vite `.day-card-entry.memory-highlight`: accentSoft zemin + 4px ring.
+    return AnimatedContainer(
+      key: widget.isHighlighted ? const Key('memory_highlighted_entry') : null,
+      duration: MemoriaGeometry.memoryReveal,
+      curve: Curves.decelerate,
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+      decoration: BoxDecoration(
+        color:
+            widget.isHighlighted ? tokens.accentSoft : tint ?? tokens.entryBg,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: widget.isHighlighted
+              ? tokens.highlight.withOpacity(0.85)
+              : entry.color != null
+                  ? accent.withOpacity(0.35)
+                  : tokens.entryBorder,
+          width: widget.isHighlighted ? 1.2 : 1,
+        ),
+        boxShadow: widget.isHighlighted
+            ? <BoxShadow>[
+                BoxShadow(
+                  color: tokens.highlight.withOpacity(0.22),
+                  blurRadius: 14,
+                  spreadRadius: 4,
+                  offset: const Offset(0, 4),
+                ),
+              ]
+            : null,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          // Vite `day-entry-header`: saat + ruh hali + (odaklıysa) menü.
+          Row(
+            children: <Widget>[
+              Text(
+                entry.time,
+                style: TextStyle(
+                  color: tokens.entryTime,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 0.2,
+                ),
+              ),
+              if (entry.mood != null) ...<Widget>[
+                const SizedBox(width: 8),
+                Text(entry.mood!, style: const TextStyle(fontSize: 12.5)),
+              ],
+              const Spacer(),
+              if (widget.isFocused)
+                GestureDetector(
+                  key: _menuButtonKey,
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _openMenu,
+                  child: Padding(
+                    padding: const EdgeInsets.all(4),
+                    child: Icon(
+                      Icons.more_horiz_rounded,
+                      key: const Key('entry-options-btn'),
+                      size: 20,
+                      color: tokens.extras.iconStroke,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          if (hasSideBySide)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                _EntryImage(
+                  data: entry.image!,
+                  tokens: tokens,
+                  sideBySide: true,
+                  onTap: () => showImageLightbox(context, entry.image!),
+                ),
+                const SizedBox(width: 12),
+                Expanded(child: _body(tokens, entry.text)),
+              ],
+            )
+          else ...<Widget>[
+            if (entry.image != null) ...<Widget>[
+              _EntryImage(
+                data: entry.image!,
+                tokens: tokens,
+                sideBySide: false,
+                onTap: () => showImageLightbox(context, entry.image!),
+              ),
+              if (entry.text.isNotEmpty) const SizedBox(height: 8),
+            ],
+            if (entry.text.isNotEmpty) _body(tokens, entry.text),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _body(ThemeTokens tokens, String text) {
+    return Text(
+      text,
+      style: TextStyle(
+        color: tokens.entryText,
+        fontSize: 15,
+        height: 1.6,
+        fontWeight: (tokens.id == 'dim' || tokens.id == 'midnight')
+            ? FontWeight.w400
+            : FontWeight.w500,
+        letterSpacing: -0.12,
+      ),
+    );
+  }
+}
+
+/// Vite `DayEntryList` görseli: data URL çözülür, bozuk veri sessizce
+/// yer tutucuya düşer (şifreli yedekten gelen eski kayıtlar dahil).
+class _EntryImage extends StatelessWidget {
+  const _EntryImage({
+    required this.data,
+    required this.tokens,
+    required this.onTap,
+    this.sideBySide = false,
+  });
+
+  final String data;
+  final ThemeTokens tokens;
+  final VoidCallback onTap;
+  final bool sideBySide;
+
+  static Uint8List? _decode(String value) {
+    try {
+      final int comma = value.indexOf(',');
+      final String payload = value.startsWith('data:') && comma >= 0
+          ? value.substring(comma + 1)
+          : value;
+      return base64Decode(payload);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final Uint8List? bytes = _decode(data);
+    final BorderRadius radius = BorderRadius.circular(sideBySide ? 12 : 14);
+    Widget placeholder() => Container(
+          height: 72,
+          alignment: Alignment.center,
+          color: tokens.entryBg,
+          child: Icon(
+            Icons.broken_image_outlined,
+            size: 20,
+            color: tokens.secondaryText,
+          ),
+        );
+
+    final Widget image = bytes == null
+        ? placeholder()
+        : Image.memory(
+            bytes,
+            width: double.infinity,
+            height: sideBySide ? double.infinity : null,
+            fit: BoxFit.cover,
+            errorBuilder: (_, __, ___) => placeholder(),
+          );
+
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        key: const Key('entry_image'),
+        width: sideBySide ? 80 : double.infinity,
+        constraints: BoxConstraints(
+          maxHeight: 200,
+          minWidth: sideBySide ? 68 : 0,
+        ),
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          borderRadius: radius,
+          border: Border.all(color: tokens.entryBorder),
+          boxShadow: const <BoxShadow>[
+            BoxShadow(
+              color: Color(0x1F000000),
+              blurRadius: 14,
+              offset: Offset(0, 4),
+            ),
+          ],
+        ),
+        child: sideBySide ? AspectRatio(aspectRatio: 1, child: image) : image,
+      ),
+    );
+  }
+}

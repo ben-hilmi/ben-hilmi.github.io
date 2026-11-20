@@ -1,0 +1,38 @@
+{
+  "format": "memoria-full",
+  "version": 1,
+  "entries": {
+    "2026-11-18": [
+      {
+        "id": 101,
+        "time": "09:15",
+        "text": "Sabah notu",
+        "mood": "😊",
+        "color": "yellow",
+        "favorite": true,
+        "tags": ["iş", "öncelik"]
+      },
+      {
+        "id": "b",
+        "time": "14:30",
+        "text": "Fotoğraflı not",
+        "image": "data:image/png;base64,iVBORw0KGgo=",
+        "color": "purple"
+      }
+    ],
+    "2026-11-19": [
+      {"id": "c", "time": "20:00", "text": "Akşam notu", "tags": []}
+    ]
+  },
+  "drafts": {
+    "2026-11-20": {"text": "Yarın taslağı", "image": null}
+  },
+  "trash": [
+    {
+      "trashId": "t1",
+      "dateKey": "2026-11-17",
+      "entry": {"id": "d", "time": "08:00", "text": "Silinen not"},
+      "deletedAt": "2026-11-18T10:00:00.000Z"
+    }
+  ]
+}

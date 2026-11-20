@@ -1,0 +1,473 @@
+import 'package:flutter/material.dart';
+
+/// Yayınlanan v120 (18.11.2026 AAB) `index-C9dYWbyD.js` çıktısının Flutter
+/// karşılığı. Renkler derivative değil, bundle içindeki `Kr` token
+/// sözlüğünden birebir alınmıştır.
+///
+/// Web tarafındaki `J(theme, a)` çağrıları `rgba(accent, a)` üretir; burada
+/// [_rgba] aynı sonucu verir. `cardBlur` yalnızca `glass` temasında sıfırdan
+/// farklıdır — diğer temalarda web `cardBlur: none` kullanır.
+class ThemeTokens {
+  const ThemeTokens({
+    required this.id,
+    required this.label,
+    required this.appBg,
+    required this.cardBg,
+    required this.cardBorder,
+    required this.cardShadow,
+    required this.dateText,
+    required this.dayText,
+    required this.entryBg,
+    required this.entryText,
+    required this.entryTime,
+    required this.inputBubbleBg,
+    required this.sendBg,
+    required this.modalBg,
+    required this.highlight,
+    required this.navBorder,
+    required this.secondaryText,
+    required this.isDark,
+    // v120 shipping: odak/modal/girdi durumları için ek token'lar.
+    required this.cardBgFocus,
+    required this.cardBorderFocus,
+    required this.cardShadowFocus,
+    required this.entryBorder,
+    required this.emptyText,
+    required this.danger,
+    required this.inputPlaceholder,
+    required this.inputFocusBg,
+    required this.inputFocusBorder,
+    required this.yearLabel,
+    required this.accentSoft,
+    required this.accentBorder,
+    required this.cardBlur,
+    required this.modalBlur,
+    this.appBgGradient,
+    this.sendBgGradient,
+    required this.phoneBg,
+    required this.phoneBorder,
+    this.phoneBlur = 0,
+    this.caret,
+  });
+
+  final String id;
+  final String label;
+  final Color appBg;
+  final List<Color>? appBgGradient;
+  final Color cardBg;
+  final Color cardBgFocus;
+  final Color cardBorder;
+  final Color cardBorderFocus;
+  final Color cardShadow;
+  final Color cardShadowFocus;
+  final double cardBlur;
+  final Color dateText;
+  final Color dayText;
+  final Color entryBg;
+  final Color entryBorder;
+  final Color entryText;
+  final Color entryTime;
+  final Color emptyText;
+  final Color inputBubbleBg;
+  final Color inputPlaceholder;
+  final Color inputFocusBg;
+  final Color inputFocusBorder;
+  final Color sendBg;
+  final List<Color>? sendBgGradient;
+  final Color modalBg;
+  final double modalBlur;
+  final Color highlight;
+  final Color accentSoft;
+  final Color accentBorder;
+  final Color navBorder;
+  final Color secondaryText;
+  final Color yearLabel;
+  final Color danger;
+  final Color? caret;
+  final Color phoneBg;
+  final Color phoneBorder;
+  final double phoneBlur;
+  final bool isDark;
+
+  bool get hasGradient => appBgGradient != null && appBgGradient!.isNotEmpty;
+
+  /// Odaklanmış kartın web'deki `cardBgFocus` değeri.
+  Color cardBackground(bool focused) => focused ? cardBgFocus : cardBg;
+
+  Color cardOutline(bool focused) => focused ? cardBorderFocus : cardBorder;
+
+  Color cardElevation(bool focused) => focused ? cardShadowFocus : cardShadow;
+
+  /// Web `themeAccents.js`: `edge` yalnızca glass temasında ayrıdır.
+  Color get accentEdge => id == 'glass' ? const Color(_glassEdge) : highlight;
+
+  /// Web `q(theme)` → `foreground || color`.
+  Color get foreground => switch (id) {
+        'glass' => const Color(0xFF8A6229),
+        'blossom' => const Color(0xFFAD3F64),
+        _ => highlight,
+      };
+
+  /// Web `controlTheme.js`: `navigationBackground = mix(accent, cardBgFocus, .08)`.
+  Color get navButtonBg => _mix(highlight, cardBgFocus, .08);
+
+  Color get navButtonHoverBg => _mix(highlight, cardBgFocus, .13);
+
+  Color get navButtonActiveBg => _mix(highlight, cardBgFocus, .20);
+
+  Color get navButtonBorder => accentEdge.withOpacity(.36);
+
+  Color get navButtonHoverBorder => accentEdge.withOpacity(.46);
+
+  Color get navButtonActiveBorder => accentEdge.withOpacity(.63);
+
+  /// Web `--ui-focus-color`: sage hariç accent, sage accent + %70 beyaz.
+  Color get focusOutline =>
+      id == 'sage' ? _mix(highlight, const Color(0xFFFFFFFF), .7) : highlight;
+
+  ThemeData toThemeData() {
+    final Brightness brightness = isDark ? Brightness.dark : Brightness.light;
+    return ThemeData(
+      useMaterial3: true,
+      brightness: brightness,
+      scaffoldBackgroundColor: appBg,
+      colorScheme: ColorScheme(
+        brightness: brightness,
+        primary: highlight,
+        onPrimary: isDark ? const Color(0xFF0A0A0F) : Colors.white,
+        secondary: highlight,
+        onSecondary: isDark ? const Color(0xFF0A0A0F) : Colors.white,
+        surface: cardBg,
+        onSurface: entryText,
+        error: danger,
+        onError: Colors.white,
+      ),
+      cardColor: cardBg,
+      dividerColor: navBorder,
+      // Vite `reset.css:2-8` + `AppViewport.jsx:30`: Outfit Variable,
+      // font-weight 100–900. Flutter'da değişken font `fontVariations` ile
+      // aynı ağırlık aralığını üretir; `Text` stilleri DefaultTextStyle
+      // üzerinden bu aileyi devralır.
+      textTheme: TextTheme(
+        bodyLarge: _outfit(color: entryText, weight: 400),
+        bodyMedium: _outfit(color: entryText, weight: 400),
+        bodySmall: _outfit(color: secondaryText, weight: 400),
+        titleLarge: _outfit(color: dateText, weight: 600),
+        titleMedium: _outfit(color: dateText, weight: 600),
+        titleSmall: _outfit(color: dateText, weight: 600),
+        labelLarge: _outfit(color: entryText, weight: 600),
+        labelMedium: _outfit(color: secondaryText, weight: 600),
+        labelSmall: _outfit(color: secondaryText, weight: 500),
+      ),
+      fontFamily: 'Outfit',
+    );
+  }
+}
+
+/// Outfit Variable için ağırlık + değişken eksen ayarını birlikte uygular.
+TextStyle _outfit({required Color color, required int weight}) => TextStyle(
+      fontFamily: 'Outfit',
+      color: color,
+      fontWeight: switch (weight) {
+        100 => FontWeight.w100,
+        200 => FontWeight.w200,
+        300 => FontWeight.w300,
+        400 => FontWeight.w400,
+        500 => FontWeight.w500,
+        600 => FontWeight.w600,
+        700 => FontWeight.w700,
+        800 => FontWeight.w800,
+        _ => FontWeight.w900,
+      },
+      fontVariations: <FontVariation>[FontVariation.weight(weight.toDouble())],
+    );
+
+Color _rgba(int rgb, double alpha) => Color.fromRGBO(
+      (rgb >> 16) & 0xFF,
+      (rgb >> 8) & 0xFF,
+      rgb & 0xFF,
+      alpha,
+    );
+
+/// Webbundle `Fr(a, b, t)` karışımının opak renkler için karşılığı:
+/// sonuç = `a * t + b * (1 - t)`.
+Color _mix(Color a, Color b, double t) => Color.fromRGBO(
+      _mixChannel(a.red, b.red, t),
+      _mixChannel(a.green, b.green, t),
+      _mixChannel(a.blue, b.blue, t),
+      1,
+    );
+
+int _mixChannel(int a, int b, double t) =>
+    (a * t + b * (1 - t)).round().clamp(0, 255).toInt();
+
+// Web `Lr` sözlüğündeki accent/strong/edge değerleri.
+const int _lightAccent = 0xFF6D50AD;
+const int _dimAccent = 0xFFC8AFFF;
+const int _midnightAccent = 0xFFFFC850;
+const int _glassAccent = 0xFF946B31;
+const int _glassEdge = 0xFFB88A45;
+const int _sageAccent = 0xFFA8B99F;
+const int _blossomAccent = 0xFFE85D88;
+
+abstract final class AppThemes {
+  /// sage — koyu yeşil "adaçayı" teması (IAP anahtarı: `forest`).
+  static final ThemeTokens sage = ThemeTokens(
+    id: 'sage',
+    label: 'Adaçayı',
+    appBg: const Color(0xFF131B15),
+    cardBg: const Color(0xFF1C2B20),
+    cardBgFocus: const Color(0xFF233528),
+    cardBorder: _rgba(_sageAccent, .12),
+    cardBorderFocus: _rgba(_sageAccent, .26),
+    cardShadow: const Color(0x59050C08),
+    cardShadowFocus: const Color(0x47000000),
+    cardBlur: 0,
+    dateText: const Color(0xFFEAF5EC),
+    dayText: _rgba(_sageAccent, .75),
+    entryBg: _rgba(_sageAccent, .06),
+    entryBorder: _rgba(_sageAccent, .12),
+    entryText: const Color(0xFFEAF5EC),
+    entryTime: const Color(0xFF95B59E),
+    emptyText: const Color(0xFF95B59E),
+    inputBubbleBg: const Color(0xFF293F30),
+    inputPlaceholder: const Color(0xFFA4C5AD),
+    inputFocusBg: const Color(0xFF304B39),
+    inputFocusBorder: _rgba(_sageAccent, .55),
+    sendBg: const Color(0xFF6E8C6A),
+    sendBgGradient: const <Color>[Color(0xFF6E8C6A), Color(0xFF4E6A52)],
+    modalBg: _rgba(0x142019, .94),
+    modalBlur: 30,
+    highlight: const Color(_sageAccent),
+    accentSoft: _rgba(_sageAccent, .12),
+    accentBorder: _rgba(_sageAccent, .46),
+    navBorder: _rgba(_sageAccent, .24),
+    secondaryText: const Color(0xFFA3C2B0),
+    yearLabel: _rgba(_sageAccent, .35),
+    danger: const Color(0xFFE48271),
+    caret: _rgba(_sageAccent, .9),
+    phoneBg: const Color(0xFF131B15),
+    phoneBorder: _rgba(_sageAccent, .2),
+    isDark: true,
+  );
+
+  /// light — düz `#eeedf3` arka plan; gradyan YOK.
+  static final ThemeTokens light = ThemeTokens(
+    id: 'light',
+    label: 'Açık',
+    appBg: const Color(0xFFEEEDF3),
+    cardBg: const Color(0xFFF7F6FA),
+    cardBgFocus: const Color(0xFFFCFBFE),
+    cardBorder: _rgba(_lightAccent, .12),
+    cardBorderFocus: _rgba(_lightAccent, .2),
+    cardShadow: const Color(0x0A413264),
+    cardShadowFocus: const Color(0x14413264),
+    cardBlur: 0,
+    dateText: _rgba(0x1E143C, .9),
+    dayText: _rgba(0x503C8C, .72),
+    entryBg: const Color(0x40FFFFFF),
+    entryBorder: _rgba(_lightAccent, .25),
+    entryText: _rgba(0x0A0814, .98),
+    entryTime: const Color(0xFF71687E),
+    emptyText: const Color(0xFF71687E),
+    inputBubbleBg: const Color(0xFFFFFFFF),
+    inputPlaceholder: const Color(0xFF786D86),
+    inputFocusBg: const Color(0xFFFFFFFF),
+    inputFocusBorder: _rgba(_lightAccent, .46),
+    sendBg: const Color(_lightAccent),
+    sendBgGradient: const <Color>[Color(_lightAccent), Color(0xFF513783)],
+    modalBg: const Color(0xF0FFFFFF),
+    modalBlur: 30,
+    highlight: const Color(_lightAccent),
+    accentSoft: _rgba(_lightAccent, .12),
+    accentBorder: _rgba(_lightAccent, .34),
+    navBorder: _rgba(_lightAccent, .3),
+    secondaryText: const Color(0xFF6E657D),
+    yearLabel: _rgba(0x503C8C, .35),
+    danger: const Color(0xFFA93226),
+    phoneBg: const Color(0xFFEEEDF3),
+    phoneBorder: const Color(0xBFFFFFFF),
+    isDark: false,
+  );
+
+  static final ThemeTokens dim = ThemeTokens(
+    id: 'dim',
+    label: 'Loş',
+    appBg: const Color(0xFF211E2A),
+    cardBg: const Color(0xFF2B2736),
+    cardBgFocus: const Color(0xFF3B2F4C),
+    cardBorder: _rgba(_dimAccent, .1),
+    cardBorderFocus: _rgba(_dimAccent, .2),
+    cardShadow: const Color(0x1F0A0812),
+    cardShadowFocus: const Color(0x380A0812),
+    cardBlur: 0,
+    dateText: const Color(0xEBFFFFFF),
+    dayText: const Color(0x8CFFFFFF),
+    entryBg: const Color(0x0FFFFFFF),
+    entryBorder: const Color(0x1FFFFFFF),
+    entryText: const Color(0xFFF0EDF5),
+    entryTime: const Color(0xFFB9B1C7),
+    emptyText: const Color(0xFFB9B1C7),
+    inputBubbleBg: const Color(0xFF40394E),
+    inputPlaceholder: const Color(0xFFBCB4C9),
+    inputFocusBg: const Color(0xFF484058),
+    inputFocusBorder: _rgba(_dimAccent, .5),
+    sendBg: const Color(_dimAccent),
+    sendBgGradient: const <Color>[Color(_dimAccent), Color(0xFF9B72D3)],
+    modalBg: _rgba(0x1F182D, .94),
+    modalBlur: 30,
+    highlight: const Color(_dimAccent),
+    accentSoft: _rgba(_dimAccent, .12),
+    accentBorder: _rgba(_dimAccent, .34),
+    navBorder: _rgba(_dimAccent, .28),
+    secondaryText: const Color(0xFFBDB5CA),
+    yearLabel: const Color(0x47FFFFFF),
+    danger: const Color(0xFFF08A7E),
+    caret: const Color(0xFFFFFFFF),
+    phoneBg: const Color(0xFF211E2A),
+    phoneBorder: const Color(0x1FFFFFFF),
+    isDark: true,
+  );
+
+  /// Varsayılan tema. Vurgu `#ffc850` altındır (mor değil).
+  static final ThemeTokens midnight = ThemeTokens(
+    id: 'midnight',
+    label: 'Gece Yarısı',
+    appBg: const Color(0xFF18181D),
+    cardBg: const Color(0xFF23242A),
+    cardBgFocus: const Color(0xFF292A31),
+    cardBorder: _rgba(_midnightAccent, .1),
+    cardBorderFocus: _rgba(_midnightAccent, .22),
+    cardShadow: const Color(0x29000000),
+    cardShadowFocus: const Color(0x3D000000),
+    cardBlur: 0,
+    dateText: const Color(0xF2FFFFFF),
+    dayText: _rgba(_midnightAccent, .8),
+    entryBg: const Color(0x05FFFFFF),
+    entryBorder: const Color(0x0DFFFFFF),
+    entryText: const Color(0xFFEEEFF2),
+    entryTime: const Color(0xFFA5A5AF),
+    emptyText: const Color(0xFFA5A5AF),
+    inputBubbleBg: const Color(0xFF34353C),
+    inputPlaceholder: const Color(0xFFBCBCC6),
+    inputFocusBg: const Color(0xFF3B3C44),
+    inputFocusBorder: _rgba(_midnightAccent, .55),
+    sendBg: const Color(_midnightAccent),
+    sendBgGradient: const <Color>[Color(_midnightAccent), Color(0xFFB87824)],
+    modalBg: _rgba(0x19191F, .96),
+    modalBlur: 30,
+    highlight: const Color(_midnightAccent),
+    accentSoft: _rgba(_midnightAccent, .12),
+    accentBorder: _rgba(_midnightAccent, .34),
+    navBorder: _rgba(_midnightAccent, .24),
+    secondaryText: const Color(0xFFC0BBC8),
+    yearLabel: _rgba(_midnightAccent, .45),
+    danger: const Color(0xFFF5998C),
+    phoneBg: const Color(0xFF18181D),
+    phoneBorder: const Color(0x26FFFFFF),
+    isDark: true,
+  );
+
+  /// Tek gradyanlı tema; `cardBlur: blur(16px)` yalnızca bunda var.
+  static final ThemeTokens glass = ThemeTokens(
+    id: 'glass',
+    label: 'Buzlu Cam',
+    appBg: const Color(0xFFF6F1E7),
+    appBgGradient: const <Color>[
+      Color(0xFFEEE7DA),
+      Color(0xFFF6F1E7),
+      Color(0xFFECE4D6),
+    ],
+    cardBg: _rgba(0xF8F2E5, .64),
+    cardBgFocus: _rgba(0xFAF5E9, .82),
+    cardBorder: _rgba(_glassEdge, .24),
+    cardBorderFocus: _rgba(_glassEdge, .38),
+    cardShadow: const Color(0x0D4B371C),
+    cardShadowFocus: const Color(0x1A4B371C),
+    cardBlur: 16,
+    dateText: _rgba(0x272118, .96),
+    dayText: _rgba(0x5B4C36, .72),
+    entryBg: _rgba(0xFFFBF1, .76),
+    entryBorder: _rgba(0xFFFDF6, .95),
+    entryText: _rgba(0x231E17, .98),
+    entryTime: const Color(0xFF796548),
+    emptyText: const Color(0xFF796548),
+    inputBubbleBg: _rgba(0xFFFBF1, .88),
+    inputPlaceholder: const Color(0xFF796548),
+    inputFocusBg: const Color(0xFFFFFDF7),
+    inputFocusBorder: _rgba(_glassEdge, .34),
+    sendBg: const Color(_glassEdge),
+    sendBgGradient: const <Color>[Color(_glassEdge), Color(0xFF805C2A)],
+    modalBg: _rgba(0xF7F2E8, .88),
+    modalBlur: 32,
+    highlight: const Color(_glassAccent),
+    accentSoft: _rgba(_glassAccent, .12),
+    accentBorder: _rgba(_glassAccent, .34),
+    navBorder: _rgba(_glassAccent, .28),
+    secondaryText: const Color(0xFF6D604D),
+    yearLabel: _rgba(0x5B4C36, .58),
+    danger: const Color(0xFFA8442F),
+    caret: _rgba(0x272118, .95),
+    phoneBg: _rgba(0xFAF6EC, .56),
+    phoneBorder: _rgba(0xFFFCF2, .95),
+    phoneBlur: 20,
+    isDark: false,
+  );
+
+  /// blossom — pembe "sakura" teması (IAP SKU: `theme_sakura`).
+  static final ThemeTokens blossom = ThemeTokens(
+    id: 'blossom',
+    label: 'Sakura',
+    appBg: const Color(0xFFFFF8F5),
+    cardBg: const Color(0xFFFCECF1),
+    cardBgFocus: const Color(0xFFF9DFE8),
+    cardBorder: _rgba(_blossomAccent, .18),
+    cardBorderFocus: _rgba(0xC94A73, .32),
+    cardShadow: _rgba(_blossomAccent, .06),
+    cardShadowFocus: _rgba(_blossomAccent, .12),
+    cardBlur: 0,
+    dateText: const Color(0xFF3D2635),
+    dayText: const Color(0xFFAD3F64),
+    entryBg: const Color(0xFFFFF2F6),
+    entryBorder: _rgba(_blossomAccent, .22),
+    entryText: const Color(0xFF3D2635),
+    entryTime: const Color(0xFFAD3F64),
+    emptyText: const Color(0xFF8A5A6E),
+    inputBubbleBg: const Color(0xFFFFFFFF),
+    inputPlaceholder: const Color(0xFF806370),
+    inputFocusBg: const Color(0xFFFFFFFF),
+    inputFocusBorder: _rgba(_blossomAccent, .46),
+    sendBg: const Color(_blossomAccent),
+    sendBgGradient: const <Color>[Color(_blossomAccent), Color(0xFFC94A73)],
+    modalBg: _rgba(0xFFF5F7, .94),
+    modalBlur: 30,
+    highlight: const Color(_blossomAccent),
+    accentSoft: _rgba(_blossomAccent, .12),
+    accentBorder: _rgba(_blossomAccent, .34),
+    navBorder: _rgba(_blossomAccent, .3),
+    secondaryText: const Color(0xFFAD3F64),
+    yearLabel: _rgba(0x5A3C4B, .4),
+    danger: const Color(0xFFA62D51),
+    caret: const Color(0xFFAD3F64),
+    phoneBg: const Color(0xFFFFF8F5),
+    phoneBorder: _rgba(_blossomAccent, .18),
+    isDark: false,
+  );
+
+  /// Web'deki `Kr` anahtar sırası: sage → light → dim → midnight → glass → blossom.
+  static final List<ThemeTokens> all = <ThemeTokens>[
+    sage,
+    light,
+    dim,
+    midnight,
+    glass,
+    blossom,
+  ];
+
+  static ThemeTokens byId(String id) {
+    for (final ThemeTokens theme in all) {
+      if (theme.id == id) return theme;
+    }
+    return midnight;
+  }
+}

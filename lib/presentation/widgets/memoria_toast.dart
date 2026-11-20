@@ -1,0 +1,348 @@
+import 'dart:async';
+import 'dart:ui' show ImageFilter;
+
+import 'package:flutter/material.dart';
+
+import '../../core/constants/theme_extras.dart';
+import '../../core/constants/theme_tokens.dart';
+
+/// Vite `Toast.jsx` + `useToast()` karşılığı.
+///
+/// - Alt konum: `calc(safe-area + 92px)`
+/// - Genişlik: `min(360px, 88vw)`
+/// - Tema bazlı yüzey/kabuk/gölge; tür bazlı ikon kabarcığı
+/// - `neutral` + `action` varsa kompakt kapsül ve "Geri al" düğmesi
+enum MemoriaToastType { success, error, warning, info, neutral }
+
+class MemoriaToastData {
+  const MemoriaToastData({
+    required this.id,
+    required this.message,
+    required this.type,
+    required this.duration,
+    this.actionLabel,
+    this.onAction,
+  });
+
+  final String id;
+  final String message;
+  final MemoriaToastType type;
+  final Duration duration;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+}
+
+/// Toast kuyruğunu yöneten basit denetleyici.
+class MemoriaToastController extends ChangeNotifier {
+  final List<MemoriaToastData> _toasts = <MemoriaToastData>[];
+  final Map<String, Timer> _timers = <String, Timer>{};
+  int _seq = 0;
+
+  List<MemoriaToastData> get toasts =>
+      List<MemoriaToastData>.unmodifiable(_toasts);
+
+  void show(
+    String message, {
+    MemoriaToastType type = MemoriaToastType.info,
+    Duration duration = const Duration(milliseconds: 2800),
+    String? actionLabel,
+    VoidCallback? onAction,
+  }) {
+    final String id =
+        'toast_${_seq++}_${DateTime.now().microsecondsSinceEpoch}';
+    _toasts.add(MemoriaToastData(
+      id: id,
+      message: message,
+      type: type,
+      duration: duration,
+      actionLabel: actionLabel,
+      onAction: onAction,
+    ));
+    notifyListeners();
+    _timers[id] = Timer(duration, () => dismiss(id));
+  }
+
+  void dismiss(String id) {
+    _timers.remove(id)?.cancel();
+    final int before = _toasts.length;
+    _toasts.removeWhere((MemoriaToastData toast) => toast.id == id);
+    if (_toasts.length != before) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    for (final Timer timer in _timers.values) {
+      timer.cancel();
+    }
+    _timers.clear();
+    _toasts.clear();
+    super.dispose();
+  }
+}
+
+/// Toast katmanını çizen host. `Stack` içinde en üstte konumlandırılmalıdır.
+class MemoriaToastHost extends StatelessWidget {
+  const MemoriaToastHost({
+    super.key,
+    required this.controller,
+    required this.tokens,
+  });
+
+  final MemoriaToastController controller;
+  final ThemeTokens tokens;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: controller,
+      builder: (BuildContext context, _) {
+        final List<MemoriaToastData> toasts = controller.toasts;
+        if (toasts.isEmpty) return const SizedBox.shrink();
+        final double width = MediaQuery.sizeOf(context).width * 0.88 < 360
+            ? MediaQuery.sizeOf(context).width * 0.88
+            : 360;
+        return Positioned(
+          left: 0,
+          right: 0,
+          bottom: MediaQuery.paddingOf(context).bottom + 92,
+          child: IgnorePointer(
+            ignoring: false,
+            child: Center(
+              child: SizedBox(
+                width: width,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    for (final MemoriaToastData toast in toasts)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: _ToastCard(
+                          toast: toast,
+                          tokens: tokens,
+                          onDismiss: () => controller.dismiss(toast.id),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _ToastCard extends StatelessWidget {
+  const _ToastCard({
+    required this.toast,
+    required this.tokens,
+    required this.onDismiss,
+  });
+
+  final MemoriaToastData toast;
+  final ThemeTokens tokens;
+  final VoidCallback onDismiss;
+
+  _ToastVisual get _visual => _ToastVisual.forType(tokens, toast.type);
+
+  @override
+  Widget build(BuildContext context) {
+    final _ToastVisual visual = _visual;
+    final bool compact =
+        toast.type == MemoriaToastType.neutral && toast.actionLabel != null;
+    final Color border = _border(tokens);
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(compact ? 14 : 18),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+        child: Container(
+          width: compact ? 260 : double.infinity,
+          padding: compact
+              ? const EdgeInsets.symmetric(horizontal: 12, vertical: 6)
+              : const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+          decoration: BoxDecoration(
+            color: _surface(tokens),
+            borderRadius: BorderRadius.circular(compact ? 14 : 18),
+            border: Border.all(color: border),
+            boxShadow: <BoxShadow>[
+              BoxShadow(
+                color: _shadow(tokens),
+                blurRadius: 24,
+                offset: const Offset(0, 10),
+              ),
+            ],
+          ),
+          child: Row(
+            mainAxisSize: compact ? MainAxisSize.min : MainAxisSize.max,
+            children: <Widget>[
+              Container(
+                width: compact ? 24 : 28,
+                height: compact ? 24 : 28,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: visual.bubble,
+                ),
+                alignment: Alignment.center,
+                child: Icon(visual.icon, size: 15, color: visual.accent),
+              ),
+              SizedBox(width: compact ? 10 : 12),
+              Expanded(
+                child: Text(
+                  toast.message,
+                  style: TextStyle(
+                    color: tokens.entryText,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    height: 1.4,
+                  ),
+                ),
+              ),
+              if (toast.actionLabel != null) ...<Widget>[
+                const SizedBox(width: 10),
+                GestureDetector(
+                  onTap: () {
+                    onDismiss();
+                    toast.onAction?.call();
+                  },
+                  child: Container(
+                    padding: compact
+                        ? const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 4)
+                        : const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
+                    decoration: BoxDecoration(
+                      color: visual.actionBg,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: _border(tokens)),
+                    ),
+                    child: Text(
+                      toast.actionLabel!,
+                      style: TextStyle(
+                        color: visual.accent,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Vite `themeCardStyle`: tema bazlı yarı saydam yüzey.
+  static Color _surface(ThemeTokens tokens) {
+    switch (tokens.id) {
+      case 'light':
+        return const Color(0xF2FFFFFF);
+      case 'dim':
+        return const Color(0xEB1C162C);
+      case 'midnight':
+        return const Color(0xF0100E18);
+      case 'glass':
+        return const Color(0xF2FFFAF0);
+      case 'blossom':
+        return const Color(0xF2FFF5F7);
+      default:
+        return tokens.modalBg.withOpacity(0.96);
+    }
+  }
+
+  /// Vite `themeCardStyle.border`.
+  static Color _border(ThemeTokens tokens) {
+    switch (tokens.id) {
+      case 'light':
+        return tokens.accentStrong.withOpacity(0.22);
+      case 'dim':
+        return const Color(0x24FFFFFF);
+      case 'midnight':
+        return tokens.highlight.withOpacity(0.22);
+      case 'glass':
+        return const Color(0x47B88A45);
+      case 'blossom':
+        return tokens.accentStrong.withOpacity(0.22);
+      default:
+        return tokens.cardBorder;
+    }
+  }
+
+  /// Vite `themeCardStyle.shadow`.
+  static Color _shadow(ThemeTokens tokens) {
+    switch (tokens.id) {
+      case 'light':
+        return tokens.accentStrong.withOpacity(0.15);
+      case 'dim':
+        return const Color(0x73000000);
+      case 'midnight':
+        return const Color(0x8C000000);
+      case 'glass':
+        return const Color(0x2E8B6E41);
+      case 'blossom':
+        return tokens.accentStrong.withOpacity(0.15);
+      default:
+        return const Color(0x33000000);
+    }
+  }
+}
+
+class _ToastVisual {
+  const _ToastVisual({
+    required this.accent,
+    required this.bubble,
+    required this.actionBg,
+    required this.icon,
+  });
+
+  final Color accent;
+  final Color bubble;
+  final Color actionBg;
+  final IconData icon;
+
+  static _ToastVisual forType(ThemeTokens tokens, MemoriaToastType type) {
+    switch (type) {
+      case MemoriaToastType.success:
+        return const _ToastVisual(
+          accent: Color(0xFF10B981),
+          bubble: Color(0x2610B981),
+          actionBg: Color(0x2610B981),
+          icon: Icons.check_rounded,
+        );
+      case MemoriaToastType.error:
+        return _ToastVisual(
+          accent: tokens.danger,
+          bubble: tokens.danger.withOpacity(0.15),
+          actionBg: tokens.danger.withOpacity(0.10),
+          icon: Icons.close_rounded,
+        );
+      case MemoriaToastType.warning:
+        return const _ToastVisual(
+          accent: Color(0xFFF59E0B),
+          bubble: Color(0x26F59E0B),
+          actionBg: Color(0x26F59E0B),
+          icon: Icons.priority_high_rounded,
+        );
+      case MemoriaToastType.neutral:
+        return _ToastVisual(
+          accent: tokens.entryText,
+          bubble:
+              tokens.isDark ? const Color(0x1FFFFFFF) : const Color(0x0F000000),
+          actionBg:
+              tokens.isDark ? const Color(0x1FFFFFFF) : const Color(0x0F000000),
+          icon: Icons.info_outline_rounded,
+        );
+      case MemoriaToastType.info:
+        return _ToastVisual(
+          accent: tokens.highlight,
+          bubble: tokens.highlight.withOpacity(0.12),
+          actionBg: tokens.highlight.withOpacity(0.12),
+          icon: Icons.info_outline_rounded,
+        );
+    }
+  }
+}

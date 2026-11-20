@@ -1,0 +1,44 @@
+name: Quality gates
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.24.5'
+          channel: stable
+          cache: true
+
+      - name: Dependencies
+        run: flutter pub get
+
+      - name: Format
+        run: dart format --set-exit-if-changed lib test
+
+      - name: Analyze
+        run: flutter analyze
+
+      - name: Unit and widget tests
+        run: flutter test
+
+      - name: Golden diff check
+        if: hashFiles('test/golden/**') != ''
+        run: flutter test test/golden
+
+      - name: Release bundle
+        # Üretim AAB'sinde gerçek AdMob ID'leri kullanılır; test ID'leri kapalı.
+        # CI'da upload key yok: yalnızca derleme doğrulaması için debug imzaya
+        # açıkça izin verilir. Bu artifact yayına gönderilmez.
+        run: flutter build appbundle --release --dart-define=MEMORIA_AD_TEST=false -PallowDebugSigning=true

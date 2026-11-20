@@ -1,0 +1,195 @@
+# Memoria v120 → Flutter parity sözleşmesi
+
+Bu dosya, Flutter yeniden yazımının **değiştirilemez davranış sözleşmesidir**.
+Kaynak kodu yeniden düzenlerken bu maddeler korunur; PRD/eskiden kalmış
+ dokümanlar çeliştiğinde yayımlanmış uygulama çıktısı kazanır.
+
+## 1. Authority (tek doğru kaynak)
+
+| Alan | Authority |
+|---|---|
+| Görsel, metin, etkileşim | `index-C9dYWbyD.js`, `index-BP_YIPo4.css` (AAB çıktısı) |
+| Hook davranışı | Vite `src/hooks/*` — **salt okunur**, asla değiştirilmez |
+| Flutter uygulaması | `C:\Users\benhi\OneDrive\Desktop\memoria_flutter` |
+
+Vite kaynak klasörüne yazılmaz, build alınmaz, çalıştırılmaz. Yalnızca referans
+olarak okunur.
+
+## 2. Kimlikler ve sabitler
+
+- Tema ID’leri: `light`, `sage`, `dim`, `midnight`, `glass`, `blossom`
+- SKU’lar: `theme_adacayi`, `theme_sakura`
+- Reward ID’leri: `memoria_sage_reward_until_v1`, `memoria_blossom_reward_until_v1`
+- Diller: `tr`, `en`, `de`, `ja`, `ko`, `zh`, `pt`
+- Native factory: `memoria_native_ad` (Kotlin `MemoriaNativeAdFactory`)
+- Reklam ID’leri: `homeNative .../9169034615`, `feedNative .../8100661842`,
+  `interstitial .../8612431220`, `rewarded .../5714813254`
+- Flutter/Dart uyumluluğu: `Color.withOpacity`, `Matrix4..translate/..scale`;
+  `withValues` ve `translateByDouble` kullanılmaz.
+
+## 3. Etkileşim politikası
+
+`domain/services/interaction_policy.dart` tek karar kaynağıdır:
+
+- **Tam kart reklam engeli** = nudge aktif || kilitli || açık modal.
+  Besteci odağı, bekleyen görsel, düzenleme ve metin **reklamı engellemez**;
+  bunlar yalnızca değerlendirme isteğini engeller.
+- **Yerel reklam ön yüklemesi** `blocked` bayrağına bakmaz (Vite
+  `canPreloadNative`); `blocked` yalnızca gösterim/gezinmeyi yönetir.
+- **Değerlendirme engeli** = yukarıdakiler + besteci odağı/metin/görsel/
+  düzenleme.
+
+Bu ayrım, açılışta otomatik odak yüzünden native reklamın hiç yüklenmemesi
+hatasına karşı unit test ile korunur.
+
+## 4. Tam kart reklam akışı
+
+- Kadans `version: 2`, ilk gösterim 3. yatay yeni-gün ziyareti, tekrar 5,
+  `maxVisitedDates=10000`, 50 dk önbellek, 15 sn warmup.
+- Kurulum nezaketi 24 saat (`memoria_installed_at`).
+- `presented` uygulama sinyalidir, SDK impression’ı değildir.
+- Kapatma: yalnızca engel yoksa ve güncel tarih hâlâ `flow.from` ise işlenir.
+- Gesture: yukarı/aşağı = ±1 yıl; ileri/aynı yön = `flow.to`; ters yön =
+  `flow.from`.
+
+### 4.1 Kart kaydırma yönlendirmesi
+
+- Yatay: sola = ertesi gün, sağa = önceki gün. Gün geçişi `PageView` üzerinden
+  yapılır; tam kart reklamı hazırsa yatay niyet önce reklam akışına gider.
+- Dikey: yukarı = aynı tarihte gelecek yıl, aşağı = aynı tarihte geçen yıl.
+- Not listesi yalnızca **o yönde gerçekten kaydırılabiliyorsa** dikey hareketi
+  yer. İçerik sığıyorsa ya da liste ilgili sınırdayken dikey kaydırma yılı
+  değiştirir (Vite `useCardSwiper` `.entries-container` sınır kontrolü).
+- Eksen ayrımı 8 px, kart geçişi 55 px eşiğiyle yapılır.
+
+## 5. Swipe nudge
+
+- Rehber ziyareti başına bir hak; `setOnboardingOpen(true)` sıfırlar.
+- `requestNudge()` rehber kapanırken çağrılır; hareket azaltma hakkı tüketir
+  ama animasyon oynatmaz.
+- 900 ms gecikme, 7600 ms görünürlük.
+- Kart ofsetleri: sağ 12–16%, sol 34–38%, yukarı 59–63%, aşağı 81–85%.
+- El opaklığı: 6–19 / 29–41 / 54–66 / 76–91%.
+- Hayalet yıl açılımları: gelecek 59–63%, geçmiş 81–85%.
+- Pointer/touch, görünürlük, odak, kilit ve hareket azaltma ipucunu kapatır;
+  kaydırmanın kendisi engellenmez.
+
+## 6. Zaman çizelgesi, değerlendirme, yedekleme, kilit
+
+- Timeline: 4 grubun altındaysa son grubun ardına; aksi hâlde 3., 7., …
+  gruplardan sonra reklam. `adBuilder` 0 tabanlı group index alır.
+- Değerlendirme: 5. yeni not + 1200 ms; kabul/ret/arka plan/Escape `done`
+  işaretler; kabul Play Store paketini açar.
+- Yedekleme: 100 MiB; envelope `memoria-encrypted`, `version:1`,
+  AES-256-GCM, PBKDF2-SHA256, 600000 iterasyon, 16 B salt, 12 B IV,
+  16 B MAC; AAD `memoria-encrypted:v1:AES-256-GCM:PBKDF2-SHA256:600000`.
+  Backup parolası PIN’den ayrıdır; restore mevcut notları silmez.
+- Kilit: `off`/`device`/`pin`; PIN, `device` veya `off` geçişinde korunur.
+- Z-order: ghostYear 49 → fullCardAd 50 → navigation 60 → daySwipeHint 61 →
+  modal 10000 → onboarding 10010 → nestedDialog 10020 → menuBackdrop 10030 →
+  menu 10031 → lightbox 10040 → toast 10050 → storageNotice 10060 → pin 10070
+  → loadingShield 10071 → nudge hand 120.
+
+## 7. Takvim PDF dışa aktarma
+
+- Authority: `exportJournal-DEOm-xie.js` (`exportJournal('pdf', ...)`) ve
+  `index-C9dYWbyD.js` içindeki `handleDownloadPdf`.
+- Görüntülenen ayın `YYYY-MM-` öneki `CalendarPdfExportCallback` ile iletilir;
+  yalnızca o aya ait dolu günler PDF’e girer.
+- Dosya adı `memoria_notlar_YYYY-MM_yyyyMMdd.pdf`; A4 dikey, koyu zemin ve
+  altın vurgu. Gün başlıkları 7 dilde `formatEntryDate` kurallarını izler.
+- `PdfExportService.exportMonth` `true` (paylaşıldı), `false` (kullanıcı iptal
+  etti) döner; gerçek hatalar exception’dır. İptalde modal açık kalır, hata
+  gösterilmez ve `completedExport` interstitial fırsatı oluşmaz.
+- Başarıda modal kapanır ve `onInterstitialAction()` çağrılır.
+- `pdf` + `printing` bağımlılıkları bu yüzden korunur; `NoOpPdfExportService`
+  test/safe-mode varsayılanıdır, üretimde `PrintingPdfExportService` kullanılır.
+- Android’de çıktı paylaşım sheet’i üzerinden kaydedilir; Vite’ın Capacitor
+  `Filesystem` + native `savePdf` doğrudan Downloads yazımı Flutter tarafında
+  platform paylaşımıyla temsil edilir (bilinçli, belgelenmiş sapma).
+
+## 8. Saf sunum yardımcıları
+
+- `presentation/utils/deck_page_math.dart`: `PageView` indeksi ↔ `dateKey`
+  dönüşümü (taban `100000`).
+- `presentation/utils/deck_gesture_tracker.dart`: ipucu kapatma, tam kart
+  intercept ve dikey yıl kaydırma için tek pointer durum makinesi.
+- `domain/services/interaction_policy.dart`: reklam/değerlendirme kapıları.
+- `app/app_dependencies.dart` + `app_dependency_scope.dart`: tipli, immutable
+  bağımlılık paketi; `pdfExport` da buradan sağlanır.
+
+## 9. Yerleşim kompaktlığı
+
+- `core/constants/memoria_geometry.dart` yalnızca belge değil, gün kartı,
+  besteci, nav, FAB ve modal geometrisinin **tek uygulanan kaynağıdır**.
+  Widget'lara yeni sabit sayı eklenmeden önce buraya eklenir.
+- Gün kartının dış padding'i yoktur. Nav overlay'i `top: 5`, yatay `16`;
+  tarih bloğu `48 / 20 / 14`; liste `8 / 20 / 4` kullanır. Web'deki `72px`
+  alt liste payı, Flutter bestecisi ayrı bir widget olduğu için **kullanılmaz**
+  (çift boşluk önlenir).
+- `PageView` item padding'i sıfırdır; `viewportFraction` zaten
+  `min(380px, 92vw)` uygular. Hayalet gün `edge` matematiğine dokunulmaz.
+- Yıl göstergeleri 22px yüksekliğindedir; akışta dikey padding yoktur.
+  `deck_prev_year` / `deck_next_year` key'leri ve `_shiftYear` çağrıları korunur.
+- `morph_fab_today` gün sahnesi `Stack` içinde `right: 15 / bottom: 8` ile
+  mutlak konumludur; akışta satır kaplamaz. Farklı bir tarihe geçildiğinde
+  `94px` genişlikte açılır (`BUGÜN` / `DÖN`), `2200ms` sonra `40px`'e küçülür;
+  `0.42s cubic-bezier(0.34, 1.56, 0.64, 1)` morph eğrisi ve imleçte açık kalma
+  davranışı yayınlanan JS ile aynıdır. Tarih değişimi döngüyü yeniden başlatır.
+- Gün kartı kaydırma ipucu (`.day-swipe-preview-hint`) `inset-inline:
+  ((100% - cardWidth) / 2 + 12px)`, `bottom: 47px`, iki eşit grid kolonu ve
+  `clamp(8px, 3vw, 16px)` boşluk kullanır. Ok grubu iki `28px` okun `-12px`
+  örtüşmesiyle `44px`'tir; ok–metin boşluğu `4px`, iki metin satırı arası `1px`,
+  yazı boyutu `clamp(10px, 2.9vw, 12px)` ve `white-space: nowrap` uygulanır.
+  Sağ ok grubunda ek kaydırma yoktur; `day_swipe_hint` key'i ve kaydırmayı
+  kalıcı kapatma davranışı korunur.
+- Besteci `12 / 3 / (safeBottom + 7) / 12` padding, `18/14` kapsül iç padding'i
+  ve metin–ataş arasında `6px` boşluk kullanır. `SafeArea(bottom: false)` ile
+  çift safe-area sayımı önlenir.
+- `composer_dice` yazmaya teşvik edici prompt'ları metin alanına **yazmaz**.
+  Vite `H` / `Hn` / `Bn` akışı gibi haptic + `600ms` zar animasyonuyla tüm
+  günleri yükler, son seçilen `entry.id`'yi mümkünse dışlayıp rastgele bir
+  girdi seçer, tarihine atlar ve notu `7sn` vurgular. Boş depoda `emptyText`
+  (info), yükleme hatasında `loadError` (error) toast'ı gösterilir;
+  `dicePrompts` anahtarları uyumluluk için korunur.
+- Boş durum metni odaklıyken `16/500/max260/1.5`, odaksızken
+  `14/500/max240/1.45` stillerini kullanır.
+- Zaman çizelgesi modalı üst hizalı, takvim modalı merkezî kalır. Tüm kapatma
+  butonlarının dokunma alanı `48×48`'dir; görsel ikon boyutları değişmez.
+- Bu refactor `jumpToPage` kadans düzeltmesini, reklam kapılarını, swipe
+  yönlerini, modal barrier gesture'ını ve `deck_* / composer_* / full_card_* /
+  timeline_modal_ad_*` key'lerini değiştirmez.
+
+## 10. Mimari kapılar
+
+- `AppStrings` tüm kullanıcı metinlerinin **tek kaynağıdır**. Takvim PDF/ARIA
+  metinleri ve zaman çizelgesi başlıkları da buraya taşınmıştır;
+  `TimelineStrings` yalnızca `dict.days/months` ve tarih etiketi üretimi için
+  ince bir yardımcıdır.
+- `core/i18n/app_locale.dart` dil normalizasyonunun ve çeviri **satır indisi**nin
+  tek kaynağıdır. `AppConstants.supportedLanguages` ayar listesi sırası
+  (`tr,en,de,pt,ja,ko,zh`) çeviri tablolarının sırasından
+  (`tr,en,de,ja,ko,zh,pt`) farklıdır; satır indisi için asla
+  `AppConstants.supportedLanguages` kullanılmaz.
+  Bölge kodları (`en-US`, `pt-BR`) normalize edilir, bilinmeyen dil TR'ye düşer.
+- `data/migration/migration_registry.dart` sürümlü, sıralı ve tekrar güvenli
+  geçiş kaydıdır. `LegacyMigrationService` davranışı değişmeden ilk adım olarak
+  eklenmiştir; başarısız adımın bayrağı yazılmaz.
+- `.github/workflows/quality-gates.yml` (mevcut): `dart format --set-exit-if-changed`,
+  `flutter analyze`, `flutter test`, golden diff (golden varsa) ve
+  `flutter build appbundle --release --dart-define=MEMORIA_AD_TEST=false -PallowDebugSigning=true`
+  kapıları — release derlemesinde üretim reklam ID'leri zorunludur; CI'da upload
+  key bulunmadığından `-PallowDebugSigning=true` yalnızca derleme doğrulaması
+  içindir, yayın artifact'ı değildir.
+- `core / data / domain / presentation` katmanlı düzeni korunur. Feature-first
+  klasör taşıması yalnızca yol değiştirttiği için değil, parite riski artsın
+  diye yapılmaz; bunun yerine kararlar saf modüllere (`interaction_policy`,
+  `deck_page_math`, `deck_gesture_tracker`, `pdf_export_service`) ayrılır.
+
+## 11. Değişiklik protokolü
+
+1. Bu sözleşmeyi güncelle.
+2. Saf Dart unit testi (`fakeAsync` + enjekte edilen `now`/`localDay`).
+3. Gerekirse widget/golden testi.
+4. `dart format lib test`, `flutter analyze`, `flutter test`.
+5. Emülatörde ilgili akışı doğrula; tanılama logları geçiciyse kaldır.

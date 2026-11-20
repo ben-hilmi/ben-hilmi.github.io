@@ -1,0 +1,16 @@
+# PRD v3.0 Faz 7 — Play Store imza anahtarı şablonu.
+# Bu dosyayı android/key.properties olarak KOPYALA ve gerçek değerleri gir.
+# key.properties .gitignore ile sürüm kontrolünden hariç tutulur; ASLA commit etme.
+#
+# Yeni bir yükleme anahtarı oluşturmak için (Android Studio):
+#   Build > Generate Signed Bundle / APK > Create new key store
+#   Key store path: android/app/memoria-release.jks  (.gitignore: **/*.jks)
+#
+# ÖNEMLİ: v120 (com.memoriacards.app) ile AYNI imza anahtarını kullan,
+# aksi hâlde Play Store güncellemesi "different certificates" hatası verir.
+# Anahtarı kaybedersen Play Console > App integrity > Upload key reset iste.
+
+storePassword=DEGIS_TIR_GUVENLI_SIFRE
+keyPassword=DEGIS_TIR_GUVENLI_SIFRE
+keyAlias=memoria
+storeFile=app/memoria-release.jks

@@ -1,0 +1,85 @@
+plugins {
+    id "com.android.application"
+    id "kotlin-android"
+    // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
+    id "dev.flutter.flutter-gradle-plugin"
+}
+
+// PRD v3.0 Faz 7 — Play Store imza anahtarı android/key.properties içinde tutulur.
+// Dosya .gitignore ile hariç tutulur; örnek: android/key.properties.example
+def keystorePropertiesFile = rootProject.file("key.properties")
+def keystoreProperties = new Properties()
+if (keystorePropertiesFile.exists()) {
+    keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
+}
+// Şablon dosyası (CHANGE_ME) gerçek anahtar sayılmaz; yerel doğrulama
+// -PallowDebugSigning=true ile çalışmaya devam eder.
+def hasRealKeystore = keystorePropertiesFile.exists() &&
+        keystoreProperties['keyAlias'] != null &&
+        keystoreProperties['keyAlias'] != 'CHANGE_ME'
+
+// Release derlemeleri sessizce debug anahtarıyla imzalanmaz. Yerel doğrulama
+// için açıkça -PallowDebugSigning=true verilmelidir; Play'e asla bu AAB
+// yüklenmemelidir.
+def allowDebugSigning = project.findProperty('allowDebugSigning')?.toString() == 'true'
+def isReleaseBuild = gradle.startParameter.taskNames.any {
+    it.toLowerCase().contains('release')
+}
+if (isReleaseBuild && !hasRealKeystore && !allowDebugSigning) {
+    throw new GradleException(
+        'Release build requires android/key.properties with the upload key. ' +
+        'Provide it, or pass -PallowDebugSigning=true for a local debug-signed build only.')
+}
+
+android {
+    // PRD v3.0 §4.4 — v120 ile aynı kimlik; değiştirilirse Play Store güncellemesi bozulur.
+    namespace = "com.memoriacards.app"
+    // flutter_secure_storage 10.x en az SDK 36 gerektirir.
+    // targetSdk PRD v3 §4.4 gereği 35'te kalır.
+    compileSdk = 36
+    ndkVersion = flutter.ndkVersion
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_1_8
+        targetCompatibility = JavaVersion.VERSION_1_8
+    }
+
+    kotlinOptions {
+        jvmTarget = JavaVersion.VERSION_1_8
+    }
+
+    defaultConfig {
+        applicationId = "com.memoriacards.app"
+        minSdk = 23
+        targetSdk = 35
+        // v120'den sonraki ilk Flutter sürümü. versionCode 121 > 120 olduğu için
+        // Play Store bunu güncelleme olarak kabul eder; versionName cosmetic'tir.
+        versionCode = 121
+        versionName = "12.1.0"
+    }
+
+    signingConfigs {
+        release {
+            if (hasRealKeystore) {
+                keyAlias keystoreProperties['keyAlias']
+                keyPassword keystoreProperties['keyPassword']
+                // android/ köküne göre çözümle: key.properties ile aynı taban.
+                storeFile rootProject.file(keystoreProperties['storeFile'])
+                storePassword keystoreProperties['storePassword']
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            // Yukarıdaki koruma olmadan debug fallback'e düşülmez.
+            signingConfig = hasRealKeystore
+                    ? signingConfigs.release
+                    : signingConfigs.debug
+        }
+    }
+}
+
+flutter {
+    source = "../.."
+}

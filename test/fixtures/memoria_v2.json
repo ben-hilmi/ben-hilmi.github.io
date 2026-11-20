@@ -1,0 +1,10 @@
+{
+  "format": "memoria",
+  "version": 2,
+  "exportedAt": "2026-11-18T10:00:00.000Z",
+  "entries": {
+    "2026-11-18": [
+      {"id": "legacy-1", "time": "07:45", "text": "Eski yedek notu", "color": "green"}
+    ]
+  }
+}
