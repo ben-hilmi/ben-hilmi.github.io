@@ -7,7 +7,7 @@ import '../../data/datasources/preferences.dart';
 /// gösterim zamanı `PreferencesStore` üzerinden kalıcı tutulur.
 class AdTiming {
   AdTiming(this._prefs, {DateTime Function()? now})
-      : _now = now ?? DateTime.now;
+    : _now = now ?? DateTime.now;
 
   final PreferencesStore _prefs;
   final DateTime Function() _now;

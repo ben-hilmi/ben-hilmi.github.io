@@ -14,7 +14,7 @@ import android.widget.TextView
 import com.google.android.gms.ads.nativead.MediaView
 import com.google.android.gms.ads.nativead.NativeAd
 import com.google.android.gms.ads.nativead.NativeAdView
-import io.flutter.plugins.googlemobileads.GoogleMobileAdsPlugin.NativeAdFactory
+import io.flutter.plugins.googlemobileads.NativeAdFactory
 
 /**
  * Vite `NativeAdContentLayout` / `FullAdCardLayout` karşılığı.
@@ -26,9 +26,9 @@ class MemoriaNativeAdFactory(private val context: Context) : NativeAdFactory {
 
     override fun createNativeAd(
         nativeAd: NativeAd,
-        customOptions: MutableMap<String, Any>,
+        customOptions: MutableMap<String, Any>?,
     ): NativeAdView {
-        val options = customOptions
+        val options = customOptions ?: emptyMap()
         val background = color(options["background"], Color.WHITE)
         val surface = color(options["surface"], background)
         val textPrimary = color(options["textPrimary"], Color.parseColor("#20242B"))

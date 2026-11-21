@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -32,12 +32,13 @@ void main() {
   setUp(() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(SystemChannels.platform, (call) async {
-      return null;
-    });
+          return null;
+        });
   });
 
-  testWidgets('çöküş ekranı 7 dilde doğru başlık ve düğmeleri gösterir',
-      (WidgetTester tester) async {
+  testWidgets('çöküş ekranı 7 dilde doğru başlık ve düğmeleri gösterir', (
+    WidgetTester tester,
+  ) async {
     for (final String code in AppConstants.supportedLanguages) {
       final AppStrings s = AppStrings(code);
       await tester.pumpWidget(buildCrash(language: code, onSafeMode: () {}));
@@ -51,11 +52,10 @@ void main() {
     }
   });
 
-  testWidgets('hata detayı kopyalanınca onay gösterilir',
-      (WidgetTester tester) async {
-    await tester.pumpWidget(
-      buildCrash(language: 'en', onSafeMode: () {}),
-    );
+  testWidgets('hata detayı kopyalanınca onay gösterilir', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(buildCrash(language: 'en', onSafeMode: () {}));
     await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const Key('crash_copy')));
@@ -65,8 +65,9 @@ void main() {
     expect(find.text(const AppStrings('en').copied), findsOneWidget);
   });
 
-  testWidgets('Güvenli Mod ve geri dönüş geri çağrıları çalışır',
-      (WidgetTester tester) async {
+  testWidgets('Güvenli Mod ve geri dönüş geri çağrıları çalışır', (
+    WidgetTester tester,
+  ) async {
     bool safeModeCalled = false;
     bool backCalled = false;
     await tester.pumpWidget(

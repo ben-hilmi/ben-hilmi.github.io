@@ -45,8 +45,10 @@ void main() {
         today: today,
       );
 
-      expect(
-          request.entries.keys.toList(), <String>['2026-11-19', '2026-11-02']);
+      expect(request.entries.keys.toList(), <String>[
+        '2026-11-19',
+        '2026-11-02',
+      ]);
       expect(request.fileName, 'memoria_notlar_2026-11_20261120.pdf');
     });
 

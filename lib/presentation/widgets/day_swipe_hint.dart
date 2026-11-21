@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/constants/memoria_geometry.dart';
 import '../../core/constants/theme_tokens.dart';
@@ -83,11 +83,7 @@ class DaySwipeHintCopy {
 ///
 /// `pointer-events: none` olduğu için dokunuşlar kart destesine geçer.
 class DaySwipeHint extends StatefulWidget {
-  const DaySwipeHint({
-    super.key,
-    required this.tokens,
-    required this.language,
-  });
+  const DaySwipeHint({super.key, required this.tokens, required this.language});
 
   final ThemeTokens tokens;
   final String language;
@@ -133,7 +129,8 @@ class _DaySwipeHintState extends State<DaySwipeHint>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final bool enabled = MemoriaBlobs.animationsEnabled &&
+    final bool enabled =
+        MemoriaBlobs.animationsEnabled &&
         !(MediaQuery.maybeDisableAnimationsOf(context) ?? false);
     if (enabled == _animating) return;
     _animating = enabled;
@@ -172,7 +169,8 @@ class _DaySwipeHintState extends State<DaySwipeHint>
         children: <Widget>[
           for (int i = 0; i < 2; i++)
             Positioned(
-              left: i *
+              left:
+                  i *
                   (MemoriaGeometry.dayHintArrowSize -
                       MemoriaGeometry.dayHintArrowOverlap),
               child: AnimatedBuilder(
@@ -184,8 +182,8 @@ class _DaySwipeHintState extends State<DaySwipeHint>
                   final double bump = phase < 0.25
                       ? 1 + 0.16 * (phase / 0.25)
                       : phase < 0.5
-                          ? 1 + 0.16 * ((0.5 - phase) / 0.25)
-                          : 1.0;
+                      ? 1 + 0.16 * ((0.5 - phase) / 0.25)
+                      : 1.0;
                   final double amount = _animating
                       ? ((bump - 1) / 0.16).clamp(0.0, 1.0).toDouble()
                       : 0.0;
@@ -271,7 +269,8 @@ class _DaySwipeHintState extends State<DaySwipeHint>
             final double cardWidth = MemoriaGeometry.cardWidth(
               constraints.maxWidth,
             );
-            final double inset = (constraints.maxWidth - cardWidth) / 2 +
+            final double inset =
+                (constraints.maxWidth - cardWidth) / 2 +
                 MemoriaGeometry.dayHintInsetExtra;
             // Vite: `clamp(8px, 3vw, 16px)` / `clamp(10px, 2.9vw, 12px)`.
             final double columnGap =

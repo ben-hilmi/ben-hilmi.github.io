@@ -23,7 +23,7 @@ void main() {
       'ja',
       'ko',
       'zh',
-      'pt'
+      'pt',
     ]) {
       expect(DateLabels.monthName(11, lang), isNotEmpty);
       expect(DateLabels.weekdays[lang]!.length, 7);

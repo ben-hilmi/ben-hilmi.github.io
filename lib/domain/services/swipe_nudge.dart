@@ -17,9 +17,9 @@ class SwipeNudge {
     bool reduceMotion = false,
     void Function()? onStart,
     void Function()? onStop,
-  })  : _reduceMotion = reduceMotion,
-        _onStart = onStart,
-        _onStop = onStop;
+  }) : _reduceMotion = reduceMotion,
+       _onStart = onStart,
+       _onStop = onStop;
 
   static const Duration startDelay = Duration(milliseconds: 900);
   static const Duration visibleDuration = Duration(milliseconds: 7600);
@@ -239,9 +239,9 @@ abstract final class SwipeNudgeVisual {
   ];
 
   static Offset cardOffset(double progress) => Offset(
-        _sample(_cardStops, _cardX, progress),
-        _sample(_cardStops, _cardY, progress),
-      );
+    _sample(_cardStops, _cardX, progress),
+    _sample(_cardStops, _cardY, progress),
+  );
 
   static double handOpacity(double progress) =>
       _window(progress, .06, .19) ??
@@ -254,8 +254,7 @@ abstract final class SwipeNudgeVisual {
     double progress, {
     required double start,
     required double end,
-  }) =>
-      _window(progress, start, end) ?? 0;
+  }) => _window(progress, start, end) ?? 0;
 
   /// Alt hayaletteki geçmiş yıl etiketi (Vite `swipeGuidePastDate`).
   static double pastReveal(double progress) => _window(progress, .81, .85) ?? 0;

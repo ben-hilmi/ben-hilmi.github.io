@@ -65,6 +65,11 @@ abstract final class AppConstants {
 
   // Tercih anahtarları.
   static const String prefMigratedV3 = 'memoria_migrated_v3';
+  // Older development builds set the v3 flag even on Skip. Do not trust it
+  // as proof that both Capacitor origins and protected preferences migrated.
+  static const String prefLegacyMigrationComplete =
+      'memoria_legacy_migration_v2';
+  static const String prefNoteAppearance = 'diary_note_appearance';
 
   /// Eski sürümden kalan tek anahtarlı ödül süresi (geri uyumluluk için okunur).
   static const String prefThemeRewardUntil = 'memoria_theme_reward_until';
@@ -87,18 +92,18 @@ abstract final class AppConstants {
 
   /// Tema kimliği → güvenli depolama anahtarı.
   static String rewardKeyForTheme(String id) => switch (id) {
-        'sage' => prefSageRewardUntil,
-        'blossom' => prefBlossomRewardUntil,
-        _ => prefThemeRewardUntil,
-      };
+    'sage' => prefSageRewardUntil,
+    'blossom' => prefBlossomRewardUntil,
+    _ => prefThemeRewardUntil,
+  };
 
   /// Depolama anahtarı → tema kimliği. Eski tek anahtar `null` döner ve
   /// tüm premium temalara uygulanır (migrasyon davranışı).
   static String? themeIdForRewardKey(String key) => switch (key) {
-        prefSageRewardUntil => 'sage',
-        prefBlossomRewardUntil => 'blossom',
-        _ => null,
-      };
+    prefSageRewardUntil => 'sage',
+    prefBlossomRewardUntil => 'blossom',
+    _ => null,
+  };
 
   static const String prefTheme = 'diary_theme';
   static const String prefLanguage = 'diary_lang';

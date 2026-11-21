@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Başarı/uyarı gibi anlamsal durumların tema uyumlu renkleri.
 ///
@@ -17,7 +17,7 @@ abstract final class MemoriaSemanticColors {
       _isDark(themeId) ? warningDark : warningLight;
 
   static bool _isDark(String themeId) => switch (themeId) {
-        'sage' || 'dim' || 'midnight' => true,
-        _ => false,
-      };
+    'sage' || 'dim' || 'midnight' => true,
+    _ => false,
+  };
 }

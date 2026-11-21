@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'package:memoria_flutter/app.dart';
 import 'package:memoria_flutter/core/constants/ad_constants.dart';

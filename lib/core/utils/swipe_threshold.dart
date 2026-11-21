@@ -26,11 +26,7 @@ abstract final class SwipeThreshold {
   }
 
   /// Dikey listede parmak kaydırdığında yıl değişimini tetiklemeyelim.
-  static bool isIntentionalSwipe(
-    SwipeAxis axis,
-    double dx,
-    double dy,
-  ) {
+  static bool isIntentionalSwipe(SwipeAxis axis, double dx, double dy) {
     final double primary = axis == SwipeAxis.horizontal ? dx : dy;
     final double cross = axis == SwipeAxis.horizontal ? dy : dx;
     return primary.abs() >= slop && primary.abs() > cross.abs();

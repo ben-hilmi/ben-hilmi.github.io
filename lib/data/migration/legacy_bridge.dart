@@ -12,6 +12,9 @@ class LegacyPayload {
     this.dayKey,
     this.pinHash,
     this.diagnostics,
+    this.preferences = const <String, String>{},
+    this.rewardUntil = const <String, String>{},
+    this.purchasedSkus = const <String>{},
   });
 
   final String? backupJson;
@@ -19,10 +22,17 @@ class LegacyPayload {
   final List<int>? dayKey;
   final String? pinHash;
   final String? diagnostics;
+  final Map<String, String> preferences;
+  final Map<String, String> rewardUntil;
+  final Set<String> purchasedSkus;
 
   bool get hasUsableData =>
       (backupJson != null && backupJson!.isNotEmpty) ||
-      (sealedDays != null && sealedDays!.isNotEmpty && dayKey != null);
+      (sealedDays != null && sealedDays!.isNotEmpty && dayKey != null) ||
+      pinHash != null ||
+      preferences.isNotEmpty ||
+      rewardUntil.isNotEmpty ||
+      purchasedSkus.isNotEmpty;
 }
 
 class LegacyUnsupportedException implements Exception {
@@ -57,8 +67,9 @@ class UnavailableLegacyBridge implements LegacyBridge {
 
 /// Gerçek cihazda Kotlin tarafı bağlandığında kullanılır.
 class MethodChannelLegacyBridge implements LegacyBridge {
-  static const MethodChannel _channel =
-      MethodChannel('com.memoriacards.app/legacy');
+  static const MethodChannel _channel = MethodChannel(
+    'com.memoriacards.app/legacy',
+  );
 
   @override
   Future<bool> hasLegacyData() async {
@@ -68,8 +79,8 @@ class MethodChannelLegacyBridge implements LegacyBridge {
 
   @override
   Future<LegacyPayload> readLegacyPayload() async {
-    final Map<dynamic, dynamic>? raw =
-        await _channel.invokeMapMethod<dynamic, dynamic>('readLegacyPayload');
+    final Map<dynamic, dynamic>? raw = await _channel
+        .invokeMapMethod<dynamic, dynamic>('readLegacyPayload');
     if (raw == null) {
       throw const LegacyUnsupportedException('Bridge returned no payload.');
     }
@@ -135,7 +146,7 @@ abstract interface class LegacyKeystoreDecryptor {
 
 class MethodChannelLegacyKeystoreDecryptor implements LegacyKeystoreDecryptor {
   const MethodChannelLegacyKeystoreDecryptor({MethodChannel? channel})
-      : _channel = channel ?? const MethodChannel(channelName);
+    : _channel = channel ?? const MethodChannel(channelName);
 
   static const String channelName = 'com.memoriacards.app/legacy_keystore';
   static const String hasLegacyWebViewDataMethod = 'hasLegacyWebViewData';
@@ -145,8 +156,9 @@ class MethodChannelLegacyKeystoreDecryptor implements LegacyKeystoreDecryptor {
 
   @override
   Future<bool> hasLegacyWebViewData() async {
-    final bool? result =
-        await _channel.invokeMethod<bool>(hasLegacyWebViewDataMethod);
+    final bool? result = await _channel.invokeMethod<bool>(
+      hasLegacyWebViewDataMethod,
+    );
     return result ?? true;
   }
 
@@ -158,11 +170,7 @@ class MethodChannelLegacyKeystoreDecryptor implements LegacyKeystoreDecryptor {
   }) async {
     final String? plain = await _channel.invokeMethod<String>(
       decryptMethod,
-      <String, Object?>{
-        'dateKey': dateKey,
-        'iv': iv,
-        'data': data,
-      },
+      <String, Object?>{'dateKey': dateKey, 'iv': iv, 'data': data},
     );
     if (plain == null) {
       throw const LegacyUnsupportedException('Keystore returned no content.');

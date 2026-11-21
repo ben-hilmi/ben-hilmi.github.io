@@ -20,8 +20,10 @@ abstract final class AdConstants {
 
   /// Varsayılan üretim ID'leridir. Test ID'leri yalnızca geliştirmede
   /// `--dart-define=MEMORIA_AD_TEST=true` ile açılır.
-  static const bool useTestIds =
-      bool.fromEnvironment('MEMORIA_AD_TEST', defaultValue: false);
+  static const bool useTestIds = bool.fromEnvironment(
+    'MEMORIA_AD_TEST',
+    defaultValue: false,
+  );
 
   static String get interstitialUnitId =>
       useTestIds ? testInterstitialId : interstitialId;
@@ -36,8 +38,8 @@ abstract final class AdConstants {
 
   static String unitIdFor(AdNativePlacement placement) =>
       placement == AdNativePlacement.homeNative
-          ? homeNativeUnitId
-          : feedNativeUnitId;
+      ? homeNativeUnitId
+      : feedNativeUnitId;
 
   /// 3. farklı tarihte ilk reklam, sonra her 5 yeni tarihte bir.
   static const int firstAdAtDistinctDays = 3;

@@ -9,7 +9,7 @@ abstract interface class PreferencesStore {
 
 class InMemoryPreferencesStore implements PreferencesStore {
   InMemoryPreferencesStore([Map<String, String>? initial])
-      : _values = <String, String>{...?initial};
+    : _values = <String, String>{...?initial};
 
   final Map<String, String> _values;
 
@@ -35,8 +35,14 @@ class SharedPreferencesStore implements PreferencesStore {
   Future<String?> read(String key) async => _prefs.getString(key);
 
   @override
-  Future<void> write(String key, String value) => _prefs.setString(key, value);
+  Future<void> write(String key, String value) async {
+    if (!await _prefs.setString(key, value)) {
+      throw StateError('PREFERENCE_WRITE_FAILED');
+    }
+  }
 
   @override
-  Future<void> remove(String key) => _prefs.remove(key);
+  Future<void> remove(String key) async {
+    if (!await _prefs.remove(key)) throw StateError('PREFERENCE_REMOVE_FAILED');
+  }
 }

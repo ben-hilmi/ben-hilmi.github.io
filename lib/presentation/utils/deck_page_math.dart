@@ -10,11 +10,9 @@ abstract final class DeckPageMath {
 
   static int indexFor(String dateKey, {String? todayKey}) {
     final String anchor = todayKey ?? JournalDateUtils.todayKey();
-    final int delta = JournalDateUtils.parse(dateKey)
-        .difference(
-          JournalDateUtils.parse(anchor),
-        )
-        .inDays;
+    final int delta = JournalDateUtils.parse(
+      dateKey,
+    ).difference(JournalDateUtils.parse(anchor)).inDays;
     return baseIndex + delta;
   }
 

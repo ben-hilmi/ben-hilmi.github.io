@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../core/i18n/app_strings.dart';
@@ -15,14 +16,37 @@ class JournalBloc extends Bloc<JournalEvent, JournalState> {
     ExportBackup? exportBackup,
     ImportBackup? importBackup,
     String language = 'tr',
-  })  : _strings = AppStrings(language),
-        _repository = repository,
-        _saveEntry = saveEntry ?? SaveEntry(repository),
-        _deleteEntry = deleteEntry ?? DeleteEntry(repository),
-        _exportBackup = exportBackup ?? ExportBackup(repository),
-        _importBackup = importBackup ?? ImportBackup(repository),
-        super(JournalState.initial()) {
+  }) : _strings = AppStrings(language),
+       _repository = repository,
+       _saveEntry = saveEntry ?? SaveEntry(repository),
+       _deleteEntry = deleteEntry ?? DeleteEntry(repository),
+       _exportBackup = exportBackup ?? ExportBackup(repository),
+       _importBackup = importBackup ?? ImportBackup(repository),
+       super(JournalState.initial()) {
     on<JournalStarted>(_onStarted);
+    on<JournalEntriesReceived>((event, emit) {
+      if (event.generation != _readGeneration) return;
+      final JournalRepository repository = _repository;
+      emit(
+        state.copyWith(
+          status: JournalStatus.ready,
+          entries: event.entries,
+          unreadableDays: repository is RecoverableJournalRepository
+              ? repository.unreadableDates.length
+              : 0,
+          unreadableExtras:
+              repository is RecoverableJournalRepository &&
+              repository.hasUnreadableExtras,
+          clearError: true,
+        ),
+      );
+    });
+    on<JournalReadFailed>((event, emit) {
+      if (event.generation == _readGeneration) {
+        emit(state.copyWith(status: JournalStatus.failure, error: event.error));
+      }
+    });
+    on<JournalLanguageChanged>(_onLanguageChanged);
     on<JournalDateSelected>(_onDateSelected);
     on<JournalEntrySubmitted>(_onEntrySubmitted);
     on<JournalEntryUpdated>(_onEntryUpdated);
@@ -32,66 +56,99 @@ class JournalBloc extends Bloc<JournalEvent, JournalState> {
     on<JournalBackupImported>(_onBackupImported);
   }
 
-  final AppStrings _strings;
+  AppStrings _strings;
   final JournalRepository _repository;
   final SaveEntry _saveEntry;
   final DeleteEntry _deleteEntry;
   final ExportBackup _exportBackup;
   final ImportBackup _importBackup;
+  StreamSubscription<JournalEntries>? _subscription;
+  int _readGeneration = 0;
+
+  void _onLanguageChanged(
+    JournalLanguageChanged event,
+    Emitter<JournalState> emit,
+  ) {
+    _strings = AppStrings(event.language);
+  }
 
   Future<void> _onStarted(
     JournalStarted event,
     Emitter<JournalState> emit,
   ) async {
-    emit(state.copyWith(
-      status: JournalStatus.loading,
-      clearMessage: true,
-      clearError: true,
-    ));
+    emit(
+      state.copyWith(
+        status: JournalStatus.loading,
+        clearMessage: true,
+        clearError: true,
+      ),
+    );
+    final int generation = ++_readGeneration;
+    await _subscription?.cancel();
+    if (isClosed || generation != _readGeneration) return;
     try {
-      await for (final JournalEntries entries in _repository.watchAll()) {
-        emit(state.copyWith(
-          status: JournalStatus.ready,
-          entries: entries,
-          clearError: true,
-        ));
+      final JournalRepository repository = _repository;
+      if (repository is RecoverableJournalRepository) await repository.reload();
+    } on Object catch (error) {
+      if (!isClosed && generation == _readGeneration) {
+        add(JournalReadFailed(error.toString(), generation));
       }
-    } on Exception catch (error) {
-      emit(state.copyWith(
-        status: JournalStatus.failure,
-        error: error.toString(),
-      ));
+      return;
     }
+    if (isClosed || generation != _readGeneration) return;
+    _subscription = _repository.watchAll().listen(
+      (JournalEntries entries) {
+        if (!isClosed && generation == _readGeneration) {
+          add(JournalEntriesReceived(entries, generation));
+        }
+      },
+      onError: (Object error, StackTrace stack) {
+        if (!isClosed && generation == _readGeneration) {
+          add(JournalReadFailed(error.toString(), generation));
+        }
+      },
+    );
   }
 
-  void _onDateSelected(
-    JournalDateSelected event,
-    Emitter<JournalState> emit,
-  ) {
-    emit(state.copyWith(
-      selectedDateKey: event.dateKey,
-      clearMessage: true,
-    ));
+  @override
+  Future<void> close() async {
+    ++_readGeneration;
+    await _subscription?.cancel();
+    await super.close();
+  }
+
+  void _onDateSelected(JournalDateSelected event, Emitter<JournalState> emit) {
+    emit(state.copyWith(selectedDateKey: event.dateKey, clearMessage: true));
   }
 
   Future<void> _onEntrySubmitted(
     JournalEntrySubmitted event,
     Emitter<JournalState> emit,
   ) async {
+    bool saved = false;
     try {
       await _saveEntry(event.dateKey, event.entry);
       final JournalEntries snapshot = await _repository.snapshot();
-      emit(state.copyWith(
-        status: JournalStatus.ready,
-        entries: snapshot,
-        message: _strings.saved,
-        clearError: true,
-      ));
-    } on Exception catch (error) {
-      emit(state.copyWith(
-        status: JournalStatus.failure,
-        error: error.toString(),
-      ));
+      emit(
+        state.copyWith(
+          status: JournalStatus.ready,
+          entries: snapshot,
+          message: _strings.saved,
+          clearError: true,
+        ),
+      );
+      saved = true;
+    } on Object {
+      emit(
+        state.copyWith(
+          status: JournalStatus.failure,
+          error: _strings.saveError,
+        ),
+      );
+    } finally {
+      if (event.completion != null && !event.completion!.isCompleted) {
+        event.completion!.complete(saved);
+      }
     }
   }
 
@@ -99,19 +156,29 @@ class JournalBloc extends Bloc<JournalEvent, JournalState> {
     JournalEntryUpdated event,
     Emitter<JournalState> emit,
   ) async {
+    bool saved = false;
     try {
       await _saveEntry(event.dateKey, event.entry);
       final JournalEntries snapshot = await _repository.snapshot();
-      emit(state.copyWith(
-        status: JournalStatus.ready,
-        entries: snapshot,
-        clearError: true,
-      ));
-    } on Exception catch (error) {
-      emit(state.copyWith(
-        status: JournalStatus.failure,
-        error: error.toString(),
-      ));
+      emit(
+        state.copyWith(
+          status: JournalStatus.ready,
+          entries: snapshot,
+          clearError: true,
+        ),
+      );
+      saved = true;
+    } on Object {
+      emit(
+        state.copyWith(
+          status: JournalStatus.failure,
+          error: _strings.saveError,
+        ),
+      );
+    } finally {
+      if (event.completion != null && !event.completion!.isCompleted) {
+        event.completion!.complete(saved);
+      }
     }
   }
 
@@ -122,16 +189,17 @@ class JournalBloc extends Bloc<JournalEvent, JournalState> {
     try {
       await _saveEntry(event.dateKey, event.entry);
       final JournalEntries snapshot = await _repository.snapshot();
-      emit(state.copyWith(
-        status: JournalStatus.ready,
-        entries: snapshot,
-        clearError: true,
-      ));
+      emit(
+        state.copyWith(
+          status: JournalStatus.ready,
+          entries: snapshot,
+          clearError: true,
+        ),
+      );
     } on Exception catch (error) {
-      emit(state.copyWith(
-        status: JournalStatus.failure,
-        error: error.toString(),
-      ));
+      emit(
+        state.copyWith(status: JournalStatus.failure, error: error.toString()),
+      );
     }
   }
 
@@ -139,19 +207,29 @@ class JournalBloc extends Bloc<JournalEvent, JournalState> {
     JournalEntryRemoved event,
     Emitter<JournalState> emit,
   ) async {
+    bool saved = false;
     try {
       await _deleteEntry(event.dateKey, event.entryId);
       final JournalEntries snapshot = await _repository.snapshot();
-      emit(state.copyWith(
-        status: JournalStatus.ready,
-        entries: snapshot,
-        clearError: true,
-      ));
-    } on Exception catch (error) {
-      emit(state.copyWith(
-        status: JournalStatus.failure,
-        error: error.toString(),
-      ));
+      emit(
+        state.copyWith(
+          status: JournalStatus.ready,
+          entries: snapshot,
+          clearError: true,
+        ),
+      );
+      saved = true;
+    } on Object {
+      emit(
+        state.copyWith(
+          status: JournalStatus.failure,
+          error: _strings.saveError,
+        ),
+      );
+    } finally {
+      if (event.completion != null && !event.completion!.isCompleted) {
+        event.completion!.complete(saved);
+      }
     }
   }
 
@@ -161,16 +239,17 @@ class JournalBloc extends Bloc<JournalEvent, JournalState> {
   ) async {
     try {
       final BackupResult result = await _exportBackup();
-      emit(state.copyWith(
-        status: JournalStatus.ready,
-        message: _strings.backupReady(result.days, result.entries),
-        clearError: true,
-      ));
+      emit(
+        state.copyWith(
+          status: JournalStatus.ready,
+          message: _strings.backupReady(result.days, result.entries),
+          clearError: true,
+        ),
+      );
     } on Exception catch (error) {
-      emit(state.copyWith(
-        status: JournalStatus.failure,
-        error: error.toString(),
-      ));
+      emit(
+        state.copyWith(status: JournalStatus.failure, error: error.toString()),
+      );
     }
   }
 
@@ -181,21 +260,22 @@ class JournalBloc extends Bloc<JournalEvent, JournalState> {
     try {
       final ImportSummary summary = await _importBackup(event.content);
       final JournalEntries snapshot = await _repository.snapshot();
-      emit(state.copyWith(
-        status: JournalStatus.ready,
-        entries: snapshot,
-        message: _strings.imported(
-          summary.added,
-          summary.duplicates,
-          summary.conflicts,
+      emit(
+        state.copyWith(
+          status: JournalStatus.ready,
+          entries: snapshot,
+          message: _strings.imported(
+            summary.added,
+            summary.duplicates,
+            summary.conflicts,
+          ),
+          clearError: true,
         ),
-        clearError: true,
-      ));
+      );
     } on Exception catch (error) {
-      emit(state.copyWith(
-        status: JournalStatus.failure,
-        error: error.toString(),
-      ));
+      emit(
+        state.copyWith(status: JournalStatus.failure, error: error.toString()),
+      );
     }
   }
 }

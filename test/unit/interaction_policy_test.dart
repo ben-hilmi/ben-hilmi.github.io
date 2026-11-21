@@ -11,31 +11,35 @@ InteractionSnapshot snapshot({
   bool pendingImage = false,
   bool editingEntry = false,
   bool composerHasText = false,
-}) =>
-    InteractionSnapshot(
-      nudging: nudging,
-      locked: locked,
-      navigatorCanPop: navigatorCanPop,
-      composerFocused: composerFocused,
-      pickingImage: pickingImage,
-      pendingImage: pendingImage,
-      editingEntry: editingEntry,
-      composerHasText: composerHasText,
-    );
+}) => InteractionSnapshot(
+  nudging: nudging,
+  locked: locked,
+  navigatorCanPop: navigatorCanPop,
+  composerFocused: composerFocused,
+  pickingImage: pickingImage,
+  pendingImage: pendingImage,
+  editingEntry: editingEntry,
+  composerHasText: composerHasText,
+);
 
 void main() {
   group('InteractionPolicy.adBlocked', () {
     test('besteci odağı/metin/düzenleme tam kart reklamını engellemez', () {
       expect(
-        InteractionPolicy.adBlocked(snapshot(
-          composerFocused: true,
-          composerHasText: true,
-          pendingImage: true,
-          editingEntry: true,
-          pickingImage: true,
-        )),
+        InteractionPolicy.adBlocked(
+          snapshot(
+            composerFocused: true,
+            composerHasText: true,
+            pendingImage: true,
+            editingEntry: true,
+          ),
+        ),
         isFalse,
       );
+    });
+
+    test('dosya seçimi sırasında reklam açılmaz', () {
+      expect(InteractionPolicy.adBlocked(snapshot(pickingImage: true)), isTrue);
     });
 
     test('nudge, kilit veya açık modal reklamı engeller', () {

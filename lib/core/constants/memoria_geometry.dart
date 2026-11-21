@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Yayınlanan v120 (18.11.2026 AAB) `index-C9dYWbyD.css` + inline stillerinin
 ///Flutter karşılığı olan tek doğruluk kaynağı.
@@ -166,20 +166,21 @@ abstract final class MemoriaGeometry {
   /// Web `min(380px, 92vw)` ifadesinin Flutter karşılığı.
   static double cardWidth(double viewportWidth) =>
       cardMaxWidth < viewportWidth * cardWidthFraction
-          ? cardMaxWidth
-          : viewportWidth * cardWidthFraction;
+      ? cardMaxWidth
+      : viewportWidth * cardWidthFraction;
 
   /// Web `min(650px, 75vh)` ifadesinin Flutter karşılığı.
   static double cardMaxHeightFor(double viewportHeight) =>
       cardMaxHeight < viewportHeight * cardHeightFraction
-          ? cardMaxHeight
-          : viewportHeight * cardHeightFraction;
+      ? cardMaxHeight
+      : viewportHeight * cardHeightFraction;
 
   /// Web `min(165, max(45, viewportHeight - 360))` ifadesinin karşılığı.
   static double composerMaxHeightFor(double viewportHeight) {
     final double available = viewportHeight - composerViewportReserve;
-    final double lower =
-        available < composerMinHeight ? composerMinHeight : available;
+    final double lower = available < composerMinHeight
+        ? composerMinHeight
+        : available;
     return composerMaxHeight < lower ? composerMaxHeight : lower;
   }
 }

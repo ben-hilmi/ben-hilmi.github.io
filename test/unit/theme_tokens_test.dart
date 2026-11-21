@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:memoria_flutter/core/constants/ad_constants.dart';
@@ -32,15 +32,9 @@ void main() {
     expect(AppThemes.light.appBgGradient, isNull);
     expect(AppThemes.blossom.cardBlur, 0);
     expect(AppThemes.glass.appBgGradient, hasLength(3));
-    expect(
-      AppThemes.glass.appBgGradient!.first,
-      const Color(0xFFEEE7DA),
-    );
+    expect(AppThemes.glass.appBgGradient!.first, const Color(0xFFEEE7DA));
     expect(AppThemes.glass.cardBlur, 16);
-    expect(
-      AppThemes.glass.sendBgGradient!.last,
-      const Color(0xFF805C2A),
-    );
+    expect(AppThemes.glass.sendBgGradient!.last, const Color(0xFF805C2A));
   });
 
   test('gerçek Play Store SKU kimlikleri', () {

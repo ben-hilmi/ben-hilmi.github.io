@@ -23,10 +23,10 @@ void main() {
   test('gerçek SKU → tema eşlemesi korunur', () {
     expect(AdConstants.sageSku, 'theme_adacayi');
     expect(AdConstants.blossomSku, 'theme_sakura');
-    expect(
-      AdConstants.premiumSkus,
-      <String>{AdConstants.sageSku, AdConstants.blossomSku},
-    );
+    expect(AdConstants.premiumSkus, <String>{
+      AdConstants.sageSku,
+      AdConstants.blossomSku,
+    });
     expect(AdConstants.skuForThemeId('sage'), AdConstants.sageSku);
     expect(AdConstants.skuForThemeId('blossom'), AdConstants.blossomSku);
     expect(AdConstants.skuForThemeId('unknown'), isNull);

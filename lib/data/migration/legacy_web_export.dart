@@ -1,9 +1,13 @@
 import 'dart:convert';
 
 import '../../core/constants/crypto_constants.dart';
+import '../../core/constants/app_constants.dart';
+import '../../core/constants/ad_constants.dart';
 import '../../core/crypto/backup_codec.dart';
 import '../../core/crypto/legacy_xor.dart';
 import 'legacy_bridge.dart';
+import 'legacy_merge.dart';
+import '../models/journal_entry.dart';
 
 /// WebView tarafından `http://localhost` origin'inde okunan v120 IndexedDB
 /// dökümü. `browser_key` non-extractable olduğu için `web` günlerinin düz metni
@@ -78,10 +82,12 @@ class LegacyWebConversion {
   const LegacyWebConversion({
     required this.payload,
     required this.hasLegacy,
+    this.entries,
   });
 
   final LegacyPayload payload;
   final bool hasLegacy;
+  final JournalEntries? entries;
 }
 
 /// WebView dökümünü mevcut [LegacyPayload] biçimine çevirir.
@@ -94,9 +100,61 @@ class LegacyWebPayloadConverter {
 
   final LegacyKeystoreDecryptor decryptor;
 
+  /// HTTPS is authoritative for preferences; both origins retain their notes.
+  /// Conflicting PINs block migration rather than silently replacing a lock.
+  Future<LegacyWebConversion> convertMany(List<LegacyWebExport> sources) async {
+    JournalEntries entries = <String, List<JournalEntry>>{};
+    final Map<String, String> preferences = <String, String>{};
+    final Map<String, String> rewards = <String, String>{};
+    final Set<String> skus = <String>{};
+    String? pin;
+    bool found = false;
+    for (final LegacyWebExport source in sources) {
+      final LegacyWebConversion conversion = await convert(
+        source,
+        nativeHasLegacy: false,
+      );
+      if (!conversion.hasLegacy) continue;
+      final LegacyPayload payload = conversion.payload;
+      if (!payload.hasUsableData) return conversion;
+      found = true;
+      if (pin != null && payload.pinHash != null && pin != payload.pinHash) {
+        return _conversion(diagnostics: 'LEGACY_PIN_CONFLICT');
+      }
+      pin ??= payload.pinHash;
+      if (payload.backupJson != null) {
+        entries = await mergeLegacyEntries(
+          entries,
+          BackupCodec.decode(payload.backupJson!).entries,
+        );
+      }
+      for (final MapEntry<String, String> item in payload.preferences.entries) {
+        preferences.putIfAbsent(item.key, () => item.value);
+      }
+      for (final MapEntry<String, String> item in payload.rewardUntil.entries) {
+        if ((int.tryParse(item.value) ?? 0) >
+            (int.tryParse(rewards[item.key] ?? '') ?? 0)) {
+          rewards[item.key] = item.value;
+        }
+      }
+      skus.addAll(payload.purchasedSkus);
+    }
+    return LegacyWebConversion(
+      hasLegacy: found,
+      payload: LegacyPayload(
+        backupJson: found ? BackupCodec.encode(entries) : null,
+        pinHash: pin,
+        preferences: preferences,
+        rewardUntil: rewards,
+        purchasedSkus: skus,
+      ),
+    );
+  }
+
   static final RegExp _timePattern = RegExp(r'^(\d{1,2}):(\d{1,2})$');
-  static final RegExp _imagePattern =
-      RegExp(r'^data:image/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/=\s]+$');
+  static final RegExp _imagePattern = RegExp(
+    r'^data:image/(jpeg|png|webp|gif);base64,[A-Za-z0-9+/=\s]+$',
+  );
   static const Set<String> _colors = <String>{
     'yellow',
     'red',
@@ -108,11 +166,10 @@ class LegacyWebPayloadConverter {
   Future<LegacyWebConversion> convert(
     LegacyWebExport export, {
     required bool nativeHasLegacy,
+    bool encodeBackup = true,
   }) async {
     if (export.error != null) {
-      return _conversion(
-        diagnostics: 'WEB_EXPORT_FAILED: ${export.error}',
-      );
+      return _conversion(diagnostics: 'WEB_EXPORT_FAILED: ${export.error}');
     }
     if (export.errors.isNotEmpty) {
       return _conversion(
@@ -125,7 +182,9 @@ class LegacyWebPayloadConverter {
 
     for (final MapEntry<String, dynamic> item in export.sealedDays.entries) {
       final String dateKey = item.key;
-      if (!BackupCodec.validDateKey(dateKey)) continue;
+      if (!BackupCodec.validDateKey(dateKey)) {
+        return _conversion(diagnostics: 'LEGACY_DATE_INVALID');
+      }
 
       final Map<String, dynamic> record = item.value is Map
           ? Map<String, dynamic>.from(item.value as Map)
@@ -146,11 +205,7 @@ class LegacyWebPayloadConverter {
           continue;
         }
         try {
-          plain = await decryptor.decrypt(
-            dateKey: dateKey,
-            iv: iv,
-            data: data,
-          );
+          plain = await decryptor.decrypt(dateKey: dateKey, iv: iv, data: data);
         } on Object {
           failures.add(dateKey);
           continue;
@@ -168,31 +223,103 @@ class LegacyWebPayloadConverter {
         failures.add(dateKey);
         continue;
       }
-      days[dateKey] = _normalizeEntries(entries);
+      try {
+        days[dateKey] = _normalizeEntries(entries);
+      } on Object {
+        failures.add(dateKey);
+      }
     }
 
-    // `migrated_v2` false ise XOR katmanı hâlâ tek kaynak olabilir.
+    // Before the old v2 commit, both stores may contain unique notes.
     if (!export.migratedV2) {
-      for (final MapEntry<String, dynamic> item
-          in export.legacyEntries.entries) {
-        final String dateKey = item.key;
-        if (days.containsKey(dateKey) || !BackupCodec.validDateKey(dateKey)) {
-          continue;
+      final Map<String, dynamic> oldDays = <String, dynamic>{};
+      try {
+        for (final MapEntry<String, dynamic> item
+            in export.legacyEntries.entries) {
+          if (!BackupCodec.validDateKey(item.key) || item.value is! List) {
+            throw const FormatException('Invalid legacy day');
+          }
+          oldDays[item.key] = _normalizeEntries(
+            (item.value as List).map((dynamic value) {
+              if (value is! Map) {
+                throw const FormatException('Invalid legacy entry');
+              }
+              final Map<String, dynamic> entry = Map<String, dynamic>.from(
+                value,
+              );
+              if (entry['text'] is String) {
+                entry['text'] = _decodeXor(entry['text'] as String);
+              }
+              return entry;
+            }).toList(),
+          );
         }
-        final List<dynamic> raw = item.value is List
-            ? List<dynamic>.from(item.value as List)
-            : <dynamic>[];
-        if (raw.isEmpty) continue;
+        final JournalEntries merged = await mergeLegacyEntries(
+          BackupCodec.validateBackup(days).entries,
+          BackupCodec.validateBackup(oldDays).entries,
+        );
+        days
+          ..clear()
+          ..addAll(
+            merged.map(
+              (String key, List<JournalEntry> value) =>
+                  MapEntry<String, List<dynamic>>(
+                    key,
+                    value.map((JournalEntry e) => e.toJson()).toList(),
+                  ),
+            ),
+          );
+      } on Object {
+        return _conversion(diagnostics: 'LEGACY_V1_JOURNAL_UNREADABLE');
+      }
+    }
 
-        final List<dynamic> decoded = <dynamic>[];
-        for (final dynamic value in raw) {
-          if (value is! Map) continue;
-          final Map<String, dynamic> entry = Map<String, dynamic>.from(value);
-          final Object? text = entry['text'];
-          if (text is String) entry['text'] = _decodeXor(text);
-          decoded.add(entry);
+    // The temporary localStorage journal may contain newer notes than IndexedDB.
+    final String? fallback = export.localStore['diary_local_entries'];
+    if (fallback != null) {
+      try {
+        final Object? decoded = jsonDecode(fallback);
+        if (decoded is! Map) {
+          throw const FormatException('Invalid local journal');
         }
-        if (decoded.isNotEmpty) days[dateKey] = _normalizeEntries(decoded);
+        final Map<String, dynamic> local = <String, dynamic>{};
+        for (final MapEntry<dynamic, dynamic> day in decoded.entries) {
+          if (!BackupCodec.validDateKey(day.key.toString()) ||
+              day.value is! List) {
+            throw const FormatException('Invalid local day');
+          }
+          local[day.key.toString()] = _normalizeEntries(
+            (day.value as List).map((dynamic value) {
+              if (value is! Map) {
+                throw const FormatException('Invalid local entry');
+              }
+              final Map<String, dynamic> entry = Map<String, dynamic>.from(
+                value,
+              );
+              if (entry['text'] is String) {
+                entry['text'] = _decodeXor(entry['text'] as String);
+              }
+              return entry;
+            }).toList(),
+          );
+        }
+        final JournalEntries merged = await mergeLegacyEntries(
+          BackupCodec.validateBackup(days).entries,
+          BackupCodec.validateBackup(local).entries,
+        );
+        days
+          ..clear()
+          ..addAll(
+            merged.map(
+              (String key, List<JournalEntry> value) =>
+                  MapEntry<String, List<dynamic>>(
+                    key,
+                    value.map((JournalEntry e) => e.toJson()).toList(),
+                  ),
+            ),
+          );
+      } on Object {
+        return _conversion(diagnostics: 'LEGACY_LOCAL_JOURNAL_UNREADABLE');
       }
     }
 
@@ -202,8 +329,61 @@ class LegacyWebPayloadConverter {
       );
     }
 
+    final Map<String, String> preferences = <String, String>{};
+    for (final String key in <String>[
+      AppConstants.prefTheme,
+      AppConstants.prefLanguage,
+      AppConstants.prefNoteAppearance,
+      AppConstants.prefLockMode,
+      AppConstants.prefLockTimeout,
+      AppConstants.prefOnboardedV8,
+      AppConstants.prefOnboardedLegacy,
+      AppConstants.prefDayHintUntil,
+      AppConstants.prefFullCardCadence,
+      'memoria_installed_at',
+      'memoria_last_ad_shown',
+      CryptoConstants.pinFailuresKey,
+      CryptoConstants.pinRetryAtKey,
+    ]) {
+      if (export.localStore[key] != null) {
+        preferences[key] = export.localStore[key]!;
+      }
+    }
+    for (final MapEntry<String, String> alias in <String, String>{
+      'diary_sound_enabled': AppConstants.prefSoundEnabled,
+      'diary_haptics_enabled': AppConstants.prefHapticsEnabled,
+    }.entries) {
+      final String? raw =
+          export.localStore[alias.key] ?? export.localStore[alias.value];
+      if (raw != null) {
+        preferences[alias.value] = raw == 'false' || raw == '0' ? '0' : '1';
+      }
+    }
+    final String? hash = export.localStore[CryptoConstants.pinHashStorageKey];
+    final String? candidatePin = (hash != null && hash.isNotEmpty)
+        ? hash
+        : export.localStore[CryptoConstants.legacyPinStorageKey];
+    final String? pin = candidatePin == null || candidatePin.isEmpty
+        ? null
+        : candidatePin;
+    final Map<String, String> rewards = <String, String>{
+      for (final String key in AppConstants.prefRewardUntilKeys)
+        if (int.tryParse(export.localStore[key] ?? '') != null)
+          key: export.localStore[key]!,
+    };
+    final Set<String> purchased = <String>{
+      if (export.localStore['memoria_forest_owned_v1'] == 'true')
+        AdConstants.sageSku,
+      if (export.localStore['memoria_blossom_owned_v1'] == 'true')
+        AdConstants.blossomSku,
+    };
     final bool hasLegacy =
-        export.hasLegacy || nativeHasLegacy || days.isNotEmpty;
+        (nativeHasLegacy || export.hasLegacy) ||
+        days.isNotEmpty ||
+        preferences.isNotEmpty ||
+        pin != null ||
+        rewards.isNotEmpty ||
+        purchased.isNotEmpty;
     if (!hasLegacy) {
       // Gerçekten eski veri yok: servis bayrağı yazar, normal açılış yapılır.
       return const LegacyWebConversion(
@@ -211,17 +391,26 @@ class LegacyWebPayloadConverter {
         hasLegacy: false,
       );
     }
-    if (days.isEmpty) {
+    if (days.isEmpty &&
+        pin == null &&
+        preferences.isEmpty &&
+        rewards.isEmpty &&
+        purchased.isEmpty &&
+        (nativeHasLegacy || export.hasLegacy)) {
       // Eski depolama var ama okunamadı: bayrak yazılmaz, yedek yolu önerilir.
       return _conversion(diagnostics: 'LEGACY_DATA_EMPTY');
     }
 
     return LegacyWebConversion(
       payload: LegacyPayload(
-        backupJson: jsonEncode(days),
-        pinHash: export.localStore[CryptoConstants.pinHashStorageKey],
+        backupJson: encodeBackup ? jsonEncode(days) : null,
+        pinHash: pin,
+        preferences: preferences,
+        rewardUntil: rewards,
+        purchasedSkus: purchased,
       ),
       hasLegacy: true,
+      entries: encodeBackup ? null : BackupCodec.validateBackup(days).entries,
     );
   }
 
@@ -248,8 +437,9 @@ class LegacyWebPayloadConverter {
   static List<dynamic> _normalizeEntries(List<dynamic> raw) {
     final List<dynamic> out = <dynamic>[];
     for (final dynamic value in raw) {
-      if (value is! Map) continue;
+      if (value is! Map) throw const FormatException('Invalid legacy entry');
       final Map<String, dynamic> entry = Map<String, dynamic>.from(value);
+      entry['id'] ??= 'legacy-${out.length}';
 
       final String time = (entry['time'] as String?)?.trim() ?? '';
       final Match? match = _timePattern.firstMatch(time);
@@ -271,10 +461,14 @@ class LegacyWebPayloadConverter {
         if (_imagePattern.hasMatch(trimmed)) {
           entry['image'] = trimmed;
         } else {
-          entry.remove('image');
+          throw const FormatException(
+            'Unsupported legacy image; source preserved',
+          );
         }
-      } else if (image != null) {
+      } else if (image == '') {
         entry.remove('image');
+      } else if (image != null) {
+        throw const FormatException('Invalid legacy image; source preserved');
       }
 
       if (entry['mood'] is! String) entry.remove('mood');

@@ -1,21 +1,17 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
-import '../../core/constants/memoria_geometry.dart';
-import '../../core/utils/motion.dart';
 import '../blocs/lock/lock_bloc.dart';
 import '../blocs/lock/lock_event.dart';
 import '../blocs/lock/lock_state.dart' as lock;
+import '../blocs/lock/lock_mode.dart';
 import '../blocs/theme/theme_bloc.dart';
 import 'lock_screen.dart';
 
 /// Arka plan / kilit durumunu izler; kilitliyse PIN ekranını gösterir.
 class LockGate extends StatefulWidget {
-  const LockGate({
-    super.key,
-    required this.child,
-    this.language = 'tr',
-  });
+  const LockGate({super.key, required this.child, this.language = 'tr'});
 
   final Widget child;
   final String language;
@@ -25,6 +21,8 @@ class LockGate extends StatefulWidget {
 }
 
 class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
+  bool _obscured = false;
+  int _resumeGeneration = 0;
   @override
   void initState() {
     super.initState();
@@ -33,6 +31,7 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    ++_resumeGeneration;
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -44,9 +43,20 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
       case AppLifecycleState.paused:
       case AppLifecycleState.inactive:
       case AppLifecycleState.detached:
+        ++_resumeGeneration;
+        setState(() => _obscured = true);
         bloc.add(const LockAppBackgrounded());
       case AppLifecycleState.resumed:
-        bloc.add(const LockAppResumed());
+        final int generation = ++_resumeGeneration;
+        final Completer<void> completion = Completer<void>();
+        bloc.add(LockAppResumed(completion: completion));
+        unawaited(
+          completion.future.then((_) {
+            if (mounted && generation == _resumeGeneration) {
+              setState(() => _obscured = false);
+            }
+          }),
+        );
       case AppLifecycleState.hidden:
         break;
     }
@@ -57,32 +67,29 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
     return BlocBuilder<LockBloc, lock.LockState>(
       builder: (BuildContext context, lock.LockState state) {
         // Başlatma tamamlanmadan (unknown) özel içeriği asla gösterme.
-        final bool locked = state.status == lock.LockStatus.locked ||
+        final bool locked =
+            state.status == lock.LockStatus.locked ||
             state.status == lock.LockStatus.unknown;
-        return Semantics(
-          container: true,
-          child: AnimatedSwitcher(
-            duration: motionDuration(context, MemoriaGeometry.cardOpacity),
-            switchInCurve: motionCurve(context, smoothOutCurve),
-            switchOutCurve: motionCurve(context, smoothOutCurve),
-            layoutBuilder:
-                (Widget? currentChild, List<Widget> previousChildren) =>
-                    currentChild ?? const SizedBox.shrink(),
-            transitionBuilder: (Widget child, Animation<double> animation) =>
-                FadeTransition(opacity: animation, child: child),
-            child: locked
-                ? KeyedSubtree(
-                    key: const ValueKey<String>('lock_gate_locked'),
-                    child: LockScreen(
-                      tokens: context.watch<ThemeBloc>().state.tokens,
-                      language: widget.language,
-                    ),
-                  )
-                : KeyedSubtree(
-                    key: const ValueKey<String>('lock_gate_unlocked'),
-                    child: widget.child,
-                  ),
-          ),
+        final bool hidden = locked || (_obscured && state.mode != LockMode.off);
+        return Stack(
+          fit: StackFit.expand,
+          children: <Widget>[
+            Offstage(
+              offstage: hidden,
+              child: ExcludeFocus(
+                excluding: hidden,
+                child: TickerMode(enabled: !hidden, child: widget.child),
+              ),
+            ),
+            if (hidden)
+              Positioned.fill(
+                child: LockScreen(
+                  key: const ValueKey<String>('lock_gate_locked'),
+                  tokens: context.watch<ThemeBloc>().state.tokens,
+                  language: widget.language,
+                ),
+              ),
+          ],
         );
       },
     );

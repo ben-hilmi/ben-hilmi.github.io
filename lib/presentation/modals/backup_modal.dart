@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/constants/crypto_constants.dart';
@@ -120,13 +120,13 @@ class _BackupFlowDialogState extends State<BackupFlowDialog> {
   BackupStrings get _b => widget.backup;
 
   String get _title => switch (_mode) {
-        BackupMode.encrypted => _b.encryptedTitle,
-        BackupMode.normal => _b.normalTitle,
-        BackupMode.unlock => _b.unlockTitle,
-        BackupMode.review => _b.restore,
-        BackupMode.reading => _b.readingTitle,
-        BackupMode.invalid => _b.invalidTitle,
-      };
+    BackupMode.encrypted => _b.encryptedTitle,
+    BackupMode.normal => _b.normalTitle,
+    BackupMode.unlock => _b.unlockTitle,
+    BackupMode.review => _b.restore,
+    BackupMode.reading => _b.readingTitle,
+    BackupMode.invalid => _b.invalidTitle,
+  };
 
   Future<void> _processPicked(BackupPickedFile file) async {
     setState(() {
@@ -295,7 +295,8 @@ class _BackupFlowDialogState extends State<BackupFlowDialog> {
 
   String _backupFileName({required bool encrypted}) {
     final DateTime now = DateTime.now();
-    final String day = '${now.year.toString().padLeft(4, '0')}-'
+    final String day =
+        '${now.year.toString().padLeft(4, '0')}-'
         '${now.month.toString().padLeft(2, '0')}-'
         '${now.day.toString().padLeft(2, '0')}';
     return 'memoria_${encrypted ? 'sifreli_yedek' : 'yedek'}_$day.json';
@@ -412,15 +413,18 @@ class _BackupFlowDialogState extends State<BackupFlowDialog> {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
               decoration: BoxDecoration(
-                color: widget.tokens.danger.withOpacity(.12),
+                color: widget.tokens.danger.withValues(alpha: .12),
                 borderRadius: BorderRadius.circular(_radiusSm),
-                border: Border.all(color: widget.tokens.danger.withOpacity(.5)),
+                border: Border.all(color: widget.tokens.danger.withValues(alpha: .5)),
               ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
-                  Icon(Icons.error_outline,
-                      size: 16, color: widget.tokens.danger),
+                  Icon(
+                    Icons.error_outline,
+                    size: 16,
+                    color: widget.tokens.danger,
+                  ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -579,11 +583,11 @@ class _PasswordFieldState extends State<_PasswordField> {
 /// Yedek JSON'unu yeniden üretmeden içe aktarma biçimine dönştürür.
 /// [BackupModel] zaten doğrulanmış olduğundan `BackupCodec.encode` kullanılır.
 String jsonEncodeModel(BackupModel model) => BackupCodec.encode(
-      model.entries,
-      drafts: model.drafts,
-      trash: model.trash,
-      exportedAt: model.exportedAt,
-    );
+  model.entries,
+  drafts: model.drafts,
+  trash: model.trash,
+  exportedAt: model.exportedAt,
+);
 
 /// Vite `BackupActions.jsx` — ayarlar adasındaki üç eylem düğmesi.
 class BackupActionsSection extends StatefulWidget {
@@ -630,7 +634,8 @@ class _BackupActionsSectionState extends State<BackupActionsSection> {
     final DateTime local = parsed.toLocal();
     String two(int value) => value.toString().padLeft(2, '0');
     setState(() {
-      _lastBackup = '${local.year}-${two(local.month)}-${two(local.day)} '
+      _lastBackup =
+          '${local.year}-${two(local.month)}-${two(local.day)} '
           '${two(local.hour)}:${two(local.minute)}';
     });
   }
@@ -643,8 +648,15 @@ class _BackupActionsSectionState extends State<BackupActionsSection> {
     if (mode == BackupMode.review || mode == BackupMode.unlock) {
       try {
         picked = await widget.files.pick();
-      } catch (_) {
-        if (mounted) setState(() => _busy = false);
+      } catch (error) {
+        if (mounted) {
+          setState(() => _busy = false);
+          widget.onMessage(
+            error is BackupTooLargeException
+                ? widget.backup.tooLarge
+                : widget.backup.invalid,
+          );
+        }
         return;
       }
       if (picked == null) {
@@ -745,11 +757,7 @@ class _BackupActionsSectionState extends State<BackupActionsSection> {
         const SizedBox(height: 6),
         Text(
           widget.backup.compatibility,
-          style: TextStyle(
-            color: t.secondaryText,
-            fontSize: 11.5,
-            height: 1.5,
-          ),
+          style: TextStyle(color: t.secondaryText, fontSize: 11.5, height: 1.5),
         ),
         if (_lastBackup != null) ...<Widget>[
           const SizedBox(height: 4),
@@ -797,7 +805,8 @@ class _BackupActionsSectionState extends State<BackupActionsSection> {
           onTap: _busy ? null : onTap,
           child: Container(
             constraints: const BoxConstraints(
-                minHeight: MemoriaGeometry.minimumTouchTarget),
+              minHeight: MemoriaGeometry.minimumTouchTarget,
+            ),
             padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 4),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(_radiusSm),

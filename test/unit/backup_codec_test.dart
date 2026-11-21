@@ -15,26 +15,32 @@ JournalEntry _entry(String id, String time, String text) =>
 void main() {
   group('v120 yedek biçimleri', () {
     test('memoria-full v1 — entries, drafts ve trash okunuyor', () {
-      final BackupModel backup =
-          BackupCodec.decode(_fixture('memoria_full_v1.json'));
+      final BackupModel backup = BackupCodec.decode(
+        _fixture('memoria_full_v1.json'),
+      );
 
       expect(backup.format, 'memoria-full');
       expect(backup.version, 1);
       expect(backup.entries['2026-11-18']!.length, 2);
       // v120'de id sayı olabilir; metne çevrilmelidir.
       expect(backup.entries['2026-11-18']!.first.id, '101');
+      expect(backup.entries['2026-11-18']!.first.tags, <String>[
+        'iş',
+        'öncelik',
+      ]);
       expect(
-          backup.entries['2026-11-18']!.first.tags, <String>['iş', 'öncelik']);
-      expect(backup.entries['2026-11-18']!.last.image,
-          'data:image/png;base64,iVBORw0KGgo=');
+        backup.entries['2026-11-18']!.last.image,
+        'data:image/png;base64,iVBORw0KGgo=',
+      );
       expect(backup.drafts['2026-11-20']!.text, 'Yarın taslağı');
       expect(backup.trash.single.trashId, 't1');
       expect(backup.trash.single.entry.text, 'Silinen not');
     });
 
     test('memoria v2 — yalnızca entries okunuyor', () {
-      final BackupModel backup =
-          BackupCodec.decode(_fixture('memoria_v2.json'));
+      final BackupModel backup = BackupCodec.decode(
+        _fixture('memoria_v2.json'),
+      );
       expect(backup.format, 'memoria');
       expect(backup.version, 2);
       expect(backup.entries['2026-11-18']!.single.text, 'Eski yedek notu');
@@ -43,16 +49,15 @@ void main() {
     });
 
     test('en eski düz entries haritası okunuyor', () {
-      final BackupModel backup =
-          BackupCodec.decode(_fixture('legacy_entries.json'));
+      final BackupModel backup = BackupCodec.decode(
+        _fixture('legacy_entries.json'),
+      );
       expect(backup.entries['2026-11-18']!.single.id, 'raw-1');
     });
 
     test('encode → decode turu veriyi koruyor', () {
       final String content = BackupCodec.encode(<String, List<JournalEntry>>{
-        '2026-11-18': <JournalEntry>[
-          _entry('a', '12:00', 'Merhaba'),
-        ],
+        '2026-11-18': <JournalEntry>[_entry('a', '12:00', 'Merhaba')],
       });
       final BackupModel decoded = BackupCodec.decode(content);
       expect(decoded.format, 'memoria-full');
@@ -77,19 +82,22 @@ void main() {
       );
       expect(
         () => BackupCodec.decode(
-            '{"2026-11-18":[{"time":"10:00","text":"x","color":"sage"}]}'),
+          '{"2026-11-18":[{"time":"10:00","text":"x","color":"sage"}]}',
+        ),
         throwsA(isA<InvalidBackupException>()),
       );
       expect(
         () => BackupCodec.decode(
-            '{"2026-11-18":[{"time":"10:00","text":"x","image":"http://a"}]}'),
+          '{"2026-11-18":[{"time":"10:00","text":"x","image":"http://a"}]}',
+        ),
         throwsA(isA<InvalidBackupException>()),
       );
       expect(
         () => BackupCodec.decode(
-            '{"2026-11-18":[{"time":"10:00","text":"x","tags":['
-            '${List<String>.filled(21, '"t"').join(',')}'
-            ']}]}'),
+          '{"2026-11-18":[{"time":"10:00","text":"x","tags":['
+          '${List<String>.filled(21, '"t"').join(',')}'
+          ']}]}',
+        ),
         throwsA(isA<InvalidBackupException>()),
       );
     });

@@ -30,10 +30,9 @@ void main() {
   });
 
   test('mevcut kullanıcının nezaket süresi geçmiş sayılır', () async {
-    final InMemoryPreferencesStore prefs =
-        InMemoryPreferencesStore(<String, String>{
-      'diary_entries': '[]',
-    });
+    final InMemoryPreferencesStore prefs = InMemoryPreferencesStore(
+      <String, String>{'diary_entries': '[]'},
+    );
     final AdTiming timing = AdTiming(prefs, now: () => now);
 
     await timing.ensureInstallTimeRecorded();

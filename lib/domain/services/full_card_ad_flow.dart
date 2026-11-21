@@ -31,13 +31,12 @@ class FullCardAdMotion {
     double? progress,
     bool? settling,
     int? duration,
-  }) =>
-      FullCardAdMotion(
-        direction: direction ?? this.direction,
-        progress: progress ?? this.progress,
-        settling: settling ?? this.settling,
-        duration: duration ?? this.duration,
-      );
+  }) => FullCardAdMotion(
+    direction: direction ?? this.direction,
+    progress: progress ?? this.progress,
+    settling: settling ?? this.settling,
+    duration: duration ?? this.duration,
+  );
 }
 
 /// Vite `useFullCardAdFlow` dönüş değerinin Dart karşılığı.
@@ -77,15 +76,14 @@ class FullCardAdFlowState {
     bool? active,
     FullCardAdMotion? motion,
     bool clearMotion = false,
-  }) =>
-      FullCardAdFlowState(
-        slotId: slotId ?? this.slotId,
-        fromKey: fromKey ?? this.fromKey,
-        toKey: toKey ?? this.toKey,
-        direction: direction ?? this.direction,
-        active: active ?? this.active,
-        motion: clearMotion ? null : motion ?? this.motion,
-      );
+  }) => FullCardAdFlowState(
+    slotId: slotId ?? this.slotId,
+    fromKey: fromKey ?? this.fromKey,
+    toKey: toKey ?? this.toKey,
+    direction: direction ?? this.direction,
+    active: active ?? this.active,
+    motion: clearMotion ? null : motion ?? this.motion,
+  );
 }
 
 String _addYears(String key, int years) {
@@ -103,10 +101,10 @@ class FullCardAdFlow {
     bool? isAndroid,
     String Function()? localDay,
     DateTime Function()? now,
-  })  : _isAndroid =
-            isAndroid ?? defaultTargetPlatform == TargetPlatform.android,
-        _localDay = localDay ?? JournalDateUtils.todayKey,
-        _now = now ?? DateTime.now {
+  }) : _isAndroid =
+           isAndroid ?? defaultTargetPlatform == TargetPlatform.android,
+       _localDay = localDay ?? JournalDateUtils.todayKey,
+       _now = now ?? DateTime.now {
     _timing = AdTiming(preferences, now: _now);
     _nativeSub = ads.nativeEvents.listen(_onNativeEvent);
   }
@@ -195,8 +193,10 @@ class FullCardAdFlow {
     if (_disposed || !_eligible) return;
     _started = true;
     _warmupTimer?.cancel();
-    _warmupTimer =
-        Timer(AppConstants.nativeWarmup, () => unawaited(_prepare()));
+    _warmupTimer = Timer(
+      AppConstants.nativeWarmup,
+      () => unawaited(_prepare()),
+    );
   }
 
   Future<void> setStyle(AdNativeStyle style) async {
@@ -337,10 +337,10 @@ class FullCardAdFlow {
         active: true,
       );
       _bump();
-      await diagnostics.record('requested', details: <String, Object?>{
-        'slotId': _slotId,
-        'direction': direction,
-      });
+      await diagnostics.record(
+        'requested',
+        details: <String, Object?>{'slotId': _slotId, 'direction': direction},
+      );
       return true;
     } finally {
       _navigationPending = false;
@@ -364,8 +364,13 @@ class FullCardAdFlow {
     final FullCardAdFlowState? flow = state.value;
     if (flow == null || !flow.active || flow.slotId != id) return;
     if (action == 'dismiss') {
-      unawaited(close(
-          direction: direction ?? 'forward', commit: true, settled: settled));
+      unawaited(
+        close(
+          direction: direction ?? 'forward',
+          commit: true,
+          settled: settled,
+        ),
+      );
       return;
     }
     if (action != 'start' && action != 'move' && action != 'settle') return;
@@ -379,13 +384,13 @@ class FullCardAdFlow {
     final double clamped = progress < 0
         ? 0
         : progress > 1
-            ? 1
-            : progress;
+        ? 1
+        : progress;
     final int clampedDuration = duration < 0
         ? 0
         : duration > 400
-            ? 400
-            : duration;
+        ? 400
+        : duration;
     final FullCardAdMotion motion = action == 'start'
         ? FullCardAdMotion(
             direction: dir,
@@ -394,20 +399,20 @@ class FullCardAdFlow {
             duration: 0,
           )
         : action == 'settle'
-            ? FullCardAdMotion(
-                direction: dir,
-                progress: finish ? 1 : 0,
-                settling: true,
-                duration: clampedDuration,
-              )
-            : (flow.motion ??
-                    FullCardAdMotion(
-                      direction: dir,
-                      progress: 0,
-                      settling: false,
-                      duration: 0,
-                    ))
-                .copyWith(
+        ? FullCardAdMotion(
+            direction: dir,
+            progress: finish ? 1 : 0,
+            settling: true,
+            duration: clampedDuration,
+          )
+        : (flow.motion ??
+                  FullCardAdMotion(
+                    direction: dir,
+                    progress: 0,
+                    settling: false,
+                    duration: 0,
+                  ))
+              .copyWith(
                 direction: dir,
                 progress: clamped,
                 settling: false,
@@ -452,20 +457,22 @@ class FullCardAdFlow {
     state.value = flow.copyWith(active: false);
     ads.releaseNativeView(AdNativePlacement.homeNative, flow.slotId);
     if (canCommit) {
-      final String axis =
-          direction == 'up' || direction == 'down' ? 'vertical' : 'horizontal';
+      final String axis = direction == 'up' || direction == 'down'
+          ? 'vertical'
+          : 'horizontal';
       onCommit(nextKey, axis);
-      unawaited(_onDayVisited(
-        fromKey: flow.fromKey,
-        toKey: nextKey,
-        axis: axis,
-      ));
+      unawaited(
+        _onDayVisited(fromKey: flow.fromKey, toKey: nextKey, axis: axis),
+      );
     }
-    await diagnostics.record('closed', details: <String, Object?>{
-      'committed': canCommit,
-      'settled': settled,
-      'direction': direction,
-    });
+    await diagnostics.record(
+      'closed',
+      details: <String, Object?>{
+        'committed': canCommit,
+        'settled': settled,
+        'direction': direction,
+      },
+    );
     state.value = null;
     _bump();
     _rotateSlot();
@@ -488,13 +495,23 @@ class FullCardAdFlow {
     required String toKey,
     required String axis,
   }) async {
-    _cadence = visitDay(_seededCadence(),
-        day: _today, from: fromKey, to: toKey, axis: axis);
+    _cadence = visitDay(
+      _seededCadence(),
+      day: _today,
+      from: fromKey,
+      to: toKey,
+      axis: axis,
+    );
     for (final MapEntry<String, FullCardCadence> entry
         in _presentations.entries) {
       if (entry.value.day == _today) {
-        _presentations[entry.key] = visitDay(entry.value,
-            day: _today, from: fromKey, to: toKey, axis: axis);
+        _presentations[entry.key] = visitDay(
+          entry.value,
+          day: _today,
+          from: fromKey,
+          to: toKey,
+          axis: axis,
+        );
       }
     }
     await _saveCadence();

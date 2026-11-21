@@ -11,18 +11,20 @@ import '../constants/crypto_constants.dart';
 /// Saklama biçimi: `pbkdf2:<base64(salt)>:<base64(hash)>`.
 class PinHasher {
   PinHasher({Pbkdf2? algorithm})
-      : _algorithm = algorithm ??
-            Pbkdf2(
-              macAlgorithm: Hmac.sha256(),
-              iterations: CryptoConstants.pinIterations,
-              bits: CryptoConstants.pinKeyBits,
-            );
+    : _algorithm =
+          algorithm ??
+          Pbkdf2(
+            macAlgorithm: Hmac.sha256(),
+            iterations: CryptoConstants.pinIterations,
+            bits: CryptoConstants.pinKeyBits,
+          );
 
   final Pbkdf2 _algorithm;
 
   Future<String> hash(String pin, {List<int>? salt}) async {
     final Random random = Random.secure();
-    final List<int> usedSalt = salt ??
+    final List<int> usedSalt =
+        salt ??
         List<int>.generate(
           CryptoConstants.pinSaltBytes,
           (int _) => random.nextInt(256),

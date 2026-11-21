@@ -67,6 +67,29 @@ class BackupCodec {
     'purple',
   };
 
+  /// Exact UTF-8 byte count without allocating a second copy of the journal.
+  static int utf8Size(String value) {
+    int bytes = 0;
+    for (int i = 0; i < value.length; i++) {
+      final int unit = value.codeUnitAt(i);
+      if (unit < 0x80) {
+        bytes++;
+      } else if (unit < 0x800) {
+        bytes += 2;
+      } else if (unit >= 0xD800 &&
+          unit <= 0xDBFF &&
+          i + 1 < value.length &&
+          value.codeUnitAt(i + 1) >= 0xDC00 &&
+          value.codeUnitAt(i + 1) <= 0xDFFF) {
+        bytes += 4;
+        i++;
+      } else {
+        bytes += 3;
+      }
+    }
+    return bytes;
+  }
+
   // ---------------------------------------------------------------- encode
 
   static String encode(
@@ -85,7 +108,7 @@ class BackupCodec {
       exportedAt: exportedAt,
     );
     final String content = jsonEncode(model.toJson());
-    if (utf8.encode(content).length > (sizeLimit ?? maxBytes)) {
+    if (utf8Size(content) > (sizeLimit ?? maxBytes)) {
       throw const BackupTooLargeException();
     }
     return content;
@@ -94,7 +117,7 @@ class BackupCodec {
   // ---------------------------------------------------------------- decode
 
   static BackupModel decode(String content, {int? sizeLimit}) {
-    if (utf8.encode(content).length > (sizeLimit ?? maxBytes)) {
+    if (utf8Size(content) > (sizeLimit ?? maxBytes)) {
       throw const BackupTooLargeException();
     }
     final Object? parsed;
@@ -190,15 +213,15 @@ class BackupCodec {
       _validateEntries(jsonDecode(content));
 
   /// Şifresi çözülmüş tek bir günün JSON listesini doğrular.
-  static List<JournalEntry> decodeDayEntries(
-    String dateKey,
-    String content,
-  ) {
+  static List<JournalEntry> decodeDayEntries(String dateKey, String content) =>
+      validateDayEntries(dateKey, jsonDecode(content));
+
+  static List<JournalEntry> validateDayEntries(String dateKey, Object? value) {
     if (!validDateKey(dateKey)) {
       throw InvalidBackupException('Invalid date: $dateKey');
     }
     final JournalEntries parsed = _validateEntries(<String, dynamic>{
-      dateKey: jsonDecode(content),
+      dateKey: value,
     });
     return parsed[dateKey] ?? <JournalEntry>[];
   }
@@ -289,9 +312,7 @@ class BackupCodec {
     var conflicts = 0;
 
     incoming.forEach((String date, List<JournalEntry> list) {
-      final List<JournalEntry> merged = <JournalEntry>[
-        ...?entries[date],
-      ];
+      final List<JournalEntry> merged = <JournalEntry>[...?entries[date]];
       for (final JournalEntry item in list) {
         JournalEntry? sameId;
         for (final JournalEntry candidate in merged) {
@@ -300,21 +321,24 @@ class BackupCodec {
             break;
           }
         }
-        final bool sameContent = (sameId != null && sameId.sameContent(item)) ||
+        final bool sameContent =
+            (sameId != null && sameId.sameContent(item)) ||
             merged.any((JournalEntry candidate) => candidate.sameContent(item));
         if (sameId != null && sameContent) {
           duplicates++;
           continue;
         }
-        final JournalEntry entry =
-            sameId != null ? item.copyWith(id: _uuid.v4()) : item;
+        final JournalEntry entry = sameId != null
+            ? item.copyWith(id: _uuid.v4())
+            : item;
         if (sameId != null) conflicts++;
         merged.add(entry);
         count++;
       }
       if (merged.isNotEmpty) {
-        merged
-            .sort((JournalEntry a, JournalEntry b) => a.time.compareTo(b.time));
+        merged.sort(
+          (JournalEntry a, JournalEntry b) => a.time.compareTo(b.time),
+        );
         entries[date] = merged;
       }
     });
@@ -358,13 +382,15 @@ class BackupCodec {
           text: draft.text,
           image: draft.image,
         );
-        final bool alreadyThere = trash.any((TrashItem item) =>
-            item.dateKey == date &&
-            item.entry.id == 'restored-draft' &&
-            _sameDraft(
-              DraftModel(text: item.entry.text, image: item.entry.image),
-              DraftModel(text: draft.text, image: draft.image),
-            ));
+        final bool alreadyThere = trash.any(
+          (TrashItem item) =>
+              item.dateKey == date &&
+              item.entry.id == 'restored-draft' &&
+              _sameDraft(
+                DraftModel(text: item.entry.text, image: item.entry.image),
+                DraftModel(text: draft.text, image: draft.image),
+              ),
+        );
         if (!alreadyThere) {
           trash.add(
             TrashItem(
@@ -388,9 +414,11 @@ class BackupCodec {
       } else if (trash[sameIndex].dateKey != item.dateKey ||
           trash[sameIndex].entry.toJson().toString() !=
               item.entry.toJson().toString()) {
-        final bool exists = trash.any((TrashItem old) =>
-            old.dateKey == item.dateKey &&
-            old.entry.toJson().toString() == item.entry.toJson().toString());
+        final bool exists = trash.any(
+          (TrashItem old) =>
+              old.dateKey == item.dateKey &&
+              old.entry.toJson().toString() == item.entry.toJson().toString(),
+        );
         if (!exists) {
           trash.add(
             TrashItem(

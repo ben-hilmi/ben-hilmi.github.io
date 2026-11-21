@@ -32,15 +32,13 @@ class ReviewState {
   @override
   int get hashCode => Object.hash(count, done);
 
-  ReviewState copyWith({int? count, bool? done}) => ReviewState(
-        count: count ?? this.count,
-        done: done ?? this.done,
-      );
+  ReviewState copyWith({int? count, bool? done}) =>
+      ReviewState(count: count ?? this.count, done: done ?? this.done);
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'count': count,
-        'done': done,
-      };
+    'count': count,
+    'done': done,
+  };
 
   String get raw => jsonEncode(toJson());
 

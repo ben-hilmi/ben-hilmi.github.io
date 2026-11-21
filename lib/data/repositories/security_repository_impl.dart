@@ -56,8 +56,8 @@ class SecurityRepositoryImpl implements SecurityRepository {
     required this.biometrics,
     PinHasher? hasher,
     DateTime Function()? now,
-  })  : _hasher = hasher ?? PinHasher(),
-        _now = now ?? DateTime.now;
+  }) : _hasher = hasher ?? PinHasher(),
+       _now = now ?? DateTime.now;
 
   final PreferencesStore preferences;
   final BiometricAuthenticator biometrics;
@@ -80,8 +80,9 @@ class SecurityRepositoryImpl implements SecurityRepository {
       }
     }
     _attempts = int.tryParse(attempts ?? '') ?? 0;
-    final String? timeout =
-        await preferences.read(AppConstants.prefLockTimeout);
+    final String? timeout = await preferences.read(
+      AppConstants.prefLockTimeout,
+    );
     _lockTimeout = _parseTimeout(timeout);
   }
 
@@ -190,7 +191,9 @@ class SecurityRepositoryImpl implements SecurityRepository {
   Future<void> setLockTimeout(Duration duration) async {
     _lockTimeout = duration;
     await preferences.write(
-        AppConstants.prefLockTimeout, duration.inMilliseconds.toString());
+      AppConstants.prefLockTimeout,
+      duration.inMilliseconds.toString(),
+    );
   }
 
   @override

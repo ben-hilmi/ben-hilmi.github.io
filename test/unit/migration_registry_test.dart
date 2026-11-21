@@ -35,11 +35,14 @@ void main() {
   test('başarılı adımlar bir kez çalışır', () async {
     final InMemoryPreferencesStore prefs = InMemoryPreferencesStore();
     final _CountingStep step = _CountingStep(MigrationStatus.migrated);
-    final MigrationRegistry registry =
-        MigrationRegistry(prefs, <MigrationStep>[step]);
+    final MigrationRegistry registry = MigrationRegistry(prefs, <MigrationStep>[
+      step,
+    ]);
 
     expect(
-        (await registry.runPending()).single.status, MigrationStatus.migrated);
+      (await registry.runPending()).single.status,
+      MigrationStatus.migrated,
+    );
     await registry.runPending();
 
     expect(step.calls, 1);
@@ -49,8 +52,9 @@ void main() {
   test('başarısız adım bayrak yazmaz ve tekrar denenir', () async {
     final InMemoryPreferencesStore prefs = InMemoryPreferencesStore();
     final _CountingStep step = _CountingStep(MigrationStatus.failed);
-    final MigrationRegistry registry =
-        MigrationRegistry(prefs, <MigrationStep>[step]);
+    final MigrationRegistry registry = MigrationRegistry(prefs, <MigrationStep>[
+      step,
+    ]);
 
     await registry.runPending();
     await registry.runPending();
@@ -69,10 +73,10 @@ void main() {
       MigrationStatus.alreadyDone,
       id: 'second',
     );
-    final MigrationRegistry registry = MigrationRegistry(
-      prefs,
-      <MigrationStep>[first, second],
-    );
+    final MigrationRegistry registry = MigrationRegistry(prefs, <MigrationStep>[
+      first,
+      second,
+    ]);
 
     final List<MigrationResult> results = await registry.runPending();
 
@@ -83,19 +87,16 @@ void main() {
 
   test('legacy adım mevcut v120 bayrağını kullanır', () async {
     final InMemoryPreferencesStore prefs = InMemoryPreferencesStore();
-    final MigrationRegistry registry = MigrationRegistry(
-      prefs,
-      <MigrationStep>[
-        LegacyMigrationStep(
-          LegacyMigrationService(
-            bridge: _EmptyBridge(),
-            preferences: prefs,
-            dayStore: _EmptyDayStore(),
-            keyManager: KeyManager(InMemoryKeyStore()),
-          ),
+    final MigrationRegistry registry = MigrationRegistry(prefs, <MigrationStep>[
+      LegacyMigrationStep(
+        LegacyMigrationService(
+          bridge: _EmptyBridge(),
+          preferences: prefs,
+          dayStore: _EmptyDayStore(),
+          keyManager: KeyManager(InMemoryKeyStore()),
         ),
-      ],
-    );
+      ),
+    ]);
 
     final List<MigrationResult> results = await registry.runPending();
 

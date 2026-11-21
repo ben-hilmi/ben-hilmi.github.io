@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/constants/memoria_geometry.dart';
 import '../../core/constants/theme_extras.dart';
@@ -63,8 +63,9 @@ class _SearchModalState extends State<SearchModal> {
   /// `source.runes.toList()` çağrısı yapılmaz.
   static const String _asciiFold = 'aaaaaceeeeiiiinooooosuuuyy';
   static const String _accentedSource = 'àáâãäåçèéêëìíîïñòóôõöùúûüýÿ';
-  static final List<int> _sourceRunes =
-      _accentedSource.runes.toList(growable: false);
+  static final List<int> _sourceRunes = _accentedSource.runes.toList(
+    growable: false,
+  );
 
   final TextEditingController _controller = TextEditingController();
   final FocusNode _focus = FocusNode();
@@ -97,12 +98,14 @@ class _SearchModalState extends State<SearchModal> {
     for (final MapEntry<String, List<JournalEntry>> day
         in widget.entries.entries) {
       for (final JournalEntry entry in day.value) {
-        index.add(_IndexedEntry(
-          _SearchResult(day.key, entry),
-          _normalize(entry.text),
-          _normalize(entry.mood ?? ''),
-          index.length,
-        ));
+        index.add(
+          _IndexedEntry(
+            _SearchResult(day.key, entry),
+            _normalize(entry.text),
+            _normalize(entry.mood ?? ''),
+            index.length,
+          ),
+        );
       }
     }
     index.sort((_IndexedEntry a, _IndexedEntry b) {
@@ -160,14 +163,16 @@ class _SearchModalState extends State<SearchModal> {
       if (index > cursor) {
         spans.add(TextSpan(text: text.substring(cursor, index)));
       }
-      spans.add(TextSpan(
-        text: text.substring(index, index + needle.length),
-        style: TextStyle(
-          color: widget.tokens.foreground,
-          backgroundColor: widget.tokens.accentSoft,
-          fontWeight: FontWeight.w700,
+      spans.add(
+        TextSpan(
+          text: text.substring(index, index + needle.length),
+          style: TextStyle(
+            color: widget.tokens.foreground,
+            backgroundColor: widget.tokens.accentSoft,
+            fontWeight: FontWeight.w700,
+          ),
         ),
-      ));
+      );
       cursor = index + needle.length;
     }
     if (cursor < text.length) spans.add(TextSpan(text: text.substring(cursor)));
@@ -242,8 +247,10 @@ class _SearchModalState extends State<SearchModal> {
             prefixIcon: Icon(Icons.search_rounded, color: t.secondaryText),
             filled: true,
             fillColor: t.extras.modalInputBg,
-            contentPadding:
-                const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 14,
+            ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(
                 MemoriaGeometry.modalRadiusCompact * .7,
@@ -282,99 +289,100 @@ class _SearchModalState extends State<SearchModal> {
                   ),
                 )
               : results.isEmpty
-                  ? Semantics(
-                      key: const ValueKey<String>('search_state_no_result'),
-                      liveRegion: true,
-                      container: true,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 28),
-                        child: Text(
-                          s.searchNoResult(query.trim()),
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: t.secondaryText,
-                            fontFamily: 'Outfit',
-                            fontSize: 13,
+              ? Semantics(
+                  key: const ValueKey<String>('search_state_no_result'),
+                  liveRegion: true,
+                  container: true,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 28),
+                    child: Text(
+                      s.searchNoResult(query.trim()),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: t.secondaryText,
+                        fontFamily: 'Outfit',
+                        fontSize: 13,
+                      ),
+                    ),
+                  ),
+                )
+              : ConstrainedBox(
+                  key: ValueKey<String>('search_results_${results.length}'),
+                  constraints: BoxConstraints(
+                    maxHeight: MediaQuery.sizeOf(context).height * 0.6,
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      Semantics(
+                        liveRegion: true,
+                        container: true,
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Text(
+                            s.notesCount(results.length),
+                            style: TextStyle(
+                              color: t.secondaryText,
+                              fontFamily: 'Outfit',
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                            ),
                           ),
                         ),
                       ),
-                    )
-                  : ConstrainedBox(
-                      key: ValueKey<String>('search_results_${results.length}'),
-                      constraints: BoxConstraints(
-                        maxHeight: MediaQuery.sizeOf(context).height * 0.6,
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: <Widget>[
-                          Semantics(
-                            liveRegion: true,
-                            container: true,
-                            child: Padding(
-                              padding: const EdgeInsets.only(bottom: 8),
-                              child: Text(
-                                s.notesCount(results.length),
-                                style: TextStyle(
-                                  color: t.secondaryText,
-                                  fontFamily: 'Outfit',
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w500,
+                      Flexible(
+                        child: ListView.separated(
+                          shrinkWrap: true,
+                          key: const Key('search_results'),
+                          itemCount: results.length < _limit
+                              ? results.length
+                              : _limit + 1,
+                          separatorBuilder: (_, _) =>
+                              const SizedBox(height: 8),
+                          itemBuilder: (BuildContext context, int index) {
+                            if (index == _limit) {
+                              return SizedBox(
+                                height: MemoriaGeometry.minimumTouchTarget,
+                                child: Center(
+                                  child: TextButton(
+                                    key: const Key('search_load_more'),
+                                    onPressed: () {
+                                      MemoriaFeedback.selection();
+                                      setState(() => _limit += _pageSize);
+                                    },
+                                    child: Text(s.loadMore),
+                                  ),
                                 ),
-                              ),
-                            ),
-                          ),
-                          Flexible(
-                            child: ListView.separated(
-                              shrinkWrap: true,
-                              key: const Key('search_results'),
-                              itemCount: results.length < _limit
-                                  ? results.length
-                                  : _limit + 1,
-                              separatorBuilder: (_, __) =>
-                                  const SizedBox(height: 8),
-                              itemBuilder: (BuildContext context, int index) {
-                                if (index == _limit) {
-                                  return SizedBox(
-                                    height: MemoriaGeometry.minimumTouchTarget,
-                                    child: Center(
-                                      child: TextButton(
-                                        key: const Key('search_load_more'),
-                                        onPressed: () {
-                                          MemoriaFeedback.selection();
-                                          setState(() => _limit += _pageSize);
-                                        },
-                                        child: Text(s.loadMore),
-                                      ),
-                                    ),
-                                  );
-                                }
-                                final _IndexedEntry result = results[index];
-                                final DateTime date = JournalDateUtils.parse(
-                                    result.result.dateKey);
-                                final String label =
-                                    '${DateLabels.monthName(date.month, widget.language)} '
-                                    '${date.day}, ${date.year}';
-                                return _ResultTile(
-                                  dateKey: result.result.dateKey,
-                                  label: label,
-                                  time: result.result.entry.time,
-                                  spans: _highlight(result, needle),
-                                  tokens: t,
-                                  onTap: () {
-                                    MemoriaFeedback.light();
-                                    widget
-                                        .onSelectedDate(result.result.dateKey);
-                                    Navigator.of(context)
-                                        .pop(result.result.dateKey);
-                                  },
-                                );
+                              );
+                            }
+                            final _IndexedEntry result = results[index];
+                            final DateTime date = JournalDateUtils.parse(
+                              result.result.dateKey,
+                            );
+                            final String label =
+                                '${DateLabels.monthName(date.month, widget.language)} '
+                                '${date.day}, ${date.year}';
+                            return _ResultTile(
+                              dateKey: result.result.dateKey,
+                              label: label,
+                              time: result.result.entry.time,
+                              spans: _highlight(result, needle),
+                              tokens: t,
+                              onTap: () {
+                                MemoriaFeedback.light();
+                                widget.onSelectedDate(result.result.dateKey);
+                                Navigator.of(
+                                  context,
+                                ).pop(result.result.dateKey);
                               },
-                            ),
-                          ),
-                        ],
+                            );
+                          },
+                        ),
                       ),
-                    ),
+                    ],
+                  ),
+                ),
         ),
       ],
     );
@@ -435,7 +443,7 @@ class _ResultTile extends StatelessWidget {
                 border: Border.all(color: tokens.extras.cardHeaderBorder),
                 boxShadow: <BoxShadow>[
                   BoxShadow(
-                    color: tokens.cardShadow.withOpacity(.35),
+                    color: tokens.cardShadow.withValues(alpha: .35),
                     blurRadius: 8,
                     offset: const Offset(0, 2),
                   ),
@@ -495,3 +503,4 @@ class _ResultTile extends StatelessWidget {
     );
   }
 }
+

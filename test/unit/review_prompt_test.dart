@@ -7,7 +7,9 @@ void main() {
   group('ReviewState', () {
     test('varsayılan durum boş sayaç ve done=false', () {
       expect(
-          ReviewState.fromRaw(null), const ReviewState(count: 0, done: false));
+        ReviewState.fromRaw(null),
+        const ReviewState(count: 0, done: false),
+      );
       expect(
         ReviewState.fromRaw('bozuk json'),
         const ReviewState(count: 0, done: false),
@@ -50,8 +52,9 @@ void main() {
     });
 
     test('sayısal count string ise 0 kabul edilir', () {
-      final ReviewState state =
-          ReviewState.fromRaw('{"count":"7","done":"true"}');
+      final ReviewState state = ReviewState.fromRaw(
+        '{"count":"7","done":"true"}',
+      );
       expect(state.count, 0);
       expect(state.done, isFalse);
     });

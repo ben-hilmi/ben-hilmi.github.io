@@ -2,7 +2,9 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:ui' show ImageFilter;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../domain/repositories/journal_repository.dart';
 
 import '../../core/constants/memoria_geometry.dart';
 import '../../core/utils/motion.dart';
@@ -20,6 +22,8 @@ class StorageErrorNotice extends StatelessWidget {
     required this.message,
     required this.retryLabel,
     required this.onRetry,
+    this.recoveryLabel,
+    this.onRecovery,
   });
 
   final Color backgroundColor;
@@ -28,18 +32,21 @@ class StorageErrorNotice extends StatelessWidget {
   final String message;
   final String retryLabel;
   final VoidCallback onRetry;
+  final String? recoveryLabel;
+  final VoidCallback? onRecovery;
 
   @override
   Widget build(BuildContext context) {
-    final double width = MediaQuery.sizeOf(context).width *
-                MemoriaGeometry.noticeWidthFraction <
+    final double width =
+        MediaQuery.sizeOf(context).width * MemoriaGeometry.noticeWidthFraction <
             MemoriaGeometry.noticeMaxWidth
         ? MediaQuery.sizeOf(context).width * MemoriaGeometry.noticeWidthFraction
         : MemoriaGeometry.noticeMaxWidth;
     return Positioned(
       left: 0,
       right: 0,
-      bottom: MediaQuery.paddingOf(context).bottom +
+      bottom:
+          MediaQuery.paddingOf(context).bottom +
           MemoriaGeometry.noticeBottomInset,
       child: Center(
         child: Semantics(
@@ -52,12 +59,13 @@ class StorageErrorNotice extends StatelessWidget {
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
               color: backgroundColor,
-              borderRadius:
-                  BorderRadius.circular(MemoriaGeometry.modalRadiusCompact),
-              border: Border.all(color: textColor.withOpacity(0.12)),
+              borderRadius: BorderRadius.circular(
+                MemoriaGeometry.modalRadiusCompact,
+              ),
+              border: Border.all(color: textColor.withValues(alpha: 0.12)),
               boxShadow: <BoxShadow>[
                 BoxShadow(
-                  color: backgroundColor.withOpacity(0.55),
+                  color: backgroundColor.withValues(alpha: 0.55),
                   blurRadius: MemoriaGeometry.modalRadius,
                   offset: const Offset(0, 10),
                 ),
@@ -69,10 +77,21 @@ class StorageErrorNotice extends StatelessWidget {
               children: <Widget>[
                 Text(
                   message,
-                  style:
-                      TextStyle(color: textColor, fontSize: 13, height: 1.45),
+                  style: TextStyle(
+                    color: textColor,
+                    fontSize: 13,
+                    height: 1.45,
+                  ),
                 ),
                 const SizedBox(height: 8),
+                if (onRecovery != null && recoveryLabel != null)
+                  TextButton(
+                    onPressed: onRecovery,
+                    child: Text(
+                      recoveryLabel!,
+                      style: TextStyle(color: buttonColor),
+                    ),
+                  ),
                 Align(
                   alignment: Alignment.centerRight,
                   child: Semantics(
@@ -106,7 +125,16 @@ class StorageErrorNotice extends StatelessWidget {
 
 /// Vite `setLightboxImg(entry.image)` akışı: verilen data URL'i tam ekran
 /// lightbox olarak en üst overlay katmanına yerleştirir.
-void showImageLightbox(BuildContext context, String data) {
+Future<void> showImageLightbox(BuildContext context, String data) async {
+  final JournalRepository? repository = context.read<JournalRepository?>();
+  if (repository is PhotoJournalRepository) {
+    try {
+      data = await repository.resolvePhoto(data);
+    } on Object {
+      data = '';
+    }
+  }
+  if (!context.mounted) return;
   final OverlayState overlay = Overlay.of(context, rootOverlay: true);
   late OverlayEntry entry;
   entry = OverlayEntry(
@@ -160,7 +188,7 @@ class _ImageLightboxState extends State<ImageLightbox> {
       _controller.value = Matrix4.identity();
       _zoomed = false;
     } else {
-      _controller.value = Matrix4.identity()..scale(2.5);
+      _controller.value = Matrix4.identity()..scaleByDouble(2.5, 2.5, 1.0, 1.0);
       _zoomed = true;
     }
   }
@@ -168,9 +196,9 @@ class _ImageLightboxState extends State<ImageLightbox> {
   @override
   Widget build(BuildContext context) {
     final Uint8List? bytes = _decode(widget.data);
-    final Color scrim = const Color(0xFF000000).withOpacity(0.82);
-    final Color glassFill = const Color(0xFFFFFFFF).withOpacity(0.14);
-    final Color glassBorder = const Color(0xFFFFFFFF).withOpacity(0.24);
+    final Color scrim = const Color(0xFF000000).withValues(alpha: 0.82);
+    final Color glassFill = const Color(0xFFFFFFFF).withValues(alpha: 0.14);
+    final Color glassBorder = const Color(0xFFFFFFFF).withValues(alpha: 0.24);
     return Material(
       color: const Color(0x00000000),
       child: TweenAnimationBuilder<double>(
@@ -216,7 +244,7 @@ class _ImageLightboxState extends State<ImageLightbox> {
                             child: Image.memory(
                               bytes,
                               fit: BoxFit.contain,
-                              errorBuilder: (_, __, ___) => Center(
+                              errorBuilder: (_, _, _) => Center(
                                 child: Icon(
                                   Icons.broken_image_outlined,
                                   size: 48,

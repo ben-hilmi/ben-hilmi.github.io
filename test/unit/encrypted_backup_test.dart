@@ -14,10 +14,10 @@ void main() {
   const languages = <String>['tr', 'en', 'de', 'ja', 'ko', 'zh', 'pt'];
 
   JournalEntries sampleEntries() => <String, List<JournalEntry>>{
-        '2026-02-14': <JournalEntry>[
-          const JournalEntry(id: 'a', time: '10:30', text: 'Şifreli anı'),
-        ],
-      };
+    '2026-02-14': <JournalEntry>[
+      const JournalEntry(id: 'a', time: '10:30', text: 'Şifreli anı'),
+    ],
+  };
 
   test('yedek sınırı yayınlanan AAB ile aynı: 100 MiB', () {
     expect(CryptoConstants.maxBackupBytes, 100 * 1024 * 1024);

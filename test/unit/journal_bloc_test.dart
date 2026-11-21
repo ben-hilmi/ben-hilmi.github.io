@@ -79,10 +79,7 @@ void main() {
     );
 
     final JournalState state = await saved;
-    expect(
-      state.entries[dateKey]!.single.text,
-      'Yeni not',
-    );
+    expect(state.entries[dateKey]!.single.text, 'Yeni not');
   });
 
   test('yedek içe aktarma özeti gösterilir', () async {

@@ -129,29 +129,31 @@ void main() {
     });
   });
 
-  test('aktif ipucu kilit, odak, gizlilik veya hareket değişiminde kapanır',
-      () {
-    fakeAsync((FakeAsync async) {
-      for (final void Function(SwipeNudge n) cancel
-          in <void Function(SwipeNudge)>[
-        (SwipeNudge n) => n.setLocked(true),
-        (SwipeNudge n) => n.setFocused(true),
-        (SwipeNudge n) => n.setHidden(true),
-        (SwipeNudge n) => n.setReducedMotion(true),
-        (SwipeNudge n) => n.setView(dayView: false),
-      ]) {
-        final SwipeNudge nudge = SwipeNudge();
-        nudge.setOnboardingOpen(true);
-        nudge.requestNudge();
-        nudge.setOnboardingOpen(false);
-        async.elapse(SwipeNudge.startDelay);
-        expect(nudge.isNudging.value, isTrue);
-        cancel(nudge);
-        expect(nudge.isNudging.value, isFalse);
-        nudge.dispose();
-      }
-    });
-  });
+  test(
+    'aktif ipucu kilit, odak, gizlilik veya hareket değişiminde kapanır',
+    () {
+      fakeAsync((FakeAsync async) {
+        for (final void Function(SwipeNudge n) cancel
+            in <void Function(SwipeNudge)>[
+              (SwipeNudge n) => n.setLocked(true),
+              (SwipeNudge n) => n.setFocused(true),
+              (SwipeNudge n) => n.setHidden(true),
+              (SwipeNudge n) => n.setReducedMotion(true),
+              (SwipeNudge n) => n.setView(dayView: false),
+            ]) {
+          final SwipeNudge nudge = SwipeNudge();
+          nudge.setOnboardingOpen(true);
+          nudge.requestNudge();
+          nudge.setOnboardingOpen(false);
+          async.elapse(SwipeNudge.startDelay);
+          expect(nudge.isNudging.value, isTrue);
+          cancel(nudge);
+          expect(nudge.isNudging.value, isFalse);
+          nudge.dispose();
+        }
+      });
+    },
+  );
 
   test('anahtar kareler Vite yüzdeleriyle uyumlu', () {
     expect(SwipeNudgeVisual.cardOffset(.14).dx, greaterThan(0));
@@ -167,22 +169,34 @@ void main() {
     expect(SwipeNudgeVisual.futureReveal(.61), greaterThan(0));
     expect(SwipeNudgeVisual.pastReveal(.83), greaterThan(0));
     expect(SwipeNudgeVisual.futureReveal(.83), 0);
-    expect(SwipeNudgeVisual.caption('tr', SwipeNudgeCaption.up),
-        'Gelecek yıl, aynı tarih');
-    expect(SwipeNudgeVisual.caption('en', SwipeNudgeCaption.down),
-        'Last year, same date');
+    expect(
+      SwipeNudgeVisual.caption('tr', SwipeNudgeCaption.up),
+      'Gelecek yıl, aynı tarih',
+    );
+    expect(
+      SwipeNudgeVisual.caption('en', SwipeNudgeCaption.down),
+      'Last year, same date',
+    );
 
     // 7 dil + bölge kodu normalizasyonu ve bilinmeyen dil fallback'i.
-    expect(SwipeNudgeVisual.caption('en-US', SwipeNudgeCaption.right),
-        'Previous day');
     expect(
-        SwipeNudgeVisual.caption('de', SwipeNudgeCaption.left), 'Nächster Tag');
+      SwipeNudgeVisual.caption('en-US', SwipeNudgeCaption.right),
+      'Previous day',
+    );
+    expect(
+      SwipeNudgeVisual.caption('de', SwipeNudgeCaption.left),
+      'Nächster Tag',
+    );
     expect(SwipeNudgeVisual.caption('ja', SwipeNudgeCaption.up), '来年も同じ日に');
     expect(SwipeNudgeVisual.caption('ko', SwipeNudgeCaption.down), '지난해, 같은 날');
     expect(SwipeNudgeVisual.caption('zh', SwipeNudgeCaption.right), '上一天');
     expect(
-        SwipeNudgeVisual.caption('pt', SwipeNudgeCaption.left), 'Próximo dia');
-    expect(SwipeNudgeVisual.caption('xx', SwipeNudgeCaption.up),
-        'Gelecek yıl, aynı tarih');
+      SwipeNudgeVisual.caption('pt', SwipeNudgeCaption.left),
+      'Próximo dia',
+    );
+    expect(
+      SwipeNudgeVisual.caption('xx', SwipeNudgeCaption.up),
+      'Gelecek yıl, aynı tarih',
+    );
   });
 }

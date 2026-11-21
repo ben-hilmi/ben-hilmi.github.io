@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:memoria_flutter/core/constants/app_constants.dart';
@@ -28,8 +28,9 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('ilk açılışta rehber gösterilir, atlama anahtarları yazar',
-      (WidgetTester tester) async {
+  testWidgets('ilk açılışta rehber gösterilir, atlama anahtarları yazar', (
+    WidgetTester tester,
+  ) async {
     final Faz3AppBundle bundle = buildFaz3App(onboardingDone: false);
     await pumpApp(tester, bundle);
 
@@ -41,18 +42,17 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('onboarding_skip')), findsNothing);
-    expect(
-      await bundle.preferences.read(AppConstants.prefOnboardedV8),
-      'true',
+    expect(await bundle.preferences.read(AppConstants.prefOnboardedV8), 'true');
+    final String? hint = await bundle.preferences.read(
+      AppConstants.prefDayHintUntil,
     );
-    final String? hint =
-        await bundle.preferences.read(AppConstants.prefDayHintUntil);
     expect(hint, isNotNull);
     expect(int.parse(hint!), greaterThan(before));
   });
 
-  testWidgets('ileri/geri slaytlar arasında gezinir',
-      (WidgetTester tester) async {
+  testWidgets('ileri/geri slaytlar arasında gezinir', (
+    WidgetTester tester,
+  ) async {
     final Faz3AppBundle bundle = buildFaz3App(onboardingDone: false);
     await pumpApp(tester, bundle);
 
@@ -72,8 +72,9 @@ void main() {
     expect(find.text(tr.onboardingStep(3, 4)), findsOneWidget);
   });
 
-  testWidgets('son slaytta ilham çipi composer ı doldurur',
-      (WidgetTester tester) async {
+  testWidgets('son slaytta ilham çipi composer ı doldurur', (
+    WidgetTester tester,
+  ) async {
     final Faz3AppBundle bundle = buildFaz3App(onboardingDone: false);
     await pumpApp(tester, bundle);
 
@@ -96,8 +97,9 @@ void main() {
     expect(input.controller!.text, jobText);
   });
 
-  testWidgets('ayarlardan rehber yeniden açılır ve ipucu anahtarını yazmaz',
-      (WidgetTester tester) async {
+  testWidgets('ayarlardan rehber yeniden açılır ve ipucu anahtarını yazmaz', (
+    WidgetTester tester,
+  ) async {
     final Faz3AppBundle bundle = buildFaz3App();
     await pumpApp(tester, bundle);
 

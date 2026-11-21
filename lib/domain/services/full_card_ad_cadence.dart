@@ -25,20 +25,20 @@ class FullCardCadence {
 
   /// Vite `freshCadence(day, anchor)`.
   factory FullCardCadence.fresh(String day, String anchor) => FullCardCadence(
-        version: AppConstants.fullCardCadenceVersion,
-        day: day,
-        visited: <String>[anchor],
-        progress: 0,
-        hasShown: false,
-      );
+    version: AppConstants.fullCardCadenceVersion,
+    day: day,
+    visited: <String>[anchor],
+    progress: 0,
+    hasShown: false,
+  );
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'version': version,
-        'day': day,
-        'visited': visited,
-        'progress': progress,
-        'hasShown': hasShown,
-      };
+    'version': version,
+    'day': day,
+    'visited': visited,
+    'progress': progress,
+    'hasShown': hasShown,
+  };
 
   /// Vite `readCadence` doğrulaması; geçersiz girdi `null` döner.
   static FullCardCadence? fromJson(Object? value) {
@@ -74,7 +74,10 @@ class FullCardCadence {
 
 /// Vite `seedCadence(state, day, dateKey)`.
 FullCardCadence seedCadence(
-    FullCardCadence? state, String day, String dateKey) {
+  FullCardCadence? state,
+  String day,
+  String dateKey,
+) {
   if (state == null || state.day != day) {
     return FullCardCadence.fresh(day, dateKey);
   }

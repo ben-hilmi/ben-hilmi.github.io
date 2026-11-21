@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:ui' show ImageFilter;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/constants/memoria_geometry.dart';
 import '../../core/constants/semantic_colors.dart';
@@ -53,14 +53,16 @@ class MemoriaToastController extends ChangeNotifier {
   }) {
     final String id =
         'toast_${_seq++}_${DateTime.now().microsecondsSinceEpoch}';
-    _toasts.add(MemoriaToastData(
-      id: id,
-      message: message,
-      type: type,
-      duration: duration,
-      actionLabel: actionLabel,
-      onAction: onAction,
-    ));
+    _toasts.add(
+      MemoriaToastData(
+        id: id,
+        message: message,
+        type: type,
+        duration: duration,
+        actionLabel: actionLabel,
+        onAction: onAction,
+      ),
+    );
     notifyListeners();
     _timers[id] = Timer(duration, () => dismiss(id));
   }
@@ -101,16 +103,18 @@ class MemoriaToastHost extends StatelessWidget {
       builder: (BuildContext context, _) {
         final List<MemoriaToastData> toasts = controller.toasts;
         if (toasts.isEmpty) return const SizedBox.shrink();
-        final double width = MediaQuery.sizeOf(context).width *
+        final double width =
+            MediaQuery.sizeOf(context).width *
                     MemoriaGeometry.noticeWidthFraction <
                 MemoriaGeometry.noticeMaxWidth
             ? MediaQuery.sizeOf(context).width *
-                MemoriaGeometry.noticeWidthFraction
+                  MemoriaGeometry.noticeWidthFraction
             : MemoriaGeometry.noticeMaxWidth;
         return Positioned(
           left: 0,
           right: 0,
-          bottom: MediaQuery.paddingOf(context).bottom +
+          bottom:
+              MediaQuery.paddingOf(context).bottom +
               MemoriaGeometry.noticeBottomInset,
           child: IgnorePointer(
             ignoring: false,
@@ -134,9 +138,9 @@ class MemoriaToastHost extends StatelessWidget {
                           transitionBuilder:
                               (Widget child, Animation<double> animation) =>
                                   FadeTransition(
-                            opacity: animation,
-                            child: child,
-                          ),
+                                    opacity: animation,
+                                    child: child,
+                                  ),
                           child: _ToastCard(
                             key: ValueKey<String>('card_${toast.id}'),
                             toast: toast,
@@ -255,7 +259,9 @@ class _ToastCard extends StatelessWidget {
                         alignment: Alignment.center,
                         padding: compact
                             ? const EdgeInsets.symmetric(
-                                horizontal: 10, vertical: 4)
+                                horizontal: 10,
+                                vertical: 4,
+                              )
                             : const EdgeInsets.symmetric(
                                 horizontal: 12,
                                 vertical: 6,
@@ -307,23 +313,23 @@ class _ToastVisual {
         final Color accent = MemoriaSemanticColors.success(tokens.id);
         return _ToastVisual(
           accent: accent,
-          bubble: accent.withOpacity(0.15),
-          actionBg: accent.withOpacity(0.15),
+          bubble: accent.withValues(alpha: 0.15),
+          actionBg: accent.withValues(alpha: 0.15),
           icon: Icons.check_rounded,
         );
       case MemoriaToastType.error:
         return _ToastVisual(
           accent: tokens.danger,
-          bubble: tokens.danger.withOpacity(0.15),
-          actionBg: tokens.danger.withOpacity(0.10),
+          bubble: tokens.danger.withValues(alpha: 0.15),
+          actionBg: tokens.danger.withValues(alpha: 0.10),
           icon: Icons.close_rounded,
         );
       case MemoriaToastType.warning:
         final Color accent = MemoriaSemanticColors.warning(tokens.id);
         return _ToastVisual(
           accent: accent,
-          bubble: accent.withOpacity(0.15),
-          actionBg: accent.withOpacity(0.15),
+          bubble: accent.withValues(alpha: 0.15),
+          actionBg: accent.withValues(alpha: 0.15),
           icon: Icons.priority_high_rounded,
         );
       case MemoriaToastType.neutral:
@@ -336,8 +342,8 @@ class _ToastVisual {
       case MemoriaToastType.info:
         return _ToastVisual(
           accent: tokens.highlight,
-          bubble: tokens.highlight.withOpacity(0.12),
-          actionBg: tokens.highlight.withOpacity(0.12),
+          bubble: tokens.highlight.withValues(alpha: 0.12),
+          actionBg: tokens.highlight.withValues(alpha: 0.12),
           icon: Icons.info_outline_rounded,
         );
     }

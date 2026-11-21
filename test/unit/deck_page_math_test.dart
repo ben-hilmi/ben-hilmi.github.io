@@ -12,18 +12,9 @@ void main() {
     });
 
     test('gün farkını korur', () {
-      expect(
-        DeckPageMath.indexFor('2026-11-22', todayKey: today),
-        100003,
-      );
-      expect(
-        DeckPageMath.indexFor('2026-11-17', todayKey: today),
-        99998,
-      );
-      expect(
-        DeckPageMath.keyForIndex(100003, todayKey: today),
-        '2026-11-22',
-      );
+      expect(DeckPageMath.indexFor('2026-11-22', todayKey: today), 100003);
+      expect(DeckPageMath.indexFor('2026-11-17', todayKey: today), 99998);
+      expect(DeckPageMath.keyForIndex(100003, todayKey: today), '2026-11-22');
     });
 
     test('artık yıl ve ay sınırını güvenli geçer', () {

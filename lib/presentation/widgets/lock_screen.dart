@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../core/constants/memoria_geometry.dart';
@@ -16,11 +16,7 @@ import '../blocs/lock/lock_state.dart' as lock;
 
 /// PIN / biyometri kilit ekranı. Arka plandan dönüşte BLoC tetikler.
 class LockScreen extends StatefulWidget {
-  const LockScreen({
-    super.key,
-    required this.tokens,
-    this.language = 'tr',
-  });
+  const LockScreen({super.key, required this.tokens, this.language = 'tr'});
 
   final ThemeTokens tokens;
   final String language;
@@ -96,8 +92,10 @@ class _LockScreenState extends State<LockScreen>
             _lastError = state.error;
           },
           builder: (BuildContext context, lock.LockState state) {
-            final Duration messageDuration =
-                motionDuration(context, MemoriaGeometry.ghostTransition);
+            final Duration messageDuration = motionDuration(
+              context,
+              MemoriaGeometry.ghostTransition,
+            );
             final Curve messageCurve = motionCurve(context, smoothOutCurve);
             return Center(
               child: SingleChildScrollView(
@@ -112,7 +110,7 @@ class _LockScreenState extends State<LockScreen>
                       Icon(
                         Icons.auto_stories_rounded,
                         size: 18,
-                        color: t.secondaryText.withOpacity(.7),
+                        color: t.secondaryText.withValues(alpha: .7),
                       ),
                       const SizedBox(height: 10),
                       Icon(
@@ -139,8 +137,8 @@ class _LockScreenState extends State<LockScreen>
                           final double offset = tValue == 0
                               ? 0
                               : math.sin(tValue * math.pi * 8) *
-                                  (1 - tValue) *
-                                  10;
+                                    (1 - tValue) *
+                                    10;
                           return Transform.translate(
                             offset: Offset(offset, 0),
                             child: child,
@@ -148,7 +146,7 @@ class _LockScreenState extends State<LockScreen>
                         },
                         child: ValueListenableBuilder<String>(
                           valueListenable: _pin,
-                          builder: (_, String pin, __) => Semantics(
+                          builder: (_, String pin, _) => Semantics(
                             label: s.lockedTitle,
                             value: '${pin.length}',
                             child: Row(
@@ -157,16 +155,19 @@ class _LockScreenState extends State<LockScreen>
                                 // Girilen kadar nokta dolu; kalanlar boş halka.
                                 // `clamp(4, ...)` kullanmak 0 rakamdayken 4 dolu
                                 // nokta gösteriyordu — bu yüzden doluluk ayrık.
-                                for (int i = 0;
-                                    i < (pin.length < 4 ? 4 : pin.length);
-                                    i++)
+                                for (
+                                  int i = 0;
+                                  i < (pin.length < 4 ? 4 : pin.length);
+                                  i++
+                                )
                                   AnimatedContainer(
                                     duration: messageDuration,
                                     curve: messageCurve,
                                     width: MemoriaGeometry.pinDot,
                                     height: MemoriaGeometry.pinDot,
                                     margin: const EdgeInsets.symmetric(
-                                        horizontal: 6),
+                                      horizontal: 6,
+                                    ),
                                     decoration: BoxDecoration(
                                       color: i < pin.length
                                           ? t.highlight
@@ -194,7 +195,8 @@ class _LockScreenState extends State<LockScreen>
                         child: state.error != null
                             ? Padding(
                                 key: ValueKey<String>(
-                                    'lock_error_${state.error}'),
+                                  'lock_error_${state.error}',
+                                ),
                                 padding: const EdgeInsets.only(bottom: 4),
                                 child: Text(
                                   state.error!,
@@ -217,7 +219,8 @@ class _LockScreenState extends State<LockScreen>
                         child: state.remainingLockout != null
                             ? Padding(
                                 key: ValueKey<int>(
-                                    state.remainingLockout!.inSeconds),
+                                  state.remainingLockout!.inSeconds,
+                                ),
                                 padding: const EdgeInsets.only(top: 4),
                                 child: Text(
                                   s.retryIn(state.remainingLockout!.inSeconds),
@@ -242,9 +245,9 @@ class _LockScreenState extends State<LockScreen>
                         onSubmit: _submit,
                         onBiometric: () {
                           MemoriaFeedback.light();
-                          context
-                              .read<LockBloc>()
-                              .add(const LockBiometricRequested());
+                          context.read<LockBloc>().add(
+                            const LockBiometricRequested(),
+                          );
                         },
                       ),
                       const SizedBox(height: 16),
@@ -372,10 +375,7 @@ class _Keypad extends StatelessWidget {
     return Column(
       children: <Widget>[
         for (int i = 0; i < rows.length; i++) ...<Widget>[
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: rows[i],
-          ),
+          Row(mainAxisAlignment: MainAxisAlignment.center, children: rows[i]),
           if (i != rows.length - 1) const SizedBox(height: gapV),
         ],
       ],
@@ -411,7 +411,7 @@ class _Key extends StatelessWidget {
         child: Material(
           color: t.cardBg,
           shape: CircleBorder(
-            side: BorderSide(color: t.navBorder.withOpacity(.9)),
+            side: BorderSide(color: t.navBorder.withValues(alpha: .9)),
           ),
           child: InkWell(
             key: Key('lock_key_$label'),
@@ -419,11 +419,7 @@ class _Key extends StatelessWidget {
             onTap: onTap,
             child: Center(
               child: icon != null
-                  ? Icon(
-                      icon,
-                      size: 24,
-                      color: t.dateText,
-                    )
+                  ? Icon(icon, size: 24, color: t.dateText)
                   : Text(
                       label,
                       style: TextStyle(
@@ -439,3 +435,4 @@ class _Key extends StatelessWidget {
     );
   }
 }
+

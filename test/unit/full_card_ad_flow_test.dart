@@ -48,10 +48,8 @@ class _Fixture {
   late List<Map<String, String>> commits;
   late FullCardAdFlow flow;
 
-  Future<void> init() => flow.initialize(
-        currentDateKey: '2026-11-19',
-        style: _style,
-      );
+  Future<void> init() =>
+      flow.initialize(currentDateKey: '2026-11-19', style: _style);
 }
 
 void main() {
@@ -60,24 +58,26 @@ void main() {
   setUp(() => f = _Fixture());
   tearDown(() => f.flow.dispose());
 
-  test('kadans hazırken yatay gezinme reklamı açar ve tarihi hemen işlemez',
-      () async {
-    await f.init();
-    expect(f.flow.gateArmed, isTrue);
+  test(
+    'kadans hazırken yatay gezinme reklamı açar ve tarihi hemen işlemez',
+    () async {
+      await f.init();
+      expect(f.flow.gateArmed, isTrue);
 
-    final bool intercepted = await f.flow.beforeNavigate(
-      axis: 'horizontal',
-      direction: 'left',
-      fromKey: '2026-11-19',
-      toKey: '2026-11-20',
-    );
+      final bool intercepted = await f.flow.beforeNavigate(
+        axis: 'horizontal',
+        direction: 'left',
+        fromKey: '2026-11-19',
+        toKey: '2026-11-20',
+      );
 
-    expect(intercepted, isTrue);
-    expect(f.flow.state.value?.active, isTrue);
-    expect(f.flow.state.value?.fromKey, '2026-11-19');
-    expect(f.flow.state.value?.toKey, '2026-11-20');
-    expect(f.commits, isEmpty);
-  });
+      expect(intercepted, isTrue);
+      expect(f.flow.state.value?.active, isTrue);
+      expect(f.flow.state.value?.fromKey, '2026-11-19');
+      expect(f.flow.state.value?.toKey, '2026-11-20');
+      expect(f.commits, isEmpty);
+    },
+  );
 
   test('aynı karede gelen ikinci gezinme reklamı yeniden açmaz', () async {
     await f.init();
@@ -122,8 +122,9 @@ void main() {
     expect(f.commits.first['key'], '2026-11-20');
     expect(f.commits.first['axis'], 'horizontal');
     expect(f.flow.state.value, isNull);
-    final String? cadence =
-        await f.prefs.read(AppConstants.prefFullCardCadence);
+    final String? cadence = await f.prefs.read(
+      AppConstants.prefFullCardCadence,
+    );
     expect(cadence, contains('"hasShown":true'));
   });
 
@@ -193,13 +194,12 @@ void main() {
   });
 
   test('engel durumuyken yerel reklam ön yüklemesi durmaz', () {
-    final InMemoryPreferencesStore prefs = InMemoryPreferencesStore(
-      <String, String>{
-        'memoria_last_ad_shown': '1',
-        AppConstants.prefFullCardCadence:
-            '{"version":2,"day":"2026-11-19","visited":["2026-11-19","2026-11-18","2026-11-17"],"progress":3,"hasShown":false}',
-      },
-    );
+    final InMemoryPreferencesStore
+    prefs = InMemoryPreferencesStore(<String, String>{
+      'memoria_last_ad_shown': '1',
+      AppConstants.prefFullCardCadence:
+          '{"version":2,"day":"2026-11-19","visited":["2026-11-19","2026-11-18","2026-11-17"],"progress":3,"hasShown":false}',
+    });
     final FakeAdRepository ads = FakeAdRepository(nativeReady: false);
     final FullCardAdFlow flow = FullCardAdFlow(
       preferences: prefs,
@@ -214,10 +214,7 @@ void main() {
     // Besteci açılışta odaklı olduğundan gerçek cihazda engel true geliyordu.
     flow.setBlocked(true);
     fakeAsync((FakeAsync async) {
-      unawaited(flow.initialize(
-        currentDateKey: '2026-11-19',
-        style: _style,
-      ));
+      unawaited(flow.initialize(currentDateKey: '2026-11-19', style: _style));
       async.flushMicrotasks();
       expect(ads.nativeLoads, 0);
       async.elapse(AppConstants.nativeWarmup);
@@ -243,25 +240,31 @@ void main() {
     // dispose edilmiş ValueNotifier'lara yazmamalı.
     expect(() => f.flow.setBlocked(true), returnsNormally);
     expect(() => f.flow.refreshDate('2026-11-20'), returnsNormally);
-    expect(() => f.flow.onGesture(id: f.flow.slotId, action: 'presented'),
-        returnsNormally);
     expect(
-        () => f.flow.onGesture(
-              id: f.flow.slotId,
-              action: 'dismiss',
-              direction: 'forward',
-            ),
-        returnsNormally);
-    expect(() => f.flow.close(direction: 'forward', commit: true),
-        returnsNormally);
+      () => f.flow.onGesture(id: f.flow.slotId, action: 'presented'),
+      returnsNormally,
+    );
     expect(
-        await f.flow.beforeNavigate(
-          axis: 'horizontal',
-          direction: 'left',
-          fromKey: '2026-11-20',
-          toKey: '2026-11-21',
-        ),
-        isFalse);
+      () => f.flow.onGesture(
+        id: f.flow.slotId,
+        action: 'dismiss',
+        direction: 'forward',
+      ),
+      returnsNormally,
+    );
+    expect(
+      () => f.flow.close(direction: 'forward', commit: true),
+      returnsNormally,
+    );
+    expect(
+      await f.flow.beforeNavigate(
+        axis: 'horizontal',
+        direction: 'left',
+        fromKey: '2026-11-20',
+        toKey: '2026-11-21',
+      ),
+      isFalse,
+    );
     expect(f.commits, isEmpty);
   });
 }

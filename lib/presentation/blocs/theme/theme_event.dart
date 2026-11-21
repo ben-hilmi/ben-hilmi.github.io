@@ -6,6 +6,12 @@ final class ThemeStarted extends ThemeEvent {
   const ThemeStarted();
 }
 
+final class ThemeLanguageChanged extends ThemeEvent {
+  const ThemeLanguageChanged(this.language);
+
+  final String language;
+}
+
 final class ThemeSelected extends ThemeEvent {
   const ThemeSelected(this.id);
 

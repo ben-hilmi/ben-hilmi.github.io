@@ -16,7 +16,8 @@ void main() {
     engine.onLocalDayChanged('2026-11-19');
   });
 
-  String day(int i) => '2026-${(11 + i ~/ 28).toString().padLeft(2, '0')}-'
+  String day(int i) =>
+      '2026-${(11 + i ~/ 28).toString().padLeft(2, '0')}-'
       '${(1 + i % 28).toString().padLeft(2, '0')}';
 
   Future<void> swipeRange(int start, int count) async {

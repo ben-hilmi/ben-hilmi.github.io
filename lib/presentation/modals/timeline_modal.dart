@@ -1,7 +1,6 @@
-import 'dart:convert';
-import 'dart:typed_data';
+import '../widgets/journal_photo.dart';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/constants/entry_accents.dart';
 import '../../core/constants/memoria_geometry.dart';
@@ -38,13 +37,12 @@ class _TimelineRow {
     String dateKey,
     JournalEntry entry,
     bool isLastInGroup,
-  ) =>
-      _TimelineRow._(
-        type: _TimelineRowType.entry,
-        dateKey: dateKey,
-        entry: entry,
-        isLastInGroup: isLastInGroup,
-      );
+  ) => _TimelineRow._(
+    type: _TimelineRowType.entry,
+    dateKey: dateKey,
+    entry: entry,
+    isLastInGroup: isLastInGroup,
+  );
 
   factory _TimelineRow.ad(Widget? widget) =>
       _TimelineRow._(type: _TimelineRowType.ad, adWidget: widget);
@@ -94,23 +92,31 @@ class TimelineModal extends StatelessWidget {
     final ThemeTokens t = tokens;
     final TimelineStrings s = TimelineStrings(language);
     final DateTime selected = JournalDateUtils.parse(selectedDateKey);
-    final String prefix = '${selected.year}-'
+    final String prefix =
+        '${selected.year}-'
         '${selected.month.toString().padLeft(2, '0')}-';
-    final List<MapEntry<String, List<JournalEntry>>> groups = entries.entries
-        .where((MapEntry<String, List<JournalEntry>> day) =>
-            day.key.startsWith(prefix))
-        .toList()
-      ..sort((MapEntry<String, List<JournalEntry>> a,
-              MapEntry<String, List<JournalEntry>> b) =>
-          b.key.compareTo(a.key));
+    final List<MapEntry<String, List<JournalEntry>>> groups =
+        entries.entries
+            .where(
+              (MapEntry<String, List<JournalEntry>> day) =>
+                  day.key.startsWith(prefix),
+            )
+            .toList()
+          ..sort(
+            (
+              MapEntry<String, List<JournalEntry>> a,
+              MapEntry<String, List<JournalEntry>> b,
+            ) => b.key.compareTo(a.key),
+          );
     final int total = groups.fold<int>(
       0,
       (int sum, MapEntry<String, List<JournalEntry>> day) =>
           sum + day.value.length,
     );
 
-    final double sideImageWidth =
-        (MediaQuery.sizeOf(context).width * 0.22).clamp(72.0, 92.0).toDouble();
+    final double sideImageWidth = (MediaQuery.sizeOf(context).width * 0.22)
+        .clamp(72.0, 92.0)
+        .toDouble();
     final List<_TimelineRow> rows = _rows(groups);
 
     return Column(
@@ -138,13 +144,8 @@ class TimelineModal extends StatelessWidget {
                 shrinkWrap: rows.length <= 24,
                 padding: const EdgeInsets.fromLTRB(2, 2, 2, 4),
                 itemCount: rows.length,
-                itemBuilder: (BuildContext context, int index) => _buildRow(
-                  context,
-                  t,
-                  s,
-                  rows[index],
-                  sideImageWidth,
-                ),
+                itemBuilder: (BuildContext context, int index) =>
+                    _buildRow(context, t, s, rows[index], sideImageWidth),
               ),
             ),
           ),
@@ -196,10 +197,10 @@ class TimelineModal extends StatelessWidget {
                 borderRadius: BorderRadius.circular(
                   MemoriaGeometry.modalRadiusCompact * .5,
                 ),
-                border: Border.all(color: t.highlight.withOpacity(0.22)),
+                border: Border.all(color: t.highlight.withValues(alpha: 0.22)),
                 boxShadow: <BoxShadow>[
                   BoxShadow(
-                    color: t.cardShadow.withOpacity(.35),
+                    color: t.cardShadow.withValues(alpha: .35),
                     blurRadius: 8,
                     offset: const Offset(0, 2),
                   ),
@@ -254,7 +255,7 @@ class TimelineModal extends StatelessWidget {
               button: true,
               label: MaterialLocalizations.of(context).closeButtonTooltip,
               child: Material(
-                color: t.highlight.withOpacity(0.12),
+                color: t.highlight.withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(
                   MemoriaGeometry.modalRadiusCompact * .6,
                 ),
@@ -270,9 +271,7 @@ class TimelineModal extends StatelessWidget {
                       borderRadius: BorderRadius.circular(
                         MemoriaGeometry.modalRadiusCompact * .6,
                       ),
-                      border: Border.all(
-                        color: t.highlight.withOpacity(0.30),
-                      ),
+                      border: Border.all(color: t.highlight.withValues(alpha: 0.30)),
                     ),
                     child: ExcludeSemantics(
                       child: Icon(
@@ -305,10 +304,7 @@ class TimelineModal extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
                 const ExcludeSemantics(
-                  child: Text(
-                    '🕰️',
-                    style: TextStyle(fontSize: 36, height: 1),
-                  ),
+                  child: Text('🕰️', style: TextStyle(fontSize: 36, height: 1)),
                 ),
                 const SizedBox(height: 10),
                 Text(
@@ -329,30 +325,28 @@ class TimelineModal extends StatelessWidget {
     );
   }
 
-  List<_TimelineRow> _rows(
-    List<MapEntry<String, List<JournalEntry>>> groups,
-  ) {
+  List<_TimelineRow> _rows(List<MapEntry<String, List<JournalEntry>>> groups) {
     if (groups.isEmpty) return const <_TimelineRow>[_TimelineRow.empty];
     final List<_TimelineRow> rows = <_TimelineRow>[];
     for (int index = 0; index < groups.length; index++) {
       final MapEntry<String, List<JournalEntry>> day = groups[index];
       rows.add(_TimelineRow.header(day.key, day.value));
       for (int i = 0; i < day.value.length; i++) {
-        rows.add(_TimelineRow.entry(
-          day.key,
-          day.value[i],
-          i == day.value.length - 1,
-        ));
+        rows.add(
+          _TimelineRow.entry(day.key, day.value[i], i == day.value.length - 1),
+        );
       }
-      final bool showAdAfterGroup =
-          groups.length < 4 ? index == groups.length - 1 : (index + 1) % 4 == 0;
+      final bool showAdAfterGroup = groups.length < 4
+          ? index == groups.length - 1
+          : (index + 1) % 4 == 0;
       if (showAdAfterGroup) {
         final Widget? ad = adBuilder?.call(index);
         if (ad != null) {
-          rows.add(_TimelineRow.ad(KeyedSubtree(
-            key: Key('timeline_modal_ad_$index'),
-            child: ad,
-          )));
+          rows.add(
+            _TimelineRow.ad(
+              KeyedSubtree(key: Key('timeline_modal_ad_$index'), child: ad),
+            ),
+          );
         }
       }
     }
@@ -432,7 +426,7 @@ class TimelineModal extends StatelessWidget {
                     border: Border.all(color: t.extras.cardHeaderBorder),
                     boxShadow: <BoxShadow>[
                       BoxShadow(
-                        color: t.cardShadow.withOpacity(.35),
+                        color: t.cardShadow.withValues(alpha: .35),
                         blurRadius: 6,
                         offset: const Offset(0, 2),
                       ),
@@ -556,7 +550,7 @@ class TimelineModal extends StatelessWidget {
                 border: Border.all(color: t.extras.cardHeaderBorder),
                 boxShadow: <BoxShadow>[
                   BoxShadow(
-                    color: t.cardShadow.withOpacity(.28),
+                    color: t.cardShadow.withValues(alpha: .28),
                     blurRadius: 8,
                     offset: const Offset(0, 2),
                   ),
@@ -579,10 +573,7 @@ class TimelineModal extends StatelessWidget {
                       if (entry.mood != null &&
                           entry.mood!.isNotEmpty) ...<Widget>[
                         const SizedBox(width: 6),
-                        Text(
-                          entry.mood!,
-                          style: const TextStyle(fontSize: 13),
-                        ),
+                        Text(entry.mood!, style: const TextStyle(fontSize: 13)),
                       ],
                     ],
                   ),
@@ -628,29 +619,26 @@ class TimelineModal extends StatelessWidget {
     required double width,
     required bool square,
   }) {
-    final Uint8List? bytes = _decodeImage(data);
     final double height = square ? width : 120;
     Widget placeholder() => Container(
-          width: width,
-          height: height,
-          color: t.entryBg,
-          alignment: Alignment.center,
-          child: Icon(
-            Icons.broken_image_outlined,
-            size: 20,
-            color: t.secondaryText,
-          ),
-        );
+      width: width,
+      height: height,
+      color: t.entryBg,
+      alignment: Alignment.center,
+      child: Icon(
+        Icons.broken_image_outlined,
+        size: 20,
+        color: t.secondaryText,
+      ),
+    );
 
-    final Widget image = bytes == null
-        ? placeholder()
-        : Image.memory(
-            bytes,
-            width: width,
-            height: height,
-            fit: BoxFit.cover,
-            errorBuilder: (_, __, ___) => placeholder(),
-          );
+    final Widget image = JournalPhoto(
+      data: data,
+      width: width,
+      height: height,
+      thumbnailWidth: square ? 256 : 768,
+      placeholder: (_) => placeholder(),
+    );
 
     return Semantics(
       excludeSemantics: true,
@@ -661,17 +649,5 @@ class TimelineModal extends StatelessWidget {
         child: SizedBox(width: width, height: height, child: image),
       ),
     );
-  }
-
-  static Uint8List? _decodeImage(String value) {
-    try {
-      final int comma = value.indexOf(',');
-      final String payload = value.startsWith('data:') && comma >= 0
-          ? value.substring(comma + 1)
-          : value;
-      return base64Decode(payload);
-    } catch (_) {
-      return null;
-    }
   }
 }

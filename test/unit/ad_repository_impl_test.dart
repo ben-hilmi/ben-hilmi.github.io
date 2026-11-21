@@ -14,10 +14,7 @@ void main() {
     expect(ads.isNativeReady(AdNativePlacement.homeNative), isFalse);
     expect(await ads.showInterstitial(), isFalse);
     expect(await ads.showRewarded(), isFalse);
-    expect(
-      ads.acquireNativeView(AdNativePlacement.homeNative, 'slot'),
-      isNull,
-    );
+    expect(ads.acquireNativeView(AdNativePlacement.homeNative, 'slot'), isNull);
   });
 
   test('dispose sonrası gösterim ve önbellek erişimi reddedilir', () async {
@@ -27,10 +24,7 @@ void main() {
 
     expect(await ads.showInterstitial(), isFalse);
     expect(await ads.showRewarded(), isFalse);
-    expect(
-      ads.acquireNativeView(AdNativePlacement.feedNative, 'slot'),
-      isNull,
-    );
+    expect(ads.acquireNativeView(AdNativePlacement.feedNative, 'slot'), isNull);
   });
 
   test('fake repository onay kapalıyken cached reklamı göstermez', () async {

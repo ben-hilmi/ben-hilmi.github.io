@@ -1,9 +1,18 @@
 import 'package:memoria_flutter/data/datasources/local_database.dart';
 import 'package:memoria_flutter/data/models/day_record.dart';
 
-class InMemoryDayStore implements DayStore {
+class InMemoryDayStore implements TransactionalDayStore {
   final Map<String, DayRecord> days = <String, DayRecord>{};
   final Map<String, String> meta = <String, String>{};
+
+  @override
+  Future<void> commitDays(
+    Map<String, DayRecord> records,
+    Map<String, String> metadata,
+  ) async {
+    days.addAll(records);
+    meta.addAll(metadata);
+  }
 
   @override
   Future<void> upsertDay(DayRecord record) async =>

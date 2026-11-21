@@ -31,11 +31,11 @@ class SealedDay {
   }
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'version': version,
-        'provider': provider,
-        'iv': iv,
-        'data': data,
-      };
+    'version': version,
+    'provider': provider,
+    'iv': iv,
+    'data': data,
+  };
 }
 
 /// Gün bazlı AES-256-GCM şifreleme.
@@ -45,7 +45,7 @@ class SealedDay {
 /// açılamaz (authentication tag hatası).
 class DayCipher {
   DayCipher({AesGcm? algorithm})
-      : _algorithm = algorithm ?? AesGcm.with256bits();
+    : _algorithm = algorithm ?? AesGcm.with256bits();
 
   final AesGcm _algorithm;
 
@@ -79,7 +79,8 @@ class DayCipher {
   }) async {
     if (sealed.version != CryptoConstants.dayVersion) {
       throw UnsupportedError(
-          'Unsupported sealed day version: ${sealed.version}');
+        'Unsupported sealed day version: ${sealed.version}',
+      );
     }
     final List<int> combined = base64.decode(sealed.data);
     const int tagLength = 16;

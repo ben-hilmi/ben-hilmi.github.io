@@ -10,18 +10,23 @@ class JournalState {
     this.entries = const <String, List<JournalEntry>>{},
     this.message,
     this.error,
+    this.unreadableDays = 0,
+    this.unreadableExtras = false,
   });
 
   factory JournalState.initial() => JournalState(
-        status: JournalStatus.initial,
-        selectedDateKey: JournalDateUtils.todayKey(),
-      );
+    status: JournalStatus.initial,
+    selectedDateKey: JournalDateUtils.todayKey(),
+  );
 
   final JournalStatus status;
   final String selectedDateKey;
   final JournalEntries entries;
   final String? message;
   final String? error;
+  final int unreadableDays;
+  final bool unreadableExtras;
+  bool get needsRecovery => unreadableDays > 0 || unreadableExtras;
 
   List<JournalEntry> get selectedEntries =>
       entries[selectedDateKey] ?? const <JournalEntry>[];
@@ -34,6 +39,8 @@ class JournalState {
     String? error,
     bool clearMessage = false,
     bool clearError = false,
+    int? unreadableDays,
+    bool? unreadableExtras,
   }) {
     return JournalState(
       status: status ?? this.status,
@@ -41,6 +48,8 @@ class JournalState {
       entries: entries ?? this.entries,
       message: clearMessage ? null : (message ?? this.message),
       error: clearError ? null : (error ?? this.error),
+      unreadableDays: unreadableDays ?? this.unreadableDays,
+      unreadableExtras: unreadableExtras ?? this.unreadableExtras,
     );
   }
 }

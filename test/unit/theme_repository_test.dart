@@ -7,6 +7,39 @@ import 'package:memoria_flutter/data/datasources/secure_storage.dart';
 import 'package:memoria_flutter/data/repositories/theme_repository_impl.dart';
 
 void main() {
+  test(
+    'satın alma hakları sonradan gelince saklı premium seçim geri gelir',
+    () async {
+      final ThemeRepositoryImpl repository = ThemeRepositoryImpl(
+        preferences: InMemoryPreferencesStore(<String, String>{
+          AppConstants.prefTheme: 'blossom',
+        }),
+        rewards: InMemorySecureKeyValueStore(),
+      );
+      await repository.initialize();
+      expect(repository.current.id, 'midnight');
+      await repository.setPurchasedThemeIds(<String>{'blossom'});
+      expect(repository.current.id, 'blossom');
+      await repository.close();
+    },
+  );
+
+  test(
+    'geç gelen satın alma olayı kullanıcının yeni tema seçimini ezmez',
+    () async {
+      final ThemeRepositoryImpl repository = ThemeRepositoryImpl(
+        preferences: InMemoryPreferencesStore(<String, String>{
+          AppConstants.prefTheme: 'blossom',
+        }),
+        rewards: InMemorySecureKeyValueStore(),
+      );
+      await repository.initialize();
+      await repository.select('light');
+      await repository.setPurchasedThemeIds(<String>{'blossom'});
+      expect(repository.current.id, 'light');
+      await repository.close();
+    },
+  );
   final DateTime base = DateTime(2026, 11, 18, 12);
 
   ThemeRepositoryImpl build({
@@ -62,10 +95,7 @@ void main() {
       now: () => base,
     );
     expect(repository.isUnlocked('blossom'), isFalse);
-    expect(
-      () => repository.select('blossom'),
-      throwsA(isA<StateError>()),
-    );
+    expect(() => repository.select('blossom'), throwsA(isA<StateError>()));
     expect(repository.current.id, 'midnight');
     await repository.close();
   });
@@ -103,19 +133,15 @@ void main() {
     await repository.grantRewardedAccess('sage');
     expect(repository.isUnlocked('sage'), isTrue);
     expect(repository.isUnlocked('blossom'), isFalse);
-    expect(
-      await rewards.read(AppConstants.prefSageRewardUntil),
-      isNotNull,
-    );
-    expect(
-      await rewards.read(AppConstants.prefBlossomRewardUntil),
-      isNull,
-    );
+    expect(await rewards.read(AppConstants.prefSageRewardUntil), isNotNull);
+    expect(await rewards.read(AppConstants.prefBlossomRewardUntil), isNull);
 
     await repository.grantRewardedAccess('blossom');
     expect(repository.isUnlocked('blossom'), isTrue);
-    expect(repository.rewardUntilFor('sage'),
-        base.add(AppConstants.rewardedThemeDuration));
+    expect(
+      repository.rewardUntilFor('sage'),
+      base.add(AppConstants.rewardedThemeDuration),
+    );
     await repository.close();
   });
 
@@ -158,8 +184,9 @@ void main() {
       rewards: InMemorySecureKeyValueStore(),
       now: () => base,
     );
-    final Future<ThemeTokens> changed =
-        repository.watchSelected().firstWhere((ThemeTokens t) => t.id == 'dim');
+    final Future<ThemeTokens> changed = repository.watchSelected().firstWhere(
+      (ThemeTokens t) => t.id == 'dim',
+    );
     await repository.select('dim');
     expect((await changed).id, 'dim');
     await repository.close();

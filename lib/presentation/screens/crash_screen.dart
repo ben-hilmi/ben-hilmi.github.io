@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/constants/memoria_geometry.dart';
@@ -64,12 +64,13 @@ class _CrashScreenState extends State<CrashScreen> {
     final Color success = MemoriaSemanticColors.success(tokens.id);
 
     // Çok büyük erişilebilirlik ölçeklerinde düğmelerin taşmaması için üst sınır.
-    final TextScaler scaler = MediaQuery.textScalerOf(context).clamp(
-      minScaleFactor: .85,
-      maxScaleFactor: 1.35,
+    final TextScaler scaler = MediaQuery.textScalerOf(
+      context,
+    ).clamp(minScaleFactor: .85, maxScaleFactor: 1.35);
+    final Duration entrance = motionDuration(
+      context,
+      MemoriaGeometry.cardOpacity,
     );
-    final Duration entrance =
-        motionDuration(context, MemoriaGeometry.cardOpacity);
 
     return Theme(
       data: theme,
@@ -131,7 +132,7 @@ class _CrashScreenState extends State<CrashScreen> {
       decoration: BoxDecoration(
         color: tokens.cardBg,
         borderRadius: BorderRadius.circular(MemoriaGeometry.modalRadius),
-        border: Border.all(color: tokens.danger.withOpacity(.26)),
+        border: Border.all(color: tokens.danger.withValues(alpha: .26)),
         boxShadow: <BoxShadow>[
           BoxShadow(
             color: tokens.cardShadowFocus,
@@ -150,14 +151,10 @@ class _CrashScreenState extends State<CrashScreen> {
               height: 56,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: tokens.danger.withOpacity(.12),
-                border: Border.all(color: tokens.danger.withOpacity(.42)),
+                color: tokens.danger.withValues(alpha: .12),
+                border: Border.all(color: tokens.danger.withValues(alpha: .42)),
               ),
-              child: Icon(
-                Icons.error_outline,
-                size: 28,
-                color: tokens.danger,
-              ),
+              child: Icon(Icons.error_outline, size: 28, color: tokens.danger),
             ),
           ),
           const SizedBox(height: 16),
@@ -165,7 +162,8 @@ class _CrashScreenState extends State<CrashScreen> {
             s.crashTitle,
             key: const Key('crash_title'),
             textAlign: TextAlign.center,
-            style: theme.textTheme.titleLarge?.copyWith(
+            style:
+                theme.textTheme.titleLarge?.copyWith(
                   color: tokens.foreground,
                   fontSize: _kTitleFontSize,
                   fontWeight: FontWeight.w700,
@@ -188,7 +186,8 @@ class _CrashScreenState extends State<CrashScreen> {
                 textAlign: TextAlign.center,
                 maxLines: 3,
                 overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall?.copyWith(
+                style:
+                    theme.textTheme.bodySmall?.copyWith(
                       color: tokens.secondaryText,
                       fontSize: _kMessageFontSize,
                     ) ??
@@ -207,7 +206,7 @@ class _CrashScreenState extends State<CrashScreen> {
                 setState(() => _detailsExpanded = expanded),
             iconColor: tokens.highlight,
             collapsedIconColor: tokens.secondaryText,
-            backgroundColor: tokens.accentSoft.withOpacity(.35),
+            backgroundColor: tokens.accentSoft.withValues(alpha: .35),
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(
                 MemoriaGeometry.modalRadiusCompact * .7,
@@ -215,7 +214,8 @@ class _CrashScreenState extends State<CrashScreen> {
             ),
             title: Text(
               s.copyDetails,
-              style: theme.textTheme.bodySmall?.copyWith(
+              style:
+                  theme.textTheme.bodySmall?.copyWith(
                     color: tokens.secondaryText,
                     fontSize: _kLabelFontSize,
                   ) ??
@@ -230,7 +230,8 @@ class _CrashScreenState extends State<CrashScreen> {
                 child: Text(
                   widget.report.detailsText,
                   key: const Key('crash_details'),
-                  style: theme.textTheme.bodySmall?.copyWith(
+                  style:
+                      theme.textTheme.bodySmall?.copyWith(
                         color: tokens.secondaryText,
                         fontFamily: 'monospace',
                         fontSize: _kDetailFontSize,
@@ -253,7 +254,8 @@ class _CrashScreenState extends State<CrashScreen> {
                   s.copied,
                   key: const Key('crash_copied'),
                   textAlign: TextAlign.center,
-                  style: theme.textTheme.labelSmall?.copyWith(
+                  style:
+                      theme.textTheme.labelSmall?.copyWith(
                         color: success,
                         fontSize: _kCopiedFontSize,
                       ) ??
@@ -283,8 +285,9 @@ class _CrashScreenState extends State<CrashScreen> {
               widget.onSafeMode();
             },
             style: actionStyle.copyWith(
-              backgroundColor:
-                  WidgetStateProperty.all<Color>(tokens.accentStrong),
+              backgroundColor: WidgetStateProperty.all<Color>(
+                tokens.accentStrong,
+              ),
               foregroundColor: WidgetStateProperty.all<Color>(onAccent),
             ),
             icon: const Icon(Icons.healing_outlined),

@@ -6,11 +6,7 @@ class DraftModel {
   final String? image;
   final JournalEntry? editingEntry;
 
-  const DraftModel({
-    required this.text,
-    this.image,
-    this.editingEntry,
-  });
+  const DraftModel({required this.text, this.image, this.editingEntry});
 
   factory DraftModel.fromJson(
     Map<String, dynamic> json, {
@@ -30,10 +26,10 @@ class DraftModel {
   }
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'text': text,
-        if (image != null) 'image': image,
-        if (editingEntry != null) 'editingEntry': editingEntry!.toJson(),
-      };
+    'text': text,
+    if (image != null) 'image': image,
+    if (editingEntry != null) 'editingEntry': editingEntry!.toJson(),
+  };
 }
 
 /// Çöp kutusu öğesi (v120 `extras.trash`).
@@ -67,11 +63,11 @@ class TrashItem {
   }
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'trashId': trashId,
-        'dateKey': dateKey,
-        'entry': entry.toJson(),
-        'deletedAt': deletedAt,
-      };
+    'trashId': trashId,
+    'dateKey': dateKey,
+    'entry': entry.toJson(),
+    'deletedAt': deletedAt,
+  };
 }
 
 /// Düz JSON yedek. Şifreli DEĞİLDİR (v120 gerçeği).
@@ -93,19 +89,19 @@ class BackupModel {
   });
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'format': format,
-        'version': version,
-        if (exportedAt != null) 'exportedAt': exportedAt,
-        'entries': entries.map(
-          (String date, List<JournalEntry> list) => MapEntry<String, dynamic>(
-            date,
-            list.map((JournalEntry e) => e.toJson()).toList(),
-          ),
-        ),
-        'drafts': drafts.map(
-          (String date, DraftModel draft) =>
-              MapEntry<String, dynamic>(date, draft.toJson()),
-        ),
-        'trash': trash.map((TrashItem item) => item.toJson()).toList(),
-      };
+    'format': format,
+    'version': version,
+    if (exportedAt != null) 'exportedAt': exportedAt,
+    'entries': entries.map(
+      (String date, List<JournalEntry> list) => MapEntry<String, dynamic>(
+        date,
+        list.map((JournalEntry e) => e.toJson()).toList(),
+      ),
+    ),
+    'drafts': drafts.map(
+      (String date, DraftModel draft) =>
+          MapEntry<String, dynamic>(date, draft.toJson()),
+    ),
+    'trash': trash.map((TrashItem item) => item.toJson()).toList(),
+  };
 }

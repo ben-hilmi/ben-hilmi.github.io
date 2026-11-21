@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/constants/memoria_geometry.dart';
@@ -50,7 +50,8 @@ Future<void> showReviewModal({
 
   if (accepted == true) {
     final Uri url = Uri.parse(ReviewPrompt.playStoreUrl);
-    final Future<bool> Function(Uri url) open = launcher ??
+    final Future<bool> Function(Uri url) open =
+        launcher ??
         (Uri uri) => launchUrl(uri, mode: LaunchMode.externalApplication);
     await open(url);
   }
@@ -96,12 +97,15 @@ class _ReviewModalState extends State<ReviewModal> {
   Widget build(BuildContext context) {
     final ThemeTokens tokens = widget.tokens;
     final ThemeExtras extras = tokens.extras;
-    final AccessibleAccentFill fill =
-        ThemeAccents.accessibleAccentFill(tokens.id);
+    final AccessibleAccentFill fill = ThemeAccents.accessibleAccentFill(
+      tokens.id,
+    );
     final Color badgeColor = MemoriaSemanticColors.warning(tokens.id);
     const double radius = MemoriaGeometry.modalRadiusCompact * .7;
-    final Duration duration =
-        motionDuration(context, MemoriaGeometry.ghostTransition);
+    final Duration duration = motionDuration(
+      context,
+      MemoriaGeometry.ghostTransition,
+    );
     final Curve curve = motionCurve(context, smoothOutCurve);
 
     return Column(
@@ -119,8 +123,8 @@ class _ReviewModalState extends State<ReviewModal> {
             margin: const EdgeInsets.only(bottom: 16),
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: badgeColor.withOpacity(.15),
-              border: Border.all(color: badgeColor.withOpacity(.3)),
+              color: badgeColor.withValues(alpha: .15),
+              border: Border.all(color: badgeColor.withValues(alpha: .3)),
             ),
             alignment: Alignment.center,
             child: const Text('🕊️', style: TextStyle(fontSize: 26)),
@@ -160,11 +164,12 @@ class _ReviewModalState extends State<ReviewModal> {
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(radius),
-                  gradient:
-                      LinearGradient(colors: <Color>[fill.start, fill.end]),
+                  gradient: LinearGradient(
+                    colors: <Color>[fill.start, fill.end],
+                  ),
                   boxShadow: <BoxShadow>[
                     BoxShadow(
-                      color: badgeColor.withOpacity(.28),
+                      color: badgeColor.withValues(alpha: .28),
                       blurRadius: 12,
                       offset: const Offset(0, 4),
                     ),

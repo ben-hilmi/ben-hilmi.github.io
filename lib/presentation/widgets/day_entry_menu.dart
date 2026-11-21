@@ -1,6 +1,6 @@
 import 'dart:ui' show ImageFilter;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/constants/entry_accents.dart';
@@ -15,7 +15,7 @@ import '../../data/models/journal_entry.dart';
 /// Vite `DayEntryMenu.jsx` karşılığı: not kartının sağ üstündeki "..." menüsü.
 ///
 /// - Genişlik [MemoriaGeometry.entryMenuWidth]
-/// - Renk seçenekleri: `default` + [EntryAccent.all] (5 renk)
+/// - Renk seçenekleri: `default`, sarı ve kırmızı (v120)
 /// - Düzenle / Kopyala / Sil satırları
 /// - Dışına dokunma veya kapat düğmesi menüyü kapatır
 void showDayEntryMenu({
@@ -38,7 +38,8 @@ void showDayEntryMenu({
   const double estimatedHeight = MemoriaGeometry.entryMenuRowHeight * 6 + 24;
   final double maxRight = screenW > menuWidth + 28 ? screenW - menuWidth : 14;
   final double right = (screenW - buttonRect.right).clamp(14, maxRight);
-  final bool openUpward = (screenH - buttonRect.bottom) < estimatedHeight &&
+  final bool openUpward =
+      (screenH - buttonRect.bottom) < estimatedHeight &&
       buttonRect.top > (screenH - buttonRect.bottom);
   final double top = openUpward ? 0 : buttonRect.bottom + 4;
   final double bottom = openUpward ? screenH - buttonRect.top + 4 : 0;
@@ -55,10 +56,7 @@ void showDayEntryMenu({
 
   barrierEntry = OverlayEntry(
     builder: (BuildContext context) => Positioned.fill(
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: close,
-      ),
+      child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: close),
     ),
   );
 
@@ -273,8 +271,9 @@ class _EntryMenuPanel extends StatelessWidget {
             label: strings.close,
             child: InkWell(
               key: const Key('entry_menu_close'),
-              borderRadius:
-                  BorderRadius.circular(MemoriaGeometry.navButton / 2),
+              borderRadius: BorderRadius.circular(
+                MemoriaGeometry.navButton / 2,
+              ),
               onTap: onClose,
               child: SizedBox(
                 width: MemoriaGeometry.modalCloseHit,
@@ -317,7 +316,10 @@ class _EntryMenuPanel extends StatelessWidget {
             label: strings.cardColor,
             onTap: () => onColorSelected(null),
           ),
-          for (final EntryAccent accent in EntryAccent.all)
+          for (final EntryAccent accent in <EntryAccent>[
+            EntryAccent.yellow,
+            EntryAccent.red,
+          ])
             _colorDot(
               key: Key('entry_color_${accent.id}'),
               color: accent.surface,
@@ -357,15 +359,17 @@ class _EntryMenuPanel extends StatelessWidget {
                 shape: BoxShape.circle,
                 border: active
                     ? Border.all(
-                        color:
-                            ThemeAccents.accessibleAccentFill(tokens.id).color,
+                        color: ThemeAccents.accessibleAccentFill(
+                          tokens.id,
+                        ).color,
                         width: 2,
                       )
                     : null,
                 boxShadow: <BoxShadow>[
                   BoxShadow(
-                    color:
-                        tokens.cardShadowFocus.withOpacity(active ? 0.55 : 0.3),
+                    color: tokens.cardShadowFocus.withValues(
+                      alpha: active ? 0.55 : 0.3,
+                    ),
                     blurRadius: active ? 8 : 6,
                     offset: const Offset(0, 2),
                   ),
@@ -392,8 +396,9 @@ class _EntryMenuPanel extends StatelessWidget {
         label: label,
         child: InkWell(
           key: key,
-          borderRadius:
-              BorderRadius.circular(MemoriaGeometry.modalRadiusCompact * .4),
+          borderRadius: BorderRadius.circular(
+            MemoriaGeometry.modalRadiusCompact * .4,
+          ),
           onTap: onTap,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),

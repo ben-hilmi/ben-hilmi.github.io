@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'memoria_geometry.dart';
 import 'theme_accents.dart';
@@ -106,10 +106,10 @@ class ThemeTokens {
 
   /// Web `q(theme)` → `foreground || color`.
   Color get foreground => switch (id) {
-        'glass' => const Color(0xFF8A6229),
-        'blossom' => const Color(0xFFAD3F64),
-        _ => highlight,
-      };
+    'glass' => const Color(0xFF8A6229),
+    'blossom' => const Color(0xFFAD3F64),
+    _ => highlight,
+  };
 
   /// Web `controlTheme.js`: `navigationBackground = mix(accent, cardBgFocus, .08)`.
   Color get navButtonBg => _mix(highlight, cardBgFocus, .08);
@@ -118,11 +118,11 @@ class ThemeTokens {
 
   Color get navButtonActiveBg => _mix(highlight, cardBgFocus, .20);
 
-  Color get navButtonBorder => accentEdge.withOpacity(.36);
+  Color get navButtonBorder => accentEdge.withValues(alpha: .36);
 
-  Color get navButtonHoverBorder => accentEdge.withOpacity(.46);
+  Color get navButtonHoverBorder => accentEdge.withValues(alpha: .46);
 
-  Color get navButtonActiveBorder => accentEdge.withOpacity(.63);
+  Color get navButtonActiveBorder => accentEdge.withValues(alpha: .63);
 
   /// Web `--ui-focus-color`: sage hariç accent, sage accent + %70 beyaz.
   Color get focusOutline =>
@@ -137,42 +137,44 @@ class ThemeTokens {
   ThemeData toThemeData() {
     final Brightness brightness = isDark ? Brightness.dark : Brightness.light;
     final Color onAccent = ThemeAccents.accessibleAccentFill(id).color;
-    final ColorScheme scheme = ColorScheme.fromSeed(
-      seedColor: highlight,
-      brightness: brightness,
-    ).copyWith(
-      primary: highlight,
-      onPrimary: onAccent,
-      primaryContainer: accentSoft,
-      onPrimaryContainer: entryText,
-      secondary: highlight,
-      onSecondary: onAccent,
-      secondaryContainer: accentSoft,
-      onSecondaryContainer: entryText,
-      tertiary: foreground,
-      onTertiary: onAccent,
-      surface: cardBg,
-      onSurface: entryText,
-      onSurfaceVariant: secondaryText,
-      surfaceContainerLowest: cardBgFocus,
-      surfaceContainerLow: cardBg,
-      surfaceContainer: cardBg,
-      surfaceContainerHigh: cardBgFocus,
-      surfaceContainerHighest: cardBgFocus,
-      outline: navBorder,
-      outlineVariant: cardBorder,
-      error: danger,
-      onError: brightness == Brightness.dark
-          ? const Color(0xFF1A0B08)
-          : Colors.white,
-      errorContainer: danger.withOpacity(.12),
-      onErrorContainer: danger,
-      shadow: cardShadow,
-      scrim: appBg,
-    );
+    final ColorScheme scheme =
+        ColorScheme.fromSeed(
+          seedColor: highlight,
+          brightness: brightness,
+        ).copyWith(
+          primary: highlight,
+          onPrimary: onAccent,
+          primaryContainer: accentSoft,
+          onPrimaryContainer: entryText,
+          secondary: highlight,
+          onSecondary: onAccent,
+          secondaryContainer: accentSoft,
+          onSecondaryContainer: entryText,
+          tertiary: foreground,
+          onTertiary: onAccent,
+          surface: cardBg,
+          onSurface: entryText,
+          onSurfaceVariant: secondaryText,
+          surfaceContainerLowest: cardBgFocus,
+          surfaceContainerLow: cardBg,
+          surfaceContainer: cardBg,
+          surfaceContainerHigh: cardBgFocus,
+          surfaceContainerHighest: cardBgFocus,
+          outline: navBorder,
+          outlineVariant: cardBorder,
+          error: danger,
+          onError: brightness == Brightness.dark
+              ? const Color(0xFF1A0B08)
+              : Colors.white,
+          errorContainer: danger.withValues(alpha: .12),
+          onErrorContainer: danger,
+          shadow: cardShadow,
+          scrim: appBg,
+        );
 
-    final BorderRadius controlRadius =
-        BorderRadius.circular(MemoriaGeometry.modalRadiusCompact * .7);
+    final BorderRadius controlRadius = BorderRadius.circular(
+      MemoriaGeometry.modalRadiusCompact * .7,
+    );
     final ButtonStyle filledStyle = ButtonStyle(
       minimumSize: WidgetStateProperty.all(
         const Size(88, MemoriaGeometry.minimumTouchTarget),
@@ -191,7 +193,7 @@ class ThemeTokens {
         (Set<WidgetState> states) =>
             states.contains(WidgetState.disabled) ? secondaryText : onAccent,
       ),
-      overlayColor: WidgetStateProperty.all(onAccent.withOpacity(.12)),
+      overlayColor: WidgetStateProperty.all(onAccent.withValues(alpha: .12)),
       elevation: WidgetStateProperty.resolveWith<double>(
         (Set<WidgetState> states) =>
             states.contains(WidgetState.pressed) ? 0 : 1,
@@ -245,7 +247,7 @@ class ThemeTokens {
       dividerColor: navBorder,
       hintColor: inputPlaceholder,
       hoverColor: accentSoft,
-      focusColor: focusOutline.withOpacity(.18),
+      focusColor: focusOutline.withValues(alpha: .18),
       // Vite `reset.css:2-8` + `AppViewport.jsx:30`: Outfit Variable,
       // font-weight 100–900. Flutter'da değişken font `fontVariations` ile
       // aynı ağırlık aralığını üretir; `Text` stilleri DefaultTextStyle
@@ -325,17 +327,23 @@ class ThemeTokens {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: inputFocusBg,
-        hintStyle: _outfit(color: inputPlaceholder, weight: 400)
-            .copyWith(fontSize: 14),
+        hintStyle: _outfit(
+          color: inputPlaceholder,
+          weight: 400,
+        ).copyWith(fontSize: 14),
         labelStyle: _outfit(color: secondaryText, weight: 500),
         floatingLabelStyle: _outfit(color: highlight, weight: 600),
         errorStyle: _outfit(color: danger, weight: 500).copyWith(fontSize: 12),
-        helperStyle:
-            _outfit(color: secondaryText, weight: 400).copyWith(fontSize: 12),
+        helperStyle: _outfit(
+          color: secondaryText,
+          weight: 400,
+        ).copyWith(fontSize: 12),
         prefixIconColor: secondaryText,
         suffixIconColor: secondaryText,
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 12,
+        ),
         border: _fieldBorder(cardBorder),
         enabledBorder: _fieldBorder(cardBorder),
         focusedBorder: _fieldBorder(accentBorder, width: 1.4),
@@ -348,7 +356,7 @@ class ThemeTokens {
         circularTrackColor: accentSoft,
         linearMinHeight: 3,
       ),
-      cardTheme: CardTheme(
+      cardTheme: CardThemeData(
         color: cardBg,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
@@ -358,7 +366,7 @@ class ThemeTokens {
           side: BorderSide(color: cardBorder),
         ),
       ),
-      dialogTheme: DialogTheme(
+      dialogTheme: DialogThemeData(
         backgroundColor: modalBg,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
@@ -366,10 +374,14 @@ class ThemeTokens {
           borderRadius: BorderRadius.circular(MemoriaGeometry.modalRadius),
           side: BorderSide(color: accentBorder),
         ),
-        titleTextStyle:
-            _outfit(color: dateText, weight: 700).copyWith(fontSize: 20),
-        contentTextStyle:
-            _outfit(color: secondaryText, weight: 400).copyWith(fontSize: 14),
+        titleTextStyle: _outfit(
+          color: dateText,
+          weight: 700,
+        ).copyWith(fontSize: 20),
+        contentTextStyle: _outfit(
+          color: secondaryText,
+          weight: 400,
+        ).copyWith(fontSize: 14),
         actionsPadding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
       ),
       bottomSheetTheme: BottomSheetThemeData(
@@ -398,10 +410,14 @@ class ThemeTokens {
       listTileTheme: ListTileThemeData(
         iconColor: highlight,
         textColor: entryText,
-        titleTextStyle:
-            _outfit(color: entryText, weight: 600).copyWith(fontSize: 14),
-        subtitleTextStyle:
-            _outfit(color: secondaryText, weight: 400).copyWith(fontSize: 12),
+        titleTextStyle: _outfit(
+          color: entryText,
+          weight: 600,
+        ).copyWith(fontSize: 14),
+        subtitleTextStyle: _outfit(
+          color: secondaryText,
+          weight: 400,
+        ).copyWith(fontSize: 12),
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
         shape: RoundedRectangleBorder(borderRadius: controlRadius),
       ),
@@ -417,8 +433,10 @@ class ThemeTokens {
           borderRadius: controlRadius,
           border: Border.all(color: accentBorder),
         ),
-        textStyle:
-            _outfit(color: entryText, weight: 500).copyWith(fontSize: 12),
+        textStyle: _outfit(
+          color: entryText,
+          weight: 500,
+        ).copyWith(fontSize: 12),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       ),
       appBarTheme: AppBarTheme(
@@ -427,8 +445,10 @@ class ThemeTokens {
         foregroundColor: foreground,
         elevation: 0,
         centerTitle: true,
-        titleTextStyle:
-            _outfit(color: dateText, weight: 600).copyWith(fontSize: 17),
+        titleTextStyle: _outfit(
+          color: dateText,
+          weight: 600,
+        ).copyWith(fontSize: 17),
         iconTheme: IconThemeData(color: foreground, size: 22),
       ),
     );
@@ -436,45 +456,54 @@ class ThemeTokens {
 
   OutlineInputBorder _fieldBorder(Color color, {double width = 1}) =>
       OutlineInputBorder(
-        borderRadius:
-            BorderRadius.circular(MemoriaGeometry.modalRadiusCompact * .6),
+        borderRadius: BorderRadius.circular(
+          MemoriaGeometry.modalRadiusCompact * .6,
+        ),
         borderSide: BorderSide(color: color, width: width),
       );
 }
 
 /// Outfit Variable için ağırlık + değişken eksen ayarını birlikte uygular.
 TextStyle _outfit({required Color color, required int weight}) => TextStyle(
-      fontFamily: 'Outfit',
-      color: color,
-      fontWeight: switch (weight) {
-        100 => FontWeight.w100,
-        200 => FontWeight.w200,
-        300 => FontWeight.w300,
-        400 => FontWeight.w400,
-        500 => FontWeight.w500,
-        600 => FontWeight.w600,
-        700 => FontWeight.w700,
-        800 => FontWeight.w800,
-        _ => FontWeight.w900,
-      },
-      fontVariations: <FontVariation>[FontVariation.weight(weight.toDouble())],
-    );
+  fontFamily: 'Outfit',
+  color: color,
+  fontWeight: switch (weight) {
+    100 => FontWeight.w100,
+    200 => FontWeight.w200,
+    300 => FontWeight.w300,
+    400 => FontWeight.w400,
+    500 => FontWeight.w500,
+    600 => FontWeight.w600,
+    700 => FontWeight.w700,
+    800 => FontWeight.w800,
+    _ => FontWeight.w900,
+  },
+  fontVariations: <FontVariation>[FontVariation.weight(weight.toDouble())],
+);
 
-Color _rgba(int rgb, double alpha) => Color.fromRGBO(
-      (rgb >> 16) & 0xFF,
-      (rgb >> 8) & 0xFF,
-      rgb & 0xFF,
-      alpha,
-    );
+Color _rgba(int rgb, double alpha) =>
+    Color.fromRGBO((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF, alpha);
 
 /// Webbundle `Fr(a, b, t)` karışımının opak renkler için karşılığı:
 /// sonuç = `a * t + b * (1 - t)`.
 Color _mix(Color a, Color b, double t) => Color.fromRGBO(
-      _mixChannel(a.red, b.red, t),
-      _mixChannel(a.green, b.green, t),
-      _mixChannel(a.blue, b.blue, t),
-      1,
-    );
+  _mixChannel(
+    (a.r * 255.0).round().clamp(0, 255).toInt(),
+    (b.r * 255.0).round().clamp(0, 255).toInt(),
+    t,
+  ),
+  _mixChannel(
+    (a.g * 255.0).round().clamp(0, 255).toInt(),
+    (b.g * 255.0).round().clamp(0, 255).toInt(),
+    t,
+  ),
+  _mixChannel(
+    (a.b * 255.0).round().clamp(0, 255).toInt(),
+    (b.b * 255.0).round().clamp(0, 255).toInt(),
+    t,
+  ),
+  1,
+);
 
 int _mixChannel(int a, int b, double t) =>
     (a * t + b * (1 - t)).round().clamp(0, 255).toInt();

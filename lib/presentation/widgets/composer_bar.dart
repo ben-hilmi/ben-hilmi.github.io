@@ -1,29 +1,24 @@
 import 'dart:async';
-import 'dart:convert';
 
-import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/constants/memoria_geometry.dart';
 import '../../core/constants/theme_accents.dart';
-import '../../core/constants/theme_extras.dart';
 import '../../core/constants/theme_tokens.dart';
 import '../../core/i18n/app_strings.dart';
+import '../../core/i18n/v120_copy.dart';
+import 'journal_photo.dart';
 import '../../core/utils/memoria_feedback.dart';
 import '../../core/utils/motion.dart';
 
-/// Alt metin ekleme çubuğu:
-/// - Sol tarafta dairesel Zar (Dice) butonu (rastgele anıya atlar)
-/// - Ortada metin alanı ve Ataş ikonu
-/// - Sağ tarafta dairesel Gönder (Send) ikonu
-///
-/// Ölçüler yayınlanan AAB CSS'inden alınmıştır: 48×48 butonlar, ≤600px'de
-/// 42×42. Tüm kullanıcı metinleri 7 dilde yerelleştirilmiştir.
+/// Not yazma, fotoğraf ekleme ve geçmişten rastgele bir anı açma alanı.
 class ComposerBar extends StatefulWidget {
   const ComposerBar({
     super.key,
     required this.tokens,
-    required this.onSubmit,
+    this.onSubmit,
+    this.onSave,
+    this.onTextChanged,
     this.hint,
     this.strings,
     this.onFocusChanged,
@@ -34,10 +29,16 @@ class ComposerBar extends StatefulWidget {
     this.editToken = 0,
     this.editText,
     this.autoFocus = true,
+    this.keyboardVisible = false,
+    this.editing = false,
+    this.onCancelEdit,
+    this.dateHint,
   });
 
   final ThemeTokens tokens;
-  final void Function(String text) onSubmit;
+  final void Function(String text)? onSubmit;
+  final Future<bool> Function(String text)? onSave;
+  final ValueChanged<String>? onTextChanged;
   final String? hint;
   final AppStrings? strings;
   final void Function(bool focused)? onFocusChanged;
@@ -59,6 +60,10 @@ class ComposerBar extends StatefulWidget {
   /// Vite `closeOnboarding`: rehber kapanışı ipucunu oynatacaksa composer
   /// doldurulsa bile odaklanmaz; aksi hâlde 120 ms sonra odaklanır.
   final bool autoFocus;
+  final bool keyboardVisible;
+  final bool editing;
+  final VoidCallback? onCancelEdit;
+  final String? dateHint;
 
   @override
   State<ComposerBar> createState() => _ComposerBarState();
@@ -70,6 +75,7 @@ class _ComposerBarState extends State<ComposerBar> {
   Timer? _diceRollTimer;
   bool _diceRolling = false;
   bool _focused = false;
+  bool _saving = false;
 
   @override
   void initState() {
@@ -104,20 +110,33 @@ class _ComposerBarState extends State<ComposerBar> {
 
   AppStrings get _strings => widget.strings ?? AppStrings.tr;
 
-  void _submit() {
+  Future<void> _submit() async {
+    if (_saving) return;
     final String text = _controller.text.trim();
     if (text.isEmpty && widget.image == null) return;
-    widget.onSubmit(text);
-    _controller.clear();
-    // Vite `addEntry` başarı sonrası `inputRef.current.blur()` + `setIsFocused(false)`.
-    _focus.unfocus();
+    setState(() => _saving = true);
+    try {
+      final bool saved;
+      if (widget.onSave != null) {
+        saved = await widget.onSave!(text);
+      } else {
+        widget.onSubmit?.call(text);
+        saved = widget.onSubmit != null;
+      }
+      if (!mounted || !saved) return;
+      _controller.clear();
+      widget.onTextChanged?.call('');
+      _focus.unfocus();
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   /// Vite `H`: haptic + `handleRandomMemory` + 600ms `dice-rolling`.
   /// Composer metnine dokunulmaz; yazmaya teşvik edici prompt'lar artık
   /// zar düğmesi tarafından kullanılmaz.
   void _rollDice() {
-    MemoriaFeedback.selection();
+    MemoriaFeedback.dice();
     widget.onRandomMemory?.call();
     if (!mounted) return;
     setState(() => _diceRolling = true);
@@ -133,13 +152,8 @@ class _ComposerBarState extends State<ComposerBar> {
     final ThemeTokens t = widget.tokens;
     final bool compact = MediaQuery.sizeOf(context).width <= 600;
     final double controlSize = compact
-        ? MemoriaGeometry.composerControlCompact
-        : MemoriaGeometry.composerControl;
-    // Kompakt kapsül 42px olsa da ataş düğmesinin 44×44 dokunma alanını
-    // sığdırmak için yükseklik minimum hedefe yükseltilir.
-    final double capsuleHeight = compact
         ? MemoriaGeometry.minimumTouchTarget
-        : MemoriaGeometry.capsuleMinHeight;
+        : MemoriaGeometry.composerControl;
     final double bottomInset = MediaQuery.paddingOf(context).bottom;
     final Color bubble = _focused ? t.inputFocusBg : t.inputBubbleBg;
     final Color bubbleBorder = _focused ? t.inputFocusBorder : t.navBorder;
@@ -161,8 +175,8 @@ class _ComposerBarState extends State<ComposerBar> {
             height: controlSize,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              border: Border.all(color: t.navButtonBorder, width: 1),
               color: t.cardBgFocus,
+              border: Border.all(color: t.navButtonBorder),
             ),
             child: IconButton(
               key: const Key('composer_dice'),
@@ -172,7 +186,7 @@ class _ComposerBarState extends State<ComposerBar> {
                 minWidth: MemoriaGeometry.minimumTouchTarget,
                 minHeight: MemoriaGeometry.minimumTouchTarget,
               ),
-              iconSize: 22,
+              iconSize: 19,
               icon: Semantics(
                 excludeSemantics: true,
                 child: AnimatedRotation(
@@ -183,85 +197,98 @@ class _ComposerBarState extends State<ComposerBar> {
                     scale: _diceRolling ? 1.2 : 1,
                     duration: motionDuration(context, MemoriaGeometry.diceRoll),
                     curve: motionCurve(context, cardSpringCurve),
-                    child: Icon(Icons.casino_outlined, color: t.foreground),
+                    child: Icon(Icons.casino_outlined, color: t.highlight),
                   ),
                 ),
               ),
-              onPressed: _rollDice,
+              onPressed: _saving ? null : _rollDice,
             ),
           ),
           const SizedBox(width: 8),
           Expanded(
-            child: Container(
-              height: capsuleHeight,
-              // Vite `.composer-capsule`: `1px 14px 1px 18px`.
-              padding: const EdgeInsets.only(
-                left: MemoriaGeometry.capsuleLeadingPadding,
-                right: MemoriaGeometry.capsuleTrailingPadding,
+            child: AnimatedContainer(
+              duration: motionDuration(
+                context,
+                const Duration(milliseconds: 160),
               ),
+              curve: motionCurve(context, smoothOutCurve),
+              padding: const EdgeInsetsDirectional.fromSTEB(16, 1, 5, 1),
               decoration: BoxDecoration(
                 color: bubble,
-                borderRadius:
-                    BorderRadius.circular(MemoriaGeometry.capsuleRadius),
-                border: Border.all(color: bubbleBorder, width: 1.0),
-                boxShadow: <BoxShadow>[
-                  BoxShadow(
-                    color: t.cardShadow.withOpacity(0.35),
-                    blurRadius: 12,
-                    offset: const Offset(0, 3),
-                  ),
-                ],
+                borderRadius: BorderRadius.circular(
+                  MemoriaGeometry.capsuleRadius,
+                ),
+                border: Border.all(color: bubbleBorder),
               ),
               child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
                 children: <Widget>[
                   Expanded(
-                    child: TextField(
-                      key: const Key('composer_input'),
-                      controller: _controller,
-                      focusNode: _focus,
-                      style: TextStyle(color: t.entryText, fontSize: 15),
-                      cursorColor: t.caret ?? t.highlight,
-                      textInputAction: TextInputAction.send,
-                      onSubmitted: (_) => _submit(),
-                      decoration: InputDecoration(
-                        hintText: widget.hint ?? _strings.composerHint,
-                        hintStyle: TextStyle(
-                          color: t.inputPlaceholder,
-                          fontSize: 14,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      child: TextField(
+                        key: const Key('composer_input'),
+                        controller: _controller,
+                        readOnly: _saving,
+                        minLines: 1,
+                        maxLines: widget.keyboardVisible ? 3 : 5,
+                        keyboardType: TextInputType.multiline,
+                        textInputAction: TextInputAction.newline,
+                        onChanged: widget.onTextChanged,
+                        focusNode: _focus,
+                        style: TextStyle(
+                          color: t.entryText,
+                          fontSize: 15,
+                          height: 1.3,
                         ),
-                        border: InputBorder.none,
-                        isDense: true,
-                        contentPadding: EdgeInsets.zero,
+                        cursorColor: t.caret ?? t.highlight,
+                        decoration: InputDecoration(
+                          hintText: widget.hint ?? _strings.composerHint,
+                          hintMaxLines: 1,
+                          hintStyle: TextStyle(
+                            color: t.inputPlaceholder,
+                            fontSize: 14,
+                          ),
+                          filled: false,
+                          border: InputBorder.none,
+                          isDense: true,
+                          contentPadding: EdgeInsets.zero,
+                        ),
                       ),
                     ),
                   ),
-                  // Vite `Bi` iç satırı: `gap:6`.
                   const SizedBox(width: MemoriaGeometry.composerAttachmentGap),
                   IconButton(
                     key: const Key('composer_attachment'),
                     tooltip: _strings.attachFile,
                     padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(
-                      minWidth: MemoriaGeometry.minimumTouchTarget,
-                      minHeight: MemoriaGeometry.minimumTouchTarget,
+                    constraints: const BoxConstraints.tightFor(
+                      width: MemoriaGeometry.minimumTouchTarget,
+                      height: MemoriaGeometry.minimumTouchTarget,
                     ),
-                    iconSize: 20,
-                    icon: Icon(
-                      Icons.attach_file_rounded,
-                      color: ThemeAccents.accentAlpha(t.id, 0.8),
-                    ),
-                    onPressed: widget.onAttachment,
+                    iconSize: 19,
+                    color: ThemeAccents.accentAlpha(t.id, 0.8),
+                    icon: const Icon(Icons.attach_file_rounded),
+                    onPressed: _saving ? null : widget.onAttachment,
                   ),
                 ],
               ),
             ),
           ),
           const SizedBox(width: 8),
-          _SendButton(
-            tokens: t,
-            strings: _strings,
-            size: controlSize,
-            onPressed: _submit,
+          ValueListenableBuilder<TextEditingValue>(
+            valueListenable: _controller,
+            builder: (context, value, child) {
+              final bool ready =
+                  value.text.trim().isNotEmpty || widget.image != null;
+              return _SendButton(
+                tokens: t,
+                strings: _strings,
+                editing: widget.editing,
+                saving: _saving,
+                onPressed: ready && !_saving ? _submit : null,
+              );
+            },
           ),
         ],
       ),
@@ -271,24 +298,88 @@ class _ComposerBarState extends State<ComposerBar> {
     return SafeArea(
       top: false,
       bottom: false,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          AnimatedSwitcher(
-            duration: motionDuration(context, MemoriaGeometry.ghostTransition),
-            switchInCurve: motionCurve(context, smoothOutCurve),
-            switchOutCurve: motionCurve(context, smoothOutCurve),
-            transitionBuilder: (Widget child, Animation<double> animation) =>
-                FadeTransition(opacity: animation, child: child),
-            child: image == null
-                ? const SizedBox.shrink(key: ValueKey<String>('no_image'))
-                : KeyedSubtree(
-                    key: ValueKey<String>(image),
-                    child: _imagePreview(t, image),
+      child: Align(
+        alignment: Alignment.bottomCenter,
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 460),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              if (_focused && widget.dateHint != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(68, 0, 68, 6),
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      widget.dateHint!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: t.secondaryText,
+                        fontSize: 12,
+                        height: 1.35,
+                      ),
+                    ),
                   ),
+                ),
+              if (widget.editing)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 68),
+                  child: Container(
+                    padding: const EdgeInsets.only(left: 12),
+                    decoration: BoxDecoration(
+                      color: t.accentSoft,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: t.entryBorder),
+                    ),
+                    child: Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: Text(
+                            '✏️ ${V120Copy(_strings.language).editNoteHeader}',
+                            style: TextStyle(color: t.entryText, fontSize: 12),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: _saving
+                              ? null
+                              : () {
+                                  _controller.clear();
+                                  widget.onTextChanged?.call('');
+                                  widget.onCancelEdit?.call();
+                                  _focus.unfocus();
+                                },
+                          child: Text(
+                            V120Copy(_strings.language).inputCancel,
+                            style: TextStyle(color: t.danger, fontSize: 12),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              AnimatedSwitcher(
+                duration: motionDuration(
+                  context,
+                  MemoriaGeometry.ghostTransition,
+                ),
+                switchInCurve: motionCurve(context, smoothOutCurve),
+                switchOutCurve: motionCurve(context, smoothOutCurve),
+                transitionBuilder:
+                    (Widget child, Animation<double> animation) =>
+                        FadeTransition(opacity: animation, child: child),
+                child: image == null
+                    ? const SizedBox.shrink(key: ValueKey<String>('no_image'))
+                    : KeyedSubtree(
+                        key: ValueKey<String>(image),
+                        child: _imagePreview(t, image),
+                      ),
+              ),
+              bar,
+            ],
           ),
-          bar,
-        ],
+        ),
       ),
     );
   }
@@ -308,13 +399,13 @@ class _ComposerBarState extends State<ComposerBar> {
             borderRadius: BorderRadius.circular(
               MemoriaGeometry.modalRadiusCompact * .5,
             ),
-            child: Image.memory(
-              _decodeDataUrl(image),
+            child: JournalPhoto(
+              data: image,
               key: const Key('composer_image_preview'),
               width: previewSize,
               height: previewSize,
-              fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => Container(
+              thumbnailWidth: 160,
+              placeholder: (_) => Container(
                 width: previewSize,
                 height: previewSize,
                 color: t.entryBg,
@@ -343,19 +434,11 @@ class _ComposerBarState extends State<ComposerBar> {
             ),
             iconSize: 18,
             icon: Icon(Icons.close_rounded, color: t.secondaryText),
-            onPressed: widget.onClearImage,
+            onPressed: _saving ? null : widget.onClearImage,
           ),
         ],
       ),
     );
-  }
-
-  static Uint8List _decodeDataUrl(String value) {
-    final int comma = value.indexOf(',');
-    if (value.startsWith('data:') && comma >= 0) {
-      return base64Decode(value.substring(comma + 1));
-    }
-    return base64Decode(value);
   }
 }
 
@@ -363,60 +446,57 @@ class _SendButton extends StatelessWidget {
   const _SendButton({
     required this.tokens,
     required this.strings,
-    required this.size,
+    required this.editing,
+    required this.saving,
     required this.onPressed,
   });
 
   final ThemeTokens tokens;
   final AppStrings strings;
-  final double size;
-  final VoidCallback onPressed;
+  final bool editing;
+  final bool saving;
+  final VoidCallback? onPressed;
 
   @override
   Widget build(BuildContext context) {
-    final List<Color>? gradient = tokens.sendBgGradient;
-    final bool lightSurface =
-        tokens.id == 'light' || tokens.id == 'glass' || tokens.id == 'blossom';
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        // Vite `auxiliaryButtonThemes.js: sendBackground` — light/glass/blossom
-        // kontrast bazlı sabit dolgu kullanır, diğer temalarda gradient korunur.
-        gradient: lightSurface || gradient == null
-            ? null
-            : LinearGradient(
-                colors: gradient,
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-        color: lightSurface
-            ? tokens.sendSurface
-            : (gradient == null ? tokens.sendBg : null),
-        shape: BoxShape.circle,
-        boxShadow: <BoxShadow>[
-          BoxShadow(
-            color: tokens.extras.sendShadow,
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          ),
-        ],
+    final bool ready = onPressed != null;
+    final AccessibleAccentFill accent = ThemeAccents.accessibleAccentFill(
+      tokens.id,
+    );
+    return IconButton(
+      key: const Key('composer_send'),
+      tooltip: strings.send,
+      constraints: const BoxConstraints.tightFor(
+        width: MemoriaGeometry.minimumTouchTarget,
+        height: MemoriaGeometry.minimumTouchTarget,
       ),
-      child: IconButton(
-        key: const Key('composer_send'),
-        tooltip: strings.send,
-        padding: EdgeInsets.zero,
-        constraints: const BoxConstraints(
-          minWidth: MemoriaGeometry.minimumTouchTarget,
-          minHeight: MemoriaGeometry.minimumTouchTarget,
+      padding: EdgeInsets.zero,
+      iconSize: 18,
+      onPressed: onPressed,
+      icon: AnimatedContainer(
+        duration: motionDuration(context, const Duration(milliseconds: 160)),
+        width: MemoriaGeometry.minimumTouchTarget,
+        height: MemoriaGeometry.minimumTouchTarget,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: ready ? accent.start : tokens.cardBgFocus,
+          shape: BoxShape.circle,
+          border: Border.all(
+            color: ready ? accent.start : tokens.navButtonBorder,
+          ),
         ),
-        iconSize: 20,
-        // Vite `textOnAccent`: okunabilirlik yüzeyin parlaklığına göre seçilir.
-        color: lightSurface
-            ? ThemeAccents.accessibleAccentFill(tokens.id).color
-            : const Color(0xFFFFFFFF),
-        icon: const Icon(Icons.send_rounded),
-        onPressed: onPressed,
+        child: saving
+            ? SizedBox.square(
+                dimension: 15,
+                child: CircularProgressIndicator(
+                  color: tokens.secondaryText,
+                  strokeWidth: 2,
+                ),
+              )
+            : Icon(
+                editing ? Icons.check_rounded : Icons.send_rounded,
+                color: ready ? accent.color : tokens.secondaryText,
+              ),
       ),
     );
   }

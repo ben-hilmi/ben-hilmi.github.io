@@ -40,12 +40,9 @@ void main() {
   test('boş gün kaydı silinir', () async {
     final InMemoryDayStore store = InMemoryDayStore();
     final JournalRepositoryImpl repository = _repository(store);
-    await repository.upsertDay(
-      dateKey,
-      <JournalEntry>[
-        const JournalEntry(id: 'a', time: '10:00', text: 'x'),
-      ],
-    );
+    await repository.upsertDay(dateKey, <JournalEntry>[
+      const JournalEntry(id: 'a', time: '10:00', text: 'x'),
+    ]);
     await repository.upsertDay(dateKey, <JournalEntry>[]);
 
     expect(store.days, isEmpty);
@@ -73,12 +70,9 @@ void main() {
   test('watchAll ilk anlık görüntüyü verir', () async {
     final InMemoryDayStore store = InMemoryDayStore();
     final JournalRepositoryImpl repository = _repository(store);
-    await repository.upsertDay(
-      dateKey,
-      <JournalEntry>[
-        const JournalEntry(id: 'a', time: '09:00', text: 'A'),
-      ],
-    );
+    await repository.upsertDay(dateKey, <JournalEntry>[
+      const JournalEntry(id: 'a', time: '09:00', text: 'A'),
+    ]);
 
     final JournalEntries first = await repository.watchAll().first;
     expect(first[dateKey]!.single.text, 'A');
@@ -133,12 +127,9 @@ void main() {
       dayStore: store,
       keyManager: keyManager,
     );
-    await repository.upsertDay(
-      dateKey,
-      <JournalEntry>[
-        const JournalEntry(id: 'a', time: '09:00', text: 'Sağlam'),
-      ],
-    );
+    await repository.upsertDay(dateKey, <JournalEntry>[
+      const JournalEntry(id: 'a', time: '09:00', text: 'Sağlam'),
+    ]);
 
     final JournalEntries snapshot = await repository.snapshot();
     expect(snapshot.containsKey('2026-11-17'), isFalse);

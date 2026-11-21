@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/constants/memoria_geometry.dart';
 import '../../core/constants/theme_tokens.dart';
@@ -20,18 +20,18 @@ class SwipeNudgeOverlay extends StatelessWidget {
   final String language;
 
   Color get _surface => switch (tokens.id) {
-        'light' || 'blossom' => const Color(0xFFFAF7FF),
-        'dim' => const Color(0xFF393142),
-        'glass' => const Color(0xFFFAF2E3),
-        _ => const Color(0xFF292831),
-      };
+    'light' || 'blossom' => const Color(0xFFFAF7FF),
+    'dim' => const Color(0xFF393142),
+    'glass' => const Color(0xFFFAF2E3),
+    _ => const Color(0xFF292831),
+  };
 
   Color get _ink => switch (tokens.id) {
-        'light' || 'blossom' => const Color(0xFF70549C),
-        'dim' => const Color(0xFFDECBF4),
-        'glass' => const Color(0xFF795829),
-        _ => const Color(0xFFF1CC80),
-      };
+    'light' || 'blossom' => const Color(0xFF70549C),
+    'dim' => const Color(0xFFDECBF4),
+    'glass' => const Color(0xFF795829),
+    _ => const Color(0xFFF1CC80),
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -40,8 +40,11 @@ class SwipeNudgeOverlay extends StatelessWidget {
     final Color ink = _ink;
 
     Widget caption(SwipeNudgeCaption which, double start, double end) {
-      final double opacity =
-          SwipeNudgeVisual.captionOpacity(progress, start: start, end: end);
+      final double opacity = SwipeNudgeVisual.captionOpacity(
+        progress,
+        start: start,
+        end: end,
+      );
       return Opacity(
         opacity: opacity,
         child: Container(
@@ -93,10 +96,7 @@ class SwipeNudgeOverlay extends StatelessWidget {
                           color: surface,
                           shape: BoxShape.circle,
                           boxShadow: <BoxShadow>[
-                            BoxShadow(
-                              color: tokens.cardShadow,
-                              blurRadius: 12,
-                            ),
+                            BoxShadow(color: tokens.cardShadow, blurRadius: 12),
                           ],
                         ),
                       ),
@@ -109,7 +109,7 @@ class SwipeNudgeOverlay extends StatelessWidget {
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
                             border: Border.all(color: ink),
-                            color: ink.withOpacity(.08),
+                            color: ink.withValues(alpha: .08),
                           ),
                         ),
                       ),

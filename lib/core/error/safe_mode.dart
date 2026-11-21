@@ -13,13 +13,13 @@ class SafeModeService {
   final PreferencesStore preferences;
 
   /// Sıfırlanan anahtarların kopyası (test ve UI geri bildirimi için).
-  List<String> get resetKeys => List<String>.unmodifiable(
-        AppConstants.safeModeKeys,
-      );
+  List<String> get resetKeys =>
+      List<String>.unmodifiable(AppConstants.safeModeKeys);
 
   /// Korunan anahtarlar — bunlara asla yazılmaz / silinmez.
   static const List<String> protectedKeys = <String>[
     AppConstants.prefMigratedV3,
+    AppConstants.prefLegacyMigrationComplete,
     ...AppConstants.prefRewardUntilKeys,
     AppConstants.prefLockTimeout,
     CryptoConstants.pinHashStorageKey,

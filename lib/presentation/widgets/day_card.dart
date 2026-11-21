@@ -1,25 +1,27 @@
-import 'dart:convert';
 import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/constants/entry_accents.dart';
 import '../../core/constants/memoria_geometry.dart';
 import '../../core/constants/theme_extras.dart';
 import '../../core/constants/theme_tokens.dart';
 import '../../core/i18n/app_strings.dart';
+import '../../core/i18n/timeline_strings.dart';
 import '../../core/utils/date_labels.dart';
 import '../../core/utils/date_utils.dart';
 import '../../core/utils/motion.dart';
 import '../../data/models/journal_entry.dart';
 import '../../domain/services/swipe_nudge.dart';
 import 'day_entry_menu.dart';
+import 'journal_photo.dart';
+import '../../core/utils/presentation_preferences.dart';
 import 'storage_error_notice.dart';
 import 'swipe_nudge_overlay.dart';
 
 /// Referans tasarıma uygun gün kartı:
-/// - Üstte dairesel aksiyon butonları (Ayarlar, Takvim, Arama, Liste)
+/// - Üstte Ayarlar, Takvim, Arama ve Akış kısayolları
 /// - Merkezlenmiş "19 Kasım 2026" ve "PERŞEMBE" başlık grubu
 /// - Boş durumda altın sarısı "Bugün neyi hatırlamak istersin?" sorusu
 /// - Odaklanmamış yan kartlar için hayalet görünüm
@@ -92,8 +94,9 @@ class DayCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final DateTime date = JournalDateUtils.parse(dateKey);
     final AppStrings strings = AppStrings(language);
-    final BorderRadius radius =
-        BorderRadius.circular(MemoriaGeometry.cardRadius);
+    final BorderRadius radius = BorderRadius.circular(
+      MemoriaGeometry.cardRadius,
+    );
 
     // Shipping AAB: `cardBlur: none` (yalnızca glass 16px kullanır).
     // Bu yüzden BackdropFilter yalnızca blur token'ı sıfırdan büyükse kurulur.
@@ -108,7 +111,7 @@ class DayCard extends StatelessWidget {
         // Yumuşak, katmanlı gölge: geniş ambient katman + yakın temas katmanı.
         boxShadow: <BoxShadow>[
           BoxShadow(
-            color: tokens.cardElevation(isFocused).withOpacity(0.55),
+            color: tokens.cardElevation(isFocused).withValues(alpha: 0.55),
             blurRadius: isFocused ? 40 : 28,
             offset: Offset(0, isFocused ? 16 : 10),
           ),
@@ -181,23 +184,25 @@ class DayCard extends StatelessWidget {
                             : ListView.separated(
                                 padding: EdgeInsets.zero,
                                 itemCount: entries.length,
-                                separatorBuilder: (_, __) => const SizedBox(
+                                separatorBuilder: (_, _) => const SizedBox(
                                   height: MemoriaGeometry.entryGap,
                                 ),
                                 itemBuilder:
                                     (BuildContext context, int index) =>
                                         _EntryTile(
-                                  entry: entries[index],
-                                  tokens: tokens,
-                                  isFocused: isFocused,
-                                  isHighlighted:
-                                      entries[index].id == highlightedEntryId,
-                                  onDelete: onDelete,
-                                  onEditEntry: onEditEntry,
-                                  onColorChanged: onColorChanged,
-                                  onCopyEntry: onCopyEntry,
-                                  strings: strings,
-                                ),
+                                          entry: entries[index],
+                                          showRail: index < entries.length - 1,
+                                          tokens: tokens,
+                                          isFocused: isFocused,
+                                          isHighlighted:
+                                              entries[index].id ==
+                                              highlightedEntryId,
+                                          onDelete: onDelete,
+                                          onEditEntry: onEditEntry,
+                                          onColorChanged: onColorChanged,
+                                          onCopyEntry: onCopyEntry,
+                                          strings: strings,
+                                        ),
                               ),
                       ),
                     ),
@@ -234,19 +239,19 @@ class DayCard extends StatelessWidget {
       valueListenable: nudgeProgress!,
       builder: (BuildContext context, double progress, Widget? child) =>
           Transform.translate(
-        offset: SwipeNudgeVisual.cardOffset(progress),
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: <Widget>[
-            child!,
-            SwipeNudgeOverlay(
-              progress: progress,
-              tokens: tokens,
-              language: language,
+            offset: SwipeNudgeVisual.cardOffset(progress),
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: <Widget>[
+                child!,
+                SwipeNudgeOverlay(
+                  progress: progress,
+                  tokens: tokens,
+                  language: language,
+                ),
+              ],
             ),
-          ],
-        ),
-      ),
+          ),
       child: visibleCard,
     );
   }
@@ -317,12 +322,12 @@ class _HeaderNavigation extends StatelessWidget {
                       vertical: 3,
                     ),
                     decoration: BoxDecoration(
-                      color: badgeBase.withOpacity(0.08),
+                      color: badgeBase.withValues(alpha: 0.08),
                       borderRadius: BorderRadius.circular(
                         MemoriaGeometry.navButton / 2,
                       ),
                       border: Border.all(
-                        color: badgeBase.withOpacity(0.22),
+                        color: badgeBase.withValues(alpha: 0.22),
                         width: 1,
                       ),
                     ),
@@ -384,7 +389,10 @@ class _HeaderDate extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final String month = DateLabels.monthName(date.month, language);
-    final String weekday = DateLabels.weekday(date, language).toUpperCase();
+    final String dayName = TimelineStrings(language).weekday(date);
+    final String weekday =
+        (language == 'tr' ? dayName.replaceAll('i', 'İ') : dayName)
+            .toUpperCase();
 
     return Semantics(
       header: true,
@@ -456,7 +464,7 @@ class _EmptyPrompt extends StatelessWidget {
               height: height,
               shadows: <Shadow>[
                 Shadow(
-                  color: tokens.highlight.withOpacity(0.22),
+                  color: tokens.highlight.withValues(alpha: 0.22),
                   blurRadius: 12,
                 ),
               ],
@@ -485,12 +493,15 @@ class _HeaderButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bool compact = MemoriaGeometry.isCompact(MediaQuery.sizeOf(context));
-    final double size =
-        compact ? MemoriaGeometry.navButtonCompact : MemoriaGeometry.navButton;
-    final double radius =
-        compact ? MemoriaGeometry.navRadiusCompact : MemoriaGeometry.navRadius;
-    final double iconSize =
-        compact ? MemoriaGeometry.navIconCompact : MemoriaGeometry.navIcon;
+    final double size = compact
+        ? MemoriaGeometry.navButtonCompact
+        : MemoriaGeometry.navButton;
+    final double radius = compact
+        ? MemoriaGeometry.navRadiusCompact
+        : MemoriaGeometry.navRadius;
+    final double iconSize = compact
+        ? MemoriaGeometry.navIconCompact
+        : MemoriaGeometry.navIcon;
 
     final double hitSize = size < MemoriaGeometry.minimumTouchTarget
         ? MemoriaGeometry.minimumTouchTarget
@@ -512,7 +523,7 @@ class _HeaderButton extends StatelessWidget {
               color: tokens.navButtonBg,
               boxShadow: <BoxShadow>[
                 BoxShadow(
-                  color: tokens.cardShadow.withOpacity(0.35),
+                  color: tokens.cardShadow.withValues(alpha: 0.35),
                   blurRadius: 8,
                   offset: const Offset(0, 2),
                 ),
@@ -542,6 +553,7 @@ class _EntryTile extends StatefulWidget {
     required this.tokens,
     required this.isFocused,
     this.isHighlighted = false,
+    this.showRail = false,
     required this.onDelete,
     required this.onEditEntry,
     required this.onColorChanged,
@@ -553,6 +565,7 @@ class _EntryTile extends StatefulWidget {
   final ThemeTokens tokens;
   final bool isFocused;
   final bool isHighlighted;
+  final bool showRail;
   final void Function(JournalEntry entry)? onDelete;
   final void Function(JournalEntry entry)? onEditEntry;
   final void Function(JournalEntry entry, String? color)? onColorChanged;
@@ -591,7 +604,13 @@ class _EntryTileState extends State<_EntryTile> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ValueListenableBuilder<String>(
+    valueListenable: PresentationPreferences.noteAppearance,
+    builder: (BuildContext context, String mode, Widget? child) =>
+        _buildEntry(context, mode == 'plain'),
+  );
+
+  Widget _buildEntry(BuildContext context, bool plain) {
     final ThemeTokens tokens = _tokens;
     final JournalEntry entry = _entry;
     final Color? tint = DayCard.entryBackground(entry.color, tokens);
@@ -599,27 +618,32 @@ class _EntryTileState extends State<_EntryTile> {
     final bool hasSideBySide = entry.image != null && entry.text.isNotEmpty;
 
     // Vite `.day-card-entry.memory-highlight`: accentSoft zemin + 4px ring.
-    return AnimatedContainer(
+    final Widget tile = AnimatedContainer(
       key: widget.isHighlighted ? const Key('memory_highlighted_entry') : null,
       duration: motionDuration(context, MemoriaGeometry.memoryReveal),
       curve: motionCurve(context, smoothOutCurve),
       padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
       decoration: BoxDecoration(
-        color:
-            widget.isHighlighted ? tokens.accentSoft : tint ?? tokens.entryBg,
-        borderRadius: BorderRadius.circular(18),
+        color: widget.isHighlighted
+            ? tokens.accentSoft
+            : plain
+            ? Colors.transparent
+            : tint ?? tokens.entryBg,
+        borderRadius: BorderRadius.circular(plain ? 0 : 18),
         border: Border.all(
-          color: widget.isHighlighted
-              ? tokens.highlight.withOpacity(0.85)
+          color: plain
+              ? Colors.transparent
+              : widget.isHighlighted
+              ? tokens.highlight.withValues(alpha: 0.85)
               : entry.color != null
-                  ? accent.withOpacity(0.35)
-                  : tokens.entryBorder,
+              ? accent.withValues(alpha: 0.35)
+              : tokens.entryBorder,
           width: widget.isHighlighted ? 1.2 : 1,
         ),
         boxShadow: widget.isHighlighted
             ? <BoxShadow>[
                 BoxShadow(
-                  color: tokens.highlight.withOpacity(0.22),
+                  color: tokens.highlight.withValues(alpha: 0.22),
                   blurRadius: 14,
                   spreadRadius: 4,
                   offset: const Offset(0, 4),
@@ -701,10 +725,43 @@ class _EntryTileState extends State<_EntryTile> {
         ],
       ),
     );
+    if (!plain) return tile;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: <Widget>[
+        if (widget.showRail)
+          Positioned.fill(
+            bottom: -14,
+            child: IgnorePointer(
+              child: CustomPaint(
+                painter: _NoteRail(tokens.highlight.withValues(alpha: .32)),
+              ),
+            ),
+          ),
+        tile,
+        Positioned(
+          left: entry.color == null ? 0 : -1,
+          top: 28,
+          child: IgnorePointer(
+            child: Container(
+              width: entry.color == null ? 7 : 9,
+              height: entry.color == null ? 7 : 9,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: accent,
+                boxShadow: <BoxShadow>[
+                  BoxShadow(color: accent.withValues(alpha: .5), blurRadius: 8),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
   }
 
   Widget _body(ThemeTokens tokens, String text) {
-    return Text(
+    return SelectableText(
       text,
       style: TextStyle(
         color: tokens.entryText,
@@ -734,42 +791,27 @@ class _EntryImage extends StatelessWidget {
   final VoidCallback onTap;
   final bool sideBySide;
 
-  static Uint8List? _decode(String value) {
-    try {
-      final int comma = value.indexOf(',');
-      final String payload = value.startsWith('data:') && comma >= 0
-          ? value.substring(comma + 1)
-          : value;
-      return base64Decode(payload);
-    } catch (_) {
-      return null;
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
-    final Uint8List? bytes = _decode(data);
     final BorderRadius radius = BorderRadius.circular(sideBySide ? 12 : 14);
     Widget placeholder() => Container(
-          height: 72,
-          alignment: Alignment.center,
-          color: tokens.entryBg,
-          child: Icon(
-            Icons.broken_image_outlined,
-            size: 20,
-            color: tokens.secondaryText,
-          ),
-        );
+      height: 72,
+      alignment: Alignment.center,
+      color: tokens.entryBg,
+      child: Icon(
+        Icons.broken_image_outlined,
+        size: 20,
+        color: tokens.secondaryText,
+      ),
+    );
 
-    final Widget image = bytes == null
-        ? placeholder()
-        : Image.memory(
-            bytes,
-            width: double.infinity,
-            height: sideBySide ? double.infinity : null,
-            fit: BoxFit.cover,
-            errorBuilder: (_, __, ___) => placeholder(),
-          );
+    final Widget image = JournalPhoto(
+      data: data,
+      width: double.infinity,
+      height: sideBySide ? double.infinity : null,
+      thumbnailWidth: sideBySide ? 256 : 768,
+      placeholder: (_) => placeholder(),
+    );
 
     return GestureDetector(
       onTap: onTap,
@@ -786,7 +828,7 @@ class _EntryImage extends StatelessWidget {
           border: Border.all(color: tokens.entryBorder),
           boxShadow: <BoxShadow>[
             BoxShadow(
-              color: tokens.cardElevation(false).withOpacity(0.55),
+              color: tokens.cardElevation(false).withValues(alpha: 0.55),
               blurRadius: 14,
               offset: const Offset(0, 4),
             ),
@@ -797,3 +839,26 @@ class _EntryImage extends StatelessWidget {
     );
   }
 }
+
+class _NoteRail extends CustomPainter {
+  _NoteRail(this.color);
+  final Color color;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Paint paint = Paint()
+      ..color = color
+      ..strokeWidth = 1.5;
+    for (double y = 24; y < size.height; y += 6) {
+      canvas.drawLine(
+        Offset(3, y),
+        Offset(3, (y + 3).clamp(0, size.height).toDouble()),
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _NoteRail oldDelegate) =>
+      oldDelegate.color != color;
+}
+

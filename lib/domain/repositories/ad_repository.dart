@@ -32,10 +32,7 @@ abstract interface class AdRepository {
   DateTime? nativeReadyUntil(AdNativePlacement placement);
 
   /// Önbellekteki yerel reklamı gösterilebilir Flutter widget'ı olarak döner.
-  AdNativeView? acquireNativeView(
-    AdNativePlacement placement,
-    String slotId,
-  );
+  AdNativeView? acquireNativeView(AdNativePlacement placement, String slotId);
 
   /// Görünüm kapatıldığında yuvayı serbest bırakır; önbellek korunur.
   void releaseNativeView(AdNativePlacement placement, String slotId);

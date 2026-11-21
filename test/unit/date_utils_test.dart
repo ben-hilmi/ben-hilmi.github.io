@@ -11,24 +11,18 @@ void main() {
 
   test('yatay gün geçişi', () {
     expect(
-      JournalDateUtils.key(
-        JournalDateUtils.addDays(DateTime(2026, 3, 1), -1),
-      ),
+      JournalDateUtils.key(JournalDateUtils.addDays(DateTime(2026, 3, 1), -1)),
       '2026-02-28',
     );
   });
 
   test('dikey yıl geçişi artık yılı korur', () {
     expect(
-      JournalDateUtils.key(
-        JournalDateUtils.addYears(DateTime(2024, 2, 29), 1),
-      ),
+      JournalDateUtils.key(JournalDateUtils.addYears(DateTime(2024, 2, 29), 1)),
       '2025-02-28',
     );
     expect(
-      JournalDateUtils.key(
-        JournalDateUtils.addYears(DateTime(2024, 2, 29), 4),
-      ),
+      JournalDateUtils.key(JournalDateUtils.addYears(DateTime(2024, 2, 29), 4)),
       '2028-02-29',
     );
   });

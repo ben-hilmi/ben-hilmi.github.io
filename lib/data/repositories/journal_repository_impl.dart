@@ -9,6 +9,7 @@ import '../../core/crypto/key_manager.dart';
 import '../../core/error/app_logger.dart';
 import '../../domain/repositories/journal_repository.dart';
 import '../datasources/local_database.dart';
+import '../datasources/journal_photos.dart';
 import '../models/backup_model.dart';
 import '../models/day_record.dart';
 import '../models/journal_entry.dart';
@@ -19,7 +20,11 @@ import '../models/journal_entry.dart';
 /// anahtarla, sabit AAD token'ı ile şifrelenir. Bozuk bir gün kaydı atlanır ama
 /// veritabanından silinmez. Yükleme tek bir in-flight future ile paylaşılır;
 /// hiçbir yazma işlemi yükleme bitmeden cache'i değiştiremez.
-class JournalRepositoryImpl implements JournalRepository {
+class JournalRepositoryImpl
+    implements
+        AtomicJournalRepository,
+        RecoverableJournalRepository,
+        PhotoJournalRepository {
   JournalRepositoryImpl({
     required this.dayStore,
     required this.keyManager,
@@ -44,84 +49,280 @@ class JournalRepositoryImpl implements JournalRepository {
 
   /// v1 düz metin extras okunduysa sonraki yazmada şifreli zarfı yaz.
   bool _extrasNeedReencrypt = false;
+  Future<void> _writeQueue = Future<void>.value();
+  final Set<String> _unreadableDates = <String>{};
+  bool _extrasUnreadable = false;
+  List<int>? _loadedKey;
+  @override
+  Set<String> get unreadableDates => Set<String>.unmodifiable(_unreadableDates);
+  @override
+  bool get hasUnreadableExtras => _extrasUnreadable;
 
   @override
-  Stream<JournalEntries> watchAll() async* {
+  Future<void> reload() => _serialize(() async {
+    _loadFuture = null;
     await _ensureLoaded();
-    yield _copy(_cache);
-    yield* _controller.stream;
+  });
+
+  @override
+  Future<String> exportEncryptedRecovery() => _serialize(() async {
+    final DayStore store = dayStore;
+    final StringBuffer output = StringBuffer(
+      '{"format":"memoria-device-recovery","version":${store is LargeJournalStore ? 2 : 1},"deviceKeyRequired":true,',
+    );
+    output.write(
+      '"createdAt":${jsonEncode(DateTime.now().toUtc().toIso8601String())},"days":{',
+    );
+    final Stream<DayRecord> days = store is LargeJournalStore
+        ? store.scanDays()
+        : Stream<DayRecord>.fromIterable((await store.readAllDays()).values);
+    bool first = true;
+    await for (final DayRecord day in days) {
+      output.write(
+        '${first ? '' : ','}${jsonEncode(day.dateKey)}:${jsonEncode(day.toJson())}',
+      );
+      first = false;
+    }
+    if (store is LargeJournalStore) {
+      output.write('},"photos":{');
+      first = true;
+      await for (final MapEntry<String, SealedDay> photo
+          in store.scanPhotos()) {
+        output.write(
+          '${first ? '' : ','}${jsonEncode(photo.key)}:${jsonEncode(photo.value.toJson())}',
+        );
+        first = false;
+      }
+    }
+    output.write('},"extras":${jsonEncode(await store.getMeta(_extrasKey))}}');
+    return output.toString();
+  });
+
+  Future<T> _serialize<T>(Future<T> Function() operation) {
+    final Future<T> pending = _writeQueue.then((_) => operation());
+    // A failed write must not poison all subsequent operations.
+    _writeQueue = pending.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace _) {},
+    );
+    return pending;
+  }
+
+  @override
+  Stream<JournalEntries> watchAll() {
+    late final StreamController<JournalEntries> output;
+    StreamSubscription<JournalEntries>? subscription;
+    bool cancelled = false;
+    output = StreamController<JournalEntries>(
+      onListen: () async {
+        try {
+          await _writeQueue;
+          await _ensureLoaded();
+          if (cancelled) return;
+          // Attach before publishing the initial snapshot so a write cannot
+          // fall between the snapshot and the broadcast subscription.
+          subscription = _controller.stream.listen(
+            output.add,
+            onError: output.addError,
+            onDone: output.close,
+          );
+          output.add(_copy(_cache));
+        } on Object catch (error, stack) {
+          if (!cancelled) {
+            output.addError(error, stack);
+            unawaited(output.close());
+          }
+        }
+      },
+      onCancel: () async {
+        cancelled = true;
+        await subscription?.cancel();
+      },
+    );
+    return output.stream;
   }
 
   @override
   Future<JournalEntries> snapshot() async {
+    await _writeQueue;
     await _ensureLoaded();
     return _copy(_cache);
   }
 
   @override
-  Future<void> upsertDay(String dateKey, List<JournalEntry> entries) async {
+  Future<void> upsertDay(String dateKey, List<JournalEntry> entries) {
+    final List<JournalEntry> copy = List<JournalEntry>.from(entries);
+    return _serialize(() async {
+      await _ensureLoaded();
+      await _upsertDay(dateKey, copy);
+    });
+  }
+
+  @override
+  Future<void> saveEntry(String dateKey, JournalEntry entry) =>
+      _serialize(() async {
+        await _ensureLoaded();
+        final List<JournalEntry> entries = List<JournalEntry>.from(
+          _cache[dateKey] ?? <JournalEntry>[],
+        );
+        final int index = entries.indexWhere(
+          (JournalEntry item) => item.id == entry.id,
+        );
+        if (index < 0) {
+          entries.add(entry);
+        } else {
+          entries[index] = entry;
+        }
+        entries.sort(
+          (JournalEntry a, JournalEntry b) => a.time.compareTo(b.time),
+        );
+        await _upsertDay(dateKey, entries);
+      });
+
+  Future<void> _upsertDay(String dateKey, List<JournalEntry> entries) async {
     if (!BackupCodec.validDateKey(dateKey)) {
       throw ArgumentError.value(dateKey, 'dateKey', 'Invalid date key');
     }
     // Load tamamlanmadan cache'e yazma yapılmaz; aksi halde in-flight load
     // yeni değeri eski anlık görüntüyle ezebilir.
-    await _ensureLoaded();
+    if (_unreadableDates.contains(dateKey)) {
+      throw const BackupException('UNREADABLE_DAY_PROTECTED');
+    }
     if (entries.isEmpty) {
       await dayStore.deleteDay(dateKey);
       _cache.remove(dateKey);
     } else {
-      await _writeDay(dateKey, entries);
-      _cache[dateKey] = List<JournalEntry>.from(entries);
+      _cache[dateKey] = List<JournalEntry>.unmodifiable(
+        await _writeDay(dateKey, entries),
+      );
     }
     _emit();
   }
 
   @override
-  Future<void> deleteEntry(String dateKey, String entryId) async {
-    await _ensureLoaded();
-    final List<JournalEntry> remaining = (_cache[dateKey] ?? <JournalEntry>[])
-        .where((JournalEntry entry) => entry.id != entryId)
-        .toList();
-    await upsertDay(dateKey, remaining);
-  }
+  Future<void> deleteEntry(String dateKey, String entryId) => _serialize(
+    () async {
+      await _ensureLoaded();
+      final List<JournalEntry> remaining = (_cache[dateKey] ?? <JournalEntry>[])
+          .where((JournalEntry entry) => entry.id != entryId)
+          .toList();
+      await _upsertDay(dateKey, remaining);
+    },
+  );
 
   @override
-  Future<BackupResult> exportBackup() async {
+  Future<BackupResult> exportBackup() => _serialize(() async {
     await _ensureLoaded();
-    final String content = BackupCodec.encode(
-      _cache,
-      drafts: _drafts,
-      trash: _trash,
+    if (_unreadableDates.isNotEmpty || _extrasUnreadable) {
+      throw const BackupException('PARTIAL_BACKUP');
+    }
+    final StringBuffer output = StringBuffer();
+    int bytes = 0;
+    int entries = 0;
+    void append(String part) {
+      bytes += BackupCodec.utf8Size(part);
+      if (bytes > BackupCodec.maxBytes) throw const BackupTooLargeException();
+      output.write(part);
+    }
+
+    append('{"format":"memoria-full","version":1,"entries":{');
+    bool first = true;
+    for (final MapEntry<String, List<JournalEntry>> day in _cache.entries) {
+      append(first ? '' : ',');
+      append(jsonEncode(day.key));
+      append(':[');
+      first = false;
+      for (int i = 0; i < day.value.length; i++) {
+        if (i > 0) append(',');
+        final JournalEntry entry = await _resolveEntry(day.value[i]);
+        append(jsonEncode(entry.toJson()));
+        entries++;
+      }
+      append(']');
+    }
+    append('},"drafts":');
+    append(
+      jsonEncode(_drafts.map((key, value) => MapEntry(key, value.toJson()))),
     );
+    append(',"trash":');
+    append(jsonEncode(_trash.map((item) => item.toJson()).toList()));
+    append('}');
     return BackupResult(
-      content: content,
+      content: output.toString(),
       days: _cache.length,
-      entries: _cache.values.fold<int>(
-        0,
-        (int sum, List<JournalEntry> list) => sum + list.length,
-      ),
+      entries: entries,
     );
-  }
+  });
 
   @override
-  Future<ImportSummary> importBackup(String content) async {
+  Future<ImportSummary> importBackup(String content) => _serialize(() async {
     await _ensureLoaded();
     final BackupModel incoming = BackupCodec.decode(content);
+    if (_extrasUnreadable) {
+      throw const BackupException('UNREADABLE_EXTRAS_PROTECTED');
+    }
+    if (incoming.entries.keys.any(_unreadableDates.contains)) {
+      throw const BackupException('UNREADABLE_DAY_PROTECTED');
+    }
+    final List<int> key = await _existingKey();
+    final DayStore store = dayStore;
+    final JournalEntries incomingDays = <String, List<JournalEntry>>{};
+    for (final MapEntry<String, List<JournalEntry>> day
+        in incoming.entries.entries) {
+      if (store is LargeJournalStore) {
+        final PreparedPhotoDay prepared = await JournalPhotos.prepare(
+          day.value,
+          store,
+          key,
+        );
+        await store.storePhotos(prepared.photos);
+        incomingDays[day.key] = prepared.entries;
+      } else {
+        incomingDays[day.key] = day.value;
+      }
+    }
     final MergeResult merged = BackupCodec.mergeFull(
-      _cache,
+      <String, List<JournalEntry>>{
+        for (final String date in incomingDays.keys)
+          if (_cache.containsKey(date)) date: _cache[date]!,
+      },
       _drafts,
       _trash,
-      incoming,
+      BackupModel(
+        format: incoming.format,
+        version: incoming.version,
+        entries: incomingDays,
+        drafts: incoming.drafts,
+        trash: incoming.trash,
+      ),
     );
-
+    final Map<String, DayRecord> records = <String, DayRecord>{};
     for (final MapEntry<String, List<JournalEntry>> item
         in merged.entries.entries) {
-      await _writeDay(item.key, item.value);
+      final SealedDay sealed = await _cipher.seal(
+        dateKey: item.key,
+        plainText: jsonEncode(
+          item.value.map((JournalEntry e) => e.toJson()).toList(),
+        ),
+        key: key,
+        provider: CryptoConstants.androidProvider,
+      );
+      records[item.key] = DayRecord.fromSealed(item.key, sealed);
     }
-    _cache = merged.entries;
+    final String extras = await _sealExtras(key, merged.drafts, merged.trash);
+    if (store is! TransactionalDayStore) {
+      throw const BackupException('ATOMIC_IMPORT_UNAVAILABLE');
+    }
+    await store.commitDays(records, <String, String>{_extrasKey: extras});
+    _cache.addAll(
+      merged.entries.map(
+        (date, entries) =>
+            MapEntry(date, List<JournalEntry>.unmodifiable(entries)),
+      ),
+    );
     _drafts = merged.drafts;
     _trash = merged.trash;
-    await _persistExtras();
+    _extrasNeedReencrypt = false;
     _emit();
 
     return ImportSummary(
@@ -131,10 +332,11 @@ class JournalRepositoryImpl implements JournalRepository {
       conflicts: merged.conflicts,
       draftConflicts: merged.draftConflicts,
     );
-  }
+  });
 
   @override
   Future<void> close() async {
+    await _writeQueue;
     if (!_controller.isClosed) await _controller.close();
   }
 
@@ -161,26 +363,55 @@ class JournalRepositoryImpl implements JournalRepository {
     // Önce anahtar ve gün satırları okunur. Şifreli veri varken anahtar
     // yoksa/geçersizse asla yeni anahtar üretilmez.
     final List<int>? existingKey = await keyManager.readValidDayKey();
-    final Map<String, DayRecord> days = await dayStore.readAllDays();
-    if (days.isNotEmpty && existingKey == null) {
+    final DayStore store = dayStore;
+    final Map<String, DayRecord>? days = store is LargeJournalStore
+        ? null
+        : await store.readAllDays();
+    final String? extras = await dayStore.getMeta(_extrasKey);
+    if (existingKey == null &&
+        (_extrasRequireExistingKey(extras) ||
+            (store is LargeJournalStore
+                ? await store.hasDays()
+                : days!.isNotEmpty))) {
       throw const DayKeyMissingException();
     }
     final List<int> key = existingKey ?? await keyManager.getOrCreateDayKey();
+    _loadedKey = List<int>.from(key, growable: false);
 
     final JournalEntries entries = <String, List<JournalEntry>>{};
+    _unreadableDates.clear();
     var unreadableDays = 0;
-    for (final MapEntry<String, DayRecord> item in days.entries) {
-      if (!BackupCodec.validDateKey(item.key)) continue;
+    final Stream<DayRecord> rows = store is LargeJournalStore
+        ? store.scanDays()
+        : Stream<DayRecord>.fromIterable(days!.values);
+    await for (final DayRecord item in rows) {
+      if (!BackupCodec.validDateKey(item.dateKey)) {
+        _unreadableDates.add(item.dateKey);
+        continue;
+      }
       try {
         final String plain = await _cipher.open(
-          dateKey: item.key,
-          sealed: item.value.sealed,
+          dateKey: item.dateKey,
+          sealed: item.sealed,
           key: key,
         );
-        entries[item.key] = BackupCodec.decodeDayEntries(item.key, plain);
+        final List<JournalEntry> notes = store is LargeJournalStore
+            ? JournalPhotos.decodeDay(item.dateKey, plain)
+            : BackupCodec.decodeDayEntries(item.dateKey, plain);
+        final List<JournalEntry> indexed =
+            store is LargeJournalStore &&
+                notes.any(
+                  (entry) =>
+                      entry.image != null &&
+                      !JournalPhotos.isReference(entry.image!),
+                )
+            ? await _writeDay(item.dateKey, notes)
+            : notes;
+        entries[item.dateKey] = List<JournalEntry>.unmodifiable(indexed);
       } on Exception catch (error, stack) {
         // Bozuk kayıt atlanır; veritabanında bırakılır. Not içeriği loglanmaz.
         unreadableDays++;
+        _unreadableDates.add(item.dateKey);
         AppLogger.warn('journal_day_decrypt', error, stack);
         continue;
       }
@@ -196,16 +427,33 @@ class JournalRepositoryImpl implements JournalRepository {
     _cache = entries;
   }
 
+  static bool _extrasRequireExistingKey(String? raw) {
+    if (raw == null || raw.isEmpty) return false;
+    try {
+      final Object? value = jsonDecode(raw);
+      // Only the recognized plaintext format can be upgraded with a new key.
+      return value is! Map ||
+          value.containsKey('sealed') ||
+          (value.containsKey('version') && value['version'] != 1) ||
+          value['drafts'] is! Map ||
+          value['trash'] is! List;
+    } on FormatException {
+      return true;
+    }
+  }
+
   Future<void> _loadExtras(List<int> key) async {
+    _extrasUnreadable = false;
     final String? raw = await dayStore.getMeta(_extrasKey);
     if (raw == null || raw.isEmpty) return;
     try {
       final Object? decoded = jsonDecode(raw);
-      if (decoded is! Map) return;
+      if (decoded is! Map) throw const FormatException('Invalid extras');
 
       final Object? rawSealed = decoded['sealed'];
       final Map? envelope = rawSealed is Map ? rawSealed : null;
-      final bool hasEnvelope = envelope != null &&
+      final bool hasEnvelope =
+          envelope != null &&
           (decoded['version'] as num?)?.toInt() ==
               CryptoConstants.extrasEnvelopeVersion;
 
@@ -216,7 +464,8 @@ class JournalRepositoryImpl implements JournalRepository {
           sealed: SealedDay.fromJson(envelope.cast<String, dynamic>()),
           key: key,
         );
-      } else {
+      } else if (!decoded.containsKey('sealed') &&
+          (!decoded.containsKey('version') || decoded['version'] == 1)) {
         // v1 düz metin: geriye uyumluluk. Sonraki yazmada şifrelenir.
         plain = jsonEncode(<String, dynamic>{
           'format': 'memoria-full',
@@ -226,6 +475,8 @@ class JournalRepositoryImpl implements JournalRepository {
           'trash': decoded['trash'] ?? <dynamic>[],
         });
         _extrasNeedReencrypt = true;
+      } else {
+        throw const FormatException('Unsupported extras envelope');
       }
 
       final BackupModel backup = BackupCodec.decode(plain);
@@ -233,15 +484,24 @@ class JournalRepositoryImpl implements JournalRepository {
       _trash = backup.trash;
       if (_extrasNeedReencrypt) await _persistExtras();
     } on Exception catch (error, stack) {
-      // Bozuk extras günleri etkilemez; okunamayan extras atlanır.
+      _extrasUnreadable = true;
+      // Keep the source intact and block incomplete backups/import overwrites.
       AppLogger.warn('journal_extras_decrypt', error, stack);
     }
   }
 
-  Future<void> _writeDay(String dateKey, List<JournalEntry> entries) async {
-    final List<int> key = await keyManager.getOrCreateDayKey();
+  Future<List<JournalEntry>> _writeDay(
+    String dateKey,
+    List<JournalEntry> entries,
+  ) async {
+    final List<int> key = await _existingKey();
+    final DayStore store = dayStore;
+    final PreparedPhotoDay? prepared = store is LargeJournalStore
+        ? await JournalPhotos.prepare(entries, store, key)
+        : null;
+    final List<JournalEntry> stored = prepared?.entries ?? entries;
     final String plain = jsonEncode(
-      entries.map((JournalEntry entry) => entry.toJson()).toList(),
+      stored.map((JournalEntry entry) => entry.toJson()).toList(),
     );
     final SealedDay sealed = await _cipher.seal(
       dateKey: dateKey,
@@ -249,22 +509,74 @@ class JournalRepositoryImpl implements JournalRepository {
       key: key,
       provider: CryptoConstants.androidProvider,
     );
-    await dayStore.upsertDay(DayRecord.fromSealed(dateKey, sealed));
+    final DayRecord record = DayRecord.fromSealed(dateKey, sealed);
+    if (store is LargeJournalStore) {
+      await store.writeDayWithPhotos(record, prepared!.photos);
+    } else {
+      await store.upsertDay(record);
+    }
+    return stored;
+  }
+
+  @override
+  Future<String> resolvePhoto(String image) async {
+    if (!JournalPhotos.isReference(image)) return image;
+    final DayStore store = dayStore;
+    if (store is! LargeJournalStore) {
+      throw const BackupException('PHOTO_MISSING');
+    }
+    final String id = JournalPhotos.photoId(image);
+    final List<int> key = await _existingKey();
+    final SealedDay? photo = await store.readPhoto(id);
+    if (photo == null) throw const BackupException('PHOTO_MISSING');
+    return _cipher.open(
+      dateKey: JournalPhotos.aad(id),
+      sealed: photo,
+      key: key,
+    );
+  }
+
+  Future<JournalEntry> _resolveEntry(JournalEntry entry) async =>
+      entry.image == null
+      ? entry
+      : entry.copyWith(image: await resolvePhoto(entry.image!));
+
+  @override
+  Future<JournalEntries> materializePhotos(JournalEntries entries) async {
+    final JournalEntries result = <String, List<JournalEntry>>{};
+    for (final MapEntry<String, List<JournalEntry>> day in entries.entries) {
+      result[day.key] = <JournalEntry>[
+        for (final JournalEntry entry in day.value) await _resolveEntry(entry),
+      ];
+    }
+    return result;
   }
 
   Future<void> _persistExtras() async {
-    final List<int> key = await keyManager.getOrCreateDayKey();
+    if (_extrasUnreadable) {
+      throw const BackupException('UNREADABLE_EXTRAS_PROTECTED');
+    }
+    final List<int> key = await _existingKey();
+    await dayStore.setMeta(_extrasKey, await _sealExtras(key, _drafts, _trash));
+    _extrasNeedReencrypt = false;
+  }
+
+  Future<String> _sealExtras(
+    List<int> key,
+    Map<String, DraftModel> drafts,
+    List<TrashItem> trash,
+  ) async {
     final String plain = jsonEncode(<String, dynamic>{
       // Şifreli zarfın içi de v120 yedek biçiminde tutulur; _loadExtras
       // aynı BackupCodec doğrulamasını uygular.
       'format': 'memoria-full',
       'version': 1,
       'entries': <String, dynamic>{},
-      'drafts': _drafts.map(
+      'drafts': drafts.map(
         (String date, DraftModel draft) =>
             MapEntry<String, dynamic>(date, draft.toJson()),
       ),
-      'trash': _trash.map((TrashItem item) => item.toJson()).toList(),
+      'trash': trash.map((TrashItem item) => item.toJson()).toList(),
     });
     final SealedDay sealed = await _cipher.seal(
       dateKey: CryptoConstants.extrasAad,
@@ -272,23 +584,35 @@ class JournalRepositoryImpl implements JournalRepository {
       key: key,
       provider: CryptoConstants.androidProvider,
     );
-    await dayStore.setMeta(
-      _extrasKey,
-      jsonEncode(<String, dynamic>{
-        'version': CryptoConstants.extrasEnvelopeVersion,
-        'sealed': sealed.toJson(),
-      }),
-    );
-    _extrasNeedReencrypt = false;
+    return jsonEncode(<String, dynamic>{
+      'version': CryptoConstants.extrasEnvelopeVersion,
+      'sealed': sealed.toJson(),
+    });
   }
 
   void _emit() {
     if (!_controller.isClosed) _controller.add(_copy(_cache));
   }
 
+  Future<List<int>> _existingKey() async {
+    final List<int>? key = await keyManager.readValidDayKey();
+    if (key == null) throw const DayKeyMissingException();
+    final List<int>? loaded = _loadedKey;
+    if (loaded == null || loaded.length != key.length) {
+      throw const DayKeyMissingException();
+    }
+    int changed = 0;
+    for (int i = 0; i < key.length; i++) {
+      changed |= key[i] ^ loaded[i];
+    }
+    if (changed != 0) throw const DayKeyMissingException();
+    return key;
+  }
+
   static JournalEntries _copy(JournalEntries source) =>
       <String, List<JournalEntry>>{
         for (final MapEntry<String, List<JournalEntry>> item in source.entries)
-          item.key: List<JournalEntry>.from(item.value),
+          item.key: item.value,
       };
 }
+

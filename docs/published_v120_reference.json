@@ -1,0 +1,11 @@
+{
+  "verifiedOn": "2026-11-21",
+  "aabPath": "C:\\Users\\benhi\\.gemini\\antigravity\\scratch\\daily-journal-app\\android\\app\\release\\app-release.aab",
+  "aabSha256": "134FFAC29E8703EC241321392CA940E52D62E4582CC865CEFD038842B456A4ED",
+  "manifest": {"package": "com.memoriacards.app", "versionCode": 120, "versionName": "12.0.0", "minSdk": 24, "targetSdk": 36},
+  "webAssets": {"compared": 24, "mismatched": 0, "mainJs": "index-C9dYWbyD.js", "mainCss": "index-BP_YIPo4.css"},
+  "adjacentApkIsStale": true,
+  "adjacentApkVersionCode": 105,
+  "migrationOriginReview": {"capacitorDefault": "https://localhost", "currentFlutterExport": "http://localhost", "realUpgradeVerified": false},
+  "parityComplete": false
+}

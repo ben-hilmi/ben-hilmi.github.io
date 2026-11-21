@@ -32,12 +32,30 @@ class KeyManager {
 
   final KeyStore _store;
   final String keyName;
+  Future<List<int>>? _creating;
 
-  Future<List<int>> getOrCreateDayKey() async {
+  Future<List<int>> getOrCreateDayKey() {
+    final Future<List<int>>? pending = _creating;
+    if (pending != null) return pending;
+    final Future<List<int>> creating = _getOrCreate();
+    _creating = creating;
+    creating.then<void>(
+      (_) {
+        _creating = null;
+      },
+      onError: (Object _, StackTrace _) {
+        _creating = null;
+      },
+    );
+    return creating;
+  }
+
+  Future<List<int>> _getOrCreate() async {
     final List<int>? existing = await _store.read(keyName);
     if (existing != null && existing.length == CryptoConstants.aesKeyBytes) {
       return existing;
     }
+    if (existing != null) throw StateError('DAY_KEY_INVALID');
     final Random random = Random.secure();
     final List<int> created = List<int>.generate(
       CryptoConstants.aesKeyBytes,
@@ -45,6 +63,15 @@ class KeyManager {
       growable: false,
     );
     await _store.write(keyName, created);
+    final List<int>? persisted = await _store.read(keyName);
+    if (persisted == null || persisted.length != created.length) {
+      throw StateError('DAY_KEY_WRITE_FAILED');
+    }
+    int difference = 0;
+    for (int i = 0; i < created.length; i++) {
+      difference |= persisted[i] ^ created[i];
+    }
+    if (difference != 0) throw StateError('DAY_KEY_WRITE_FAILED');
     return created;
   }
 
@@ -63,3 +90,4 @@ class KeyManager {
 
   Future<void> clear() => _store.delete(keyName);
 }
+

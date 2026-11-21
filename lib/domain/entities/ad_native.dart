@@ -5,13 +5,7 @@ enum AdNativePlacement { homeNative, feedNative }
 
 enum AdNativeStatus { idle, loading, ready, failed, suspended }
 
-enum AdNativeGesture {
-  presented,
-  start,
-  move,
-  settle,
-  dismiss,
-}
+enum AdNativeGesture { presented, start, move, settle, dismiss }
 
 /// Android `NativeAdFactory` için tema ve yerelleştirilmiş metin paketi.
 ///
@@ -41,16 +35,16 @@ class AdNativeStyle {
   final String dismissLabel;
 
   Map<String, Object> toMap() => <String, Object>{
-        'background': background,
-        'surface': surface,
-        'textPrimary': textPrimary,
-        'textSecondary': textSecondary,
-        'accent': accent,
-        'accentSoft': accentSoft,
-        'border': border,
-        'sponsored': sponsored,
-        'dismissLabel': dismissLabel,
-      };
+    'background': background,
+    'surface': surface,
+    'textPrimary': textPrimary,
+    'textSecondary': textSecondary,
+    'accent': accent,
+    'accentSoft': accentSoft,
+    'border': border,
+    'sponsored': sponsored,
+    'dismissLabel': dismissLabel,
+  };
 }
 
 class AdNativeEvent {

@@ -30,8 +30,9 @@ class LockState {
       status: status ?? this.status,
       mode: mode ?? this.mode,
       error: clearError ? null : (error ?? this.error),
-      remainingLockout:
-          clearLockout ? null : (remainingLockout ?? this.remainingLockout),
+      remainingLockout: clearLockout
+          ? null
+          : (remainingLockout ?? this.remainingLockout),
       biometricsAvailable: biometricsAvailable ?? this.biometricsAvailable,
     );
   }

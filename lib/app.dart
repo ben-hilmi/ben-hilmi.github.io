@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -10,6 +10,7 @@ import 'core/constants/app_constants.dart';
 import 'core/constants/theme_tokens.dart';
 import 'core/error/global_error_handler.dart';
 import 'core/utils/motion.dart';
+import 'core/utils/presentation_preferences.dart';
 import 'core/error/safe_mode.dart';
 import 'data/datasources/preferences.dart';
 import 'data/repositories/ad_repository_impl.dart';
@@ -55,20 +56,19 @@ class MemoriaApp extends StatefulWidget {
     AppDependencies dependencies, {
     Key? key,
     VoidCallback? onDispose,
-  }) =>
-      MemoriaApp(
-        key: key,
-        onDispose: onDispose,
-        journalRepository: dependencies.journalRepository,
-        themeRepository: dependencies.themeRepository,
-        preferences: dependencies.preferences,
-        securityRepository: dependencies.securityRepository,
-        adRepository: dependencies.adRepository,
-        iapRepository: dependencies.iapRepository,
-        crashReporter: dependencies.crashReporter,
-        language: dependencies.language,
-        pdfExport: dependencies.pdfExport,
-      );
+  }) => MemoriaApp(
+    key: key,
+    onDispose: onDispose,
+    journalRepository: dependencies.journalRepository,
+    themeRepository: dependencies.themeRepository,
+    preferences: dependencies.preferences,
+    securityRepository: dependencies.securityRepository,
+    adRepository: dependencies.adRepository,
+    iapRepository: dependencies.iapRepository,
+    crashReporter: dependencies.crashReporter,
+    language: dependencies.language,
+    pdfExport: dependencies.pdfExport,
+  );
 
   final JournalRepository journalRepository;
   final ThemeRepository themeRepository;
@@ -105,6 +105,7 @@ class _MemoriaAppState extends State<MemoriaApp> {
   @override
   void initState() {
     super.initState();
+    PresentationPreferences.themePreview.addListener(_previewChanged);
     _ads = widget.adRepository ?? FakeAdRepository();
     _iap = widget.iapRepository ?? FakeIapRepository();
     _reporter = widget.crashReporter ?? CrashReporter.instance;
@@ -113,20 +114,24 @@ class _MemoriaAppState extends State<MemoriaApp> {
     _reporter.language = _language;
   }
 
+  void _previewChanged() {
+    if (mounted) setState(() {});
+  }
+
   /// Widgetconstructor'ı test uyumluluğu için esnek kaldı; provider ağacı ise
   /// daima tek ve tipli bir [AppDependencies] örneğinden beslenir.
   AppDependencies get _dependencies => AppDependencies(
-        journalRepository: widget.journalRepository,
-        themeRepository: widget.themeRepository,
-        preferences: widget.preferences,
-        securityRepository:
-            widget.securityRepository ?? const NoOpSecurityRepository(),
-        adRepository: _ads,
-        iapRepository: _iap,
-        crashReporter: _reporter,
-        language: _language,
-        pdfExport: widget.pdfExport,
-      );
+    journalRepository: widget.journalRepository,
+    themeRepository: widget.themeRepository,
+    preferences: widget.preferences,
+    securityRepository:
+        widget.securityRepository ?? const NoOpSecurityRepository(),
+    adRepository: _ads,
+    iapRepository: _iap,
+    crashReporter: _reporter,
+    language: _language,
+    pdfExport: widget.pdfExport,
+  );
 
   @override
   void didUpdateWidget(covariant MemoriaApp oldWidget) {
@@ -141,11 +146,20 @@ class _MemoriaAppState extends State<MemoriaApp> {
   void dispose() {
     // Enjekte edilmiş olsalar bile servislerin sahibi uygulamadır: production
     // örnekleri de burada kapanır (test fake'leri tekrar dispose'a toleranslı).
-    unawaited(widget.journalRepository.close());
-    unawaited(widget.themeRepository.close());
+    PresentationPreferences.themePreview.removeListener(_previewChanged);
+    final JournalRepository journal = widget.journalRepository;
+    final ThemeRepository themes = widget.themeRepository;
+    final VoidCallback? afterClose = widget.onDispose;
+    unawaited(() async {
+      try {
+        await journal.close();
+        await themes.close();
+      } finally {
+        afterClose?.call();
+      }
+    }());
     _ads.dispose();
     _iap.dispose();
-    widget.onDispose?.call();
     super.dispose();
   }
 
@@ -159,9 +173,7 @@ class _MemoriaAppState extends State<MemoriaApp> {
 
   void _changeLanguage(String language) {
     if (language == _language) return;
-    unawaited(
-      widget.preferences.write(AppConstants.prefLanguage, language),
-    );
+    unawaited(widget.preferences.write(AppConstants.prefLanguage, language));
     setState(() => _language = language);
     _reporter.language = language;
   }
@@ -185,14 +197,17 @@ class _MemoriaAppState extends State<MemoriaApp> {
       AnnotatedRegion<SystemUiOverlayStyle>(
         value: SystemUiOverlayStyle(
           statusBarColor: Colors.transparent,
-          statusBarIconBrightness:
-              tokens.isDark ? Brightness.light : Brightness.dark,
-          statusBarBrightness:
-              tokens.isDark ? Brightness.dark : Brightness.light,
+          statusBarIconBrightness: tokens.isDark
+              ? Brightness.light
+              : Brightness.dark,
+          statusBarBrightness: tokens.isDark
+              ? Brightness.dark
+              : Brightness.light,
           systemNavigationBarColor: tokens.appBg,
           systemNavigationBarDividerColor: Colors.transparent,
-          systemNavigationBarIconBrightness:
-              tokens.isDark ? Brightness.light : Brightness.dark,
+          systemNavigationBarIconBrightness: tokens.isDark
+              ? Brightness.light
+              : Brightness.dark,
         ),
         child: child,
       );
@@ -249,22 +264,26 @@ class _MemoriaAppState extends State<MemoriaApp> {
             child: BlocBuilder<ThemeBloc, ThemeState>(
               builder: (BuildContext context, ThemeState theme) {
                 final Widget deck = _deckFor();
-                final ThemeData data = theme.tokens.toThemeData();
+                final ThemeTokens activeTokens =
+                    PresentationPreferences.themePreview.value ?? theme.tokens;
+                final ThemeData data = activeTokens.toThemeData();
                 return MaterialApp(
                   title: AppConstants.appName,
                   debugShowCheckedModeBanner: false,
                   theme: data,
-                  home: _systemChrome(
-                    theme.tokens,
-                    AnimatedTheme(
-                      data: data,
-                      duration: themeDuration(context),
-                      curve: motionCurve(context, Curves.easeOutCubic),
-                      child: LockGate(
-                        language: _language,
-                        child: deck,
+                  builder: (BuildContext context, Widget? navigator) =>
+                      _systemChrome(
+                        activeTokens,
+                        LockGate(
+                          language: _language,
+                          child: navigator ?? const SizedBox.shrink(),
+                        ),
                       ),
-                    ),
+                  home: AnimatedTheme(
+                    data: data,
+                    duration: themeDuration(context),
+                    curve: motionCurve(context, Curves.easeOutCubic),
+                    child: deck,
                   ),
                 );
               },

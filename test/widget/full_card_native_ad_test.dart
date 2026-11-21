@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:memoria_flutter/core/constants/theme_tokens.dart';
@@ -30,10 +30,7 @@ void _onGesture({
 
 /// Tam kart reklam kapatma düğmesinin yerelleştirilmiş etiket testi.
 void main() {
-  Future<void> pumpAd(
-    WidgetTester tester, {
-    String? closeLabel,
-  }) async {
+  Future<void> pumpAd(WidgetTester tester, {String? closeLabel}) async {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -70,19 +67,21 @@ void main() {
       .any((Semantics node) => node.properties.label == label);
 
   testWidgets(
-      'closeLabel Semantics.label ve IconButton.tooltip olarak kullanılır',
-      (WidgetTester tester) async {
-    await pumpAd(tester, closeLabel: 'Schließen');
+    'closeLabel Semantics.label ve IconButton.tooltip olarak kullanılır',
+    (WidgetTester tester) async {
+      await pumpAd(tester, closeLabel: 'Schließen');
 
-    final IconButton button = tester.widget<IconButton>(
-      find.byKey(const Key('full_card_ad_close')),
-    );
-    expect(button.tooltip, 'Schließen');
-    expect(hasCloseSemantics(tester, 'Schließen'), isTrue);
-  });
+      final IconButton button = tester.widget<IconButton>(
+        find.byKey(const Key('full_card_ad_close')),
+      );
+      expect(button.tooltip, 'Schließen');
+      expect(hasCloseSemantics(tester, 'Schließen'), isTrue);
+    },
+  );
 
-  testWidgets('closeLabel yoksa varsayılan Türkçe etiket kullanılır',
-      (WidgetTester tester) async {
+  testWidgets('closeLabel yoksa varsayılan Türkçe etiket kullanılır', (
+    WidgetTester tester,
+  ) async {
     await pumpAd(tester);
 
     final IconButton button = tester.widget<IconButton>(

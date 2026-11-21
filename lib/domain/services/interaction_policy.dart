@@ -20,6 +20,7 @@ class InteractionSnapshot {
     required this.pendingImage,
     required this.editingEntry,
     required this.composerHasText,
+    this.submitting = false,
   });
 
   final bool nudging;
@@ -30,6 +31,7 @@ class InteractionSnapshot {
   final bool pendingImage;
   final bool editingEntry;
   final bool composerHasText;
+  final bool submitting;
 }
 
 abstract final class InteractionPolicy {
@@ -37,7 +39,11 @@ abstract final class InteractionPolicy {
   ///
   /// Ön yükleme bu bayrağa bakmaz; yalnızca gösterim ve gezinme yakalama bakar.
   static bool adBlocked(InteractionSnapshot state) =>
-      state.nudging || state.locked || state.navigatorCanPop;
+      state.nudging ||
+      state.locked ||
+      state.navigatorCanPop ||
+      state.submitting ||
+      state.pickingImage;
 
   /// `isReviewPromptBlocked` + açık modal/kilit kontrolü.
   static bool reviewBlocked(InteractionSnapshot state) =>

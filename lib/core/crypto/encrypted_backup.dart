@@ -54,8 +54,9 @@ abstract final class EncryptedBackup {
         !RegExp(r'^[A-Za-z0-9+/]*={0,2}$').hasMatch(value)) {
       throw const InvalidBackupException('Invalid base64.');
     }
-    final int padding =
-        value.endsWith('==') ? 2 : (value.endsWith('=') ? 1 : 0);
+    final int padding = value.endsWith('==')
+        ? 2
+        : (value.endsWith('=') ? 1 : 0);
     return value.length ~/ 4 * 3 - padding;
   }
 
@@ -171,8 +172,11 @@ abstract final class EncryptedBackup {
     if (password.isEmpty || password.length > 1024) {
       throw const InvalidBackupException('INVALID_PASSWORD');
     }
-    final SecretKey key =
-        await _derive(password, inspected.salt!, iterationsForTest);
+    final SecretKey key = await _derive(
+      password,
+      inspected.salt!,
+      iterationsForTest,
+    );
     final List<int> combined = inspected.ciphertext!;
     final SecretBox box = SecretBox(
       combined.sublist(0, combined.length - tagBytes),

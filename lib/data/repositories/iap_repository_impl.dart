@@ -59,7 +59,7 @@ class _PluginIapStore implements IapStore {
 /// doğrulama yapmış gibi davranmaz, yalnızca platformun verdiği durumu kullanır.
 class StoreIapRepository implements IapRepository {
   StoreIapRepository({IapStore? store, this.preferences})
-      : _store = store ?? _PluginIapStore(InAppPurchase.instance);
+    : _store = store ?? _PluginIapStore(InAppPurchase.instance);
 
   static const String _tag = 'IapRepository';
 
@@ -69,8 +69,13 @@ class StoreIapRepository implements IapRepository {
   final StreamController<Set<String>> _controller =
       StreamController<Set<String>>.broadcast();
   StreamSubscription<List<PurchaseDetails>>? _subscription;
-  bool _initialized = false;
   bool _restoreAttempted = false;
+  Future<void>? _cacheLoad;
+  Future<void>? _initialization;
+  bool _disposed = false;
+  Future<void> _purchaseQueue = Future<void>.value();
+
+  Future<void> loadCachedPurchases() => _cacheLoad ??= _hydratePurchases();
 
   @override
   Set<String> get purchasedSkus => Set<String>.from(_purchased);
@@ -82,12 +87,20 @@ class StoreIapRepository implements IapRepository {
   bool isPurchased(String sku) => _purchased.contains(sku);
 
   @override
-  Future<void> initialize() async {
-    if (_initialized) return;
-    _initialized = true;
-    await _hydratePurchases();
+  Future<void> initialize() => _initialization ??= _initialize();
+
+  Future<void> _initialize() async {
+    if (_disposed) return;
+    await loadCachedPurchases();
+    if (_disposed) return;
     _subscription = _store.purchaseStream.listen(
-      _onPurchases,
+      (List<PurchaseDetails> purchases) {
+        _purchaseQueue = _purchaseQueue
+            .then((_) => _onPurchases(purchases))
+            .catchError((Object error, StackTrace stack) {
+              AppLogger.warn(_tag, error, stack);
+            });
+      },
       onError: (Object error, StackTrace stack) {
         AppLogger.warn(_tag, error, stack);
       },
@@ -103,7 +116,7 @@ class StoreIapRepository implements IapRepository {
     // Kalıcı SKU yoksa yeniden kurulum / cihaz değişimi için tek seferlik
     // restore dene. Kullanıcı "Satın alımları geri yükle"ye basarsa ayrıca
     // restore() çalışır; tamamlama yalnızca purchase stream'inde yapılır.
-    if (_purchased.isEmpty && !_restoreAttempted) {
+    if (!_restoreAttempted && !_disposed) {
       unawaited(_tryRestoreOnStartup());
     }
   }
@@ -129,14 +142,15 @@ class StoreIapRepository implements IapRepository {
     }
   }
 
-  Future<void> _persistPurchases() async {
+  Future<void> _persistPurchases(Set<String> purchased) async {
     final PreferencesStore? store = preferences;
     if (store == null) return;
     try {
-      final List<String> skus = _purchased.toList()..sort();
+      final List<String> skus = purchased.toList()..sort();
       await store.write(AppConstants.prefPurchasedSkus, jsonEncode(skus));
     } on Object catch (error, stack) {
       AppLogger.warn(_tag, error, stack);
+      rethrow;
     }
   }
 
@@ -151,20 +165,40 @@ class StoreIapRepository implements IapRepository {
     }
   }
 
-  void _onPurchases(List<PurchaseDetails> purchases) {
-    bool changed = false;
+  Future<void> _onPurchases(List<PurchaseDetails> purchases) async {
+    if (_disposed) return;
     for (final PurchaseDetails purchase in purchases) {
       final String sku = purchase.productID;
-      final bool unlocked = purchase.status == PurchaseStatus.purchased ||
+      final bool unlocked =
+          purchase.status == PurchaseStatus.purchased ||
           purchase.status == PurchaseStatus.restored;
-      if (AdConstants.premiumSkus.contains(sku) && unlocked) {
-        if (_purchased.add(sku)) changed = true;
+      if (AdConstants.premiumSkus.contains(sku) &&
+          unlocked &&
+          !_purchased.contains(sku)) {
+        // Persist before acknowledgement. An interrupted write must remain
+        // recoverable from the store's unacknowledged transaction on restart.
+        try {
+          await _persistPurchases(<String>{..._purchased, sku});
+          _purchased.add(sku);
+          if (!_controller.isClosed) _controller.add(purchasedSkus);
+        } on Object {
+          // Leave this transaction unacknowledged. Other products in the
+          // same batch still get a chance to reconcile independently.
+          continue;
+        }
       }
-      if (purchase.pendingCompletePurchase) {
-        unawaited(_store.completePurchase(purchase));
+      if (purchase.pendingCompletePurchase &&
+          unlocked &&
+          AdConstants.premiumSkus.contains(sku)) {
+        try {
+          await _store
+              .completePurchase(purchase)
+              .timeout(const Duration(seconds: 15));
+        } on Object catch (error, stack) {
+          AppLogger.warn(_tag, error, stack);
+        }
       }
     }
-    if (changed) unawaited(_persistPurchases());
     if (!_controller.isClosed) _controller.add(purchasedSkus);
   }
 
@@ -175,12 +209,14 @@ class StoreIapRepository implements IapRepository {
     if (_purchased.contains(sku)) return true;
 
     try {
-      final ProductDetailsResponse response =
-          await _store.queryProductDetails(<String>{sku});
+      final ProductDetailsResponse response = await _store.queryProductDetails(
+        <String>{sku},
+      );
       if (response.productDetails.isEmpty) return false;
       return await _store.buyNonConsumable(
-        purchaseParam:
-            PurchaseParam(productDetails: response.productDetails.first),
+        purchaseParam: PurchaseParam(
+          productDetails: response.productDetails.first,
+        ),
       );
     } on Object catch (error, stack) {
       AppLogger.warn(_tag, error, stack);
@@ -201,6 +237,7 @@ class StoreIapRepository implements IapRepository {
 
   @override
   void dispose() {
+    _disposed = true;
     unawaited(_subscription?.cancel());
     if (!_controller.isClosed) unawaited(_controller.close());
   }
@@ -209,7 +246,7 @@ class StoreIapRepository implements IapRepository {
 /// Testler ve mağaza bağlantısı olmayan akışlar için IAP repository'si.
 class FakeIapRepository implements IapRepository {
   FakeIapRepository({Set<String> purchased = const <String>{}})
-      : _purchased = <String>{...purchased};
+    : _purchased = <String>{...purchased};
 
   final Set<String> _purchased;
   final StreamController<Set<String>> _controller =

@@ -7,10 +7,8 @@ import '../repositories/ad_repository.dart';
 /// farklı tarih gezintilerinde ve açıkça izin verilen aksiyonlarda tetiklenir;
 /// klavye açıkken veya UMP onayı yoksa reklam isteği atılmaz.
 class AdCadenceEngine {
-  AdCadenceEngine({
-    required this.ads,
-    DateTime Function()? now,
-  }) : _now = now ?? DateTime.now;
+  AdCadenceEngine({required this.ads, DateTime Function()? now})
+    : _now = now ?? DateTime.now;
 
   final AdRepository ads;
   final DateTime Function() _now;
@@ -59,7 +57,8 @@ class AdCadenceEngine {
     _distinctSwipesToday++;
 
     if (_adsShownToday >= AdConstants.dailyCap) return;
-    final int threshold = AdConstants.firstAdAtDistinctDays +
+    final int threshold =
+        AdConstants.firstAdAtDistinctDays +
         AdConstants.adInterval * _adsShownToday;
     if (_distinctSwipesToday < threshold) return;
     if (!ads.canRequestAds) return;

@@ -16,10 +16,7 @@ class _Harness {
     isFullCardArmed: () => armed,
     isDayHintVisible: () => hintVisible,
     onUserInteraction: () => interactions++,
-    onFullCardIntercept: ({
-      required bool next,
-    }) =>
-        fullCardNext = next,
+    onFullCardIntercept: ({required bool next}) => fullCardNext = next,
     onDismissDayHint: () => hintDismissals++,
     onVerticalSwipe: (SwipeDirection direction) => verticalSwipe = direction,
   );

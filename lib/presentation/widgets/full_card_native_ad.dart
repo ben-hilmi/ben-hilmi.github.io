@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/constants/app_constants.dart';
 import '../../core/constants/memoria_geometry.dart';
@@ -10,15 +10,16 @@ import '../../core/utils/swipe_threshold.dart';
 import '../../domain/entities/ad_native.dart';
 import '../../domain/services/full_card_ad_flow.dart';
 
-typedef FullCardGestureCallback = void Function({
-  required String id,
-  required String action,
-  String? direction,
-  double progress,
-  bool finish,
-  int duration,
-  bool settled,
-});
+typedef FullCardGestureCallback =
+    void Function({
+      required String id,
+      required String action,
+      String? direction,
+      double progress,
+      bool finish,
+      int duration,
+      bool settled,
+    });
 
 /// Vite `FullNativeAdCard.jsx` + `FullCardAdContainer.java` karşılığı.
 ///
@@ -51,7 +52,9 @@ class _FullCardNativeAdState extends State<FullCardNativeAd>
     with SingleTickerProviderStateMixin {
   final ValueNotifier<Offset> _offset = ValueNotifier<Offset>(Offset.zero);
   late final AnimationController _settle = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 240));
+    vsync: this,
+    duration: const Duration(milliseconds: 240),
+  );
 
   int? _pointer;
   Offset? _start;
@@ -129,8 +132,9 @@ class _FullCardNativeAdState extends State<FullCardNativeAd>
     final double distance = _axis == 'horizontal'
         ? MediaQuery.sizeOf(context).width
         : MediaQuery.sizeOf(context).height;
-    _offset.value =
-        _axis == 'horizontal' ? Offset(travel, 0) : Offset(0, travel);
+    _offset.value = _axis == 'horizontal'
+        ? Offset(travel, 0)
+        : Offset(0, travel);
     widget.onGesture(
       id: widget.flow.slotId,
       action: 'move',
@@ -146,7 +150,8 @@ class _FullCardNativeAdState extends State<FullCardNativeAd>
     final double travel = _axis == 'horizontal' ? dx : dy;
     _pointer = null;
     _start = null;
-    final bool finish = _axis != null &&
+    final bool finish =
+        _axis != null &&
         (travel.abs() >= SwipeThreshold.notch) &&
         _direction != null;
     _animateOut(finish: finish, direction: _direction);
@@ -166,8 +171,8 @@ class _FullCardNativeAdState extends State<FullCardNativeAd>
     final Size size = MediaQuery.sizeOf(context);
     final Offset target = finish
         ? (_axis == 'horizontal'
-            ? Offset(direction == 'left' ? -size.width : size.width, 0)
-            : Offset(0, direction == 'up' ? -size.height : size.height))
+              ? Offset(direction == 'left' ? -size.width : size.width, 0)
+              : Offset(0, direction == 'up' ? -size.height : size.height))
         : Offset.zero;
     final Duration duration = motionDuration(
       context,
@@ -188,9 +193,9 @@ class _FullCardNativeAdState extends State<FullCardNativeAd>
     }
     _settleTarget = target;
     _settle.duration = duration;
-    _settle.forward(from: 0).whenComplete(
-          () => _finishDismiss(finish, direction),
-        );
+    _settle
+        .forward(from: 0)
+        .whenComplete(() => _finishDismiss(finish, direction));
   }
 
   void _finishDismiss(bool finish, String? direction) {
@@ -224,10 +229,7 @@ class _FullCardNativeAdState extends State<FullCardNativeAd>
         child: ValueListenableBuilder<Offset>(
           valueListenable: _offset,
           builder: (BuildContext context, Offset offset, Widget? child) =>
-              Transform.translate(
-            offset: offset,
-            child: child,
-          ),
+              Transform.translate(offset: offset, child: child),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(MemoriaGeometry.modalRadius),
             child: Container(

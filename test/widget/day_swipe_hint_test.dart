@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:memoria_flutter/core/constants/app_constants.dart';
@@ -28,8 +28,9 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('7 dil metinleri Vite daySwipeHintCopy ile birebir',
-      (WidgetTester tester) async {
+  testWidgets('7 dil metinleri Vite daySwipeHintCopy ile birebir', (
+    WidgetTester tester,
+  ) async {
     expect(
       DaySwipeHintCopy.forLanguage('tr').previousLabel,
       'Önceki gün için sağa kaydır',
@@ -44,14 +45,17 @@ void main() {
     expect(DaySwipeHintCopy.forLanguage('zh').previous, '上一天');
     expect(DaySwipeHintCopy.forLanguage('pt').swipe, 'Deslize');
     // Bölge kodları AppLocale.canonical ile çözülür; bilinmeyen kod tr'ye düşer.
-    expect(DaySwipeHintCopy.forLanguage('en-US').nextLabel,
-        DaySwipeHintCopy.forLanguage('en').nextLabel);
+    expect(
+      DaySwipeHintCopy.forLanguage('en-US').nextLabel,
+      DaySwipeHintCopy.forLanguage('en').nextLabel,
+    );
     expect(DaySwipeHintCopy.forLanguage('xx-YY').previous, trCopy.previous);
     expect(MemoriaGeometry.dayHintPulse, const Duration(milliseconds: 6850));
   });
 
-  testWidgets('nabız animasyonları kareler arasında yeniden kullanılır',
-      (WidgetTester tester) async {
+  testWidgets('nabız animasyonları kareler arasında yeniden kullanılır', (
+    WidgetTester tester,
+  ) async {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -85,8 +89,9 @@ void main() {
     }
   });
 
-  testWidgets('ipucu süresi dolmamışsa gösterilir',
-      (WidgetTester tester) async {
+  testWidgets('ipucu süresi dolmamışsa gösterilir', (
+    WidgetTester tester,
+  ) async {
     await pumpWithHint(
       tester,
       until: (DateTime.now().millisecondsSinceEpoch + 3600000).toString(),
@@ -98,8 +103,9 @@ void main() {
     expect(find.text(trCopy.swipe), findsNWidgets(2));
   });
 
-  testWidgets('yatay kaydırma ipucu kalıcı olarak kapatır',
-      (WidgetTester tester) async {
+  testWidgets('yatay kaydırma ipucu kalıcı olarak kapatır', (
+    WidgetTester tester,
+  ) async {
     await pumpWithHint(
       tester,
       until: (DateTime.now().millisecondsSinceEpoch + 3600000).toString(),
@@ -121,8 +127,9 @@ void main() {
     expect(find.byKey(const Key('day_swipe_hint')), findsNothing);
   });
 
-  testWidgets('ok grupları 44px, metinler 4px boşlukla simetrik yerleşir',
-      (WidgetTester tester) async {
+  testWidgets('ok grupları 44px, metinler 4px boşlukla simetrik yerleşir', (
+    WidgetTester tester,
+  ) async {
     tester.view.physicalSize = const Size(390, 760);
     tester.view.devicePixelRatio = 1;
     addTearDown(() {

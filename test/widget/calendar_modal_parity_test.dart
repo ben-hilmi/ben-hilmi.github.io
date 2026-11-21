@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:memoria_flutter/core/constants/theme_tokens.dart';
@@ -54,8 +54,9 @@ void main() {
     Offset delta, {
     PointerDeviceKind kind = PointerDeviceKind.touch,
   }) async {
-    final Offset start =
-        tester.getCenter(find.byKey(const Key('calendar_month_grid')));
+    final Offset start = tester.getCenter(
+      find.byKey(const Key('calendar_month_grid')),
+    );
     final TestGesture gesture = await tester.startGesture(start, kind: kind);
     await gesture.moveTo(start + delta);
     await gesture.up();
@@ -63,8 +64,9 @@ void main() {
   }
 
   group('kaydırma sözleşmesi', () {
-    testWidgets('dokunma: 38 px üzeri yatay kaydırma ayı değiştirir',
-        (WidgetTester tester) async {
+    testWidgets('dokunma: 38 px üzeri yatay kaydırma ayı değiştirir', (
+      WidgetTester tester,
+    ) async {
       await pumpModal(tester);
       expect(find.text('June 2026'), findsOneWidget);
 
@@ -74,20 +76,22 @@ void main() {
     });
 
     testWidgets(
-        'dokunma: eşik altı ve çapraz eksin baskın olduğu kaydırma yok sayılır',
-        (WidgetTester tester) async {
-      await pumpModal(tester);
+      'dokunma: eşik altı ve çapraz eksin baskın olduğu kaydırma yok sayılır',
+      (WidgetTester tester) async {
+        await pumpModal(tester);
 
-      await swipeGrid(tester, const Offset(-35, 0));
-      expect(find.text('June 2026'), findsOneWidget);
+        await swipeGrid(tester, const Offset(-35, 0));
+        expect(find.text('June 2026'), findsOneWidget);
 
-      // absX 50 > 38 olsa bile absY 50 > absX * 1.2 değil; absY 45 değil.
-      await swipeGrid(tester, const Offset(50, -50));
-      expect(find.text('June 2026'), findsOneWidget);
-    });
+        // absX 50 > 38 olsa bile absY 50 > absX * 1.2 değil; absY 45 değil.
+        await swipeGrid(tester, const Offset(50, -50));
+        expect(find.text('June 2026'), findsOneWidget);
+      },
+    );
 
-    testWidgets('dokunma: 45 px üzeri dikey kaydırma yılı değiştirir',
-        (WidgetTester tester) async {
+    testWidgets('dokunma: 45 px üzeri dikey kaydırma yılı değiştirir', (
+      WidgetTester tester,
+    ) async {
       await pumpModal(tester);
 
       // absY 70 > 45 ve 70 > 8 * 1.2 → yukarı: sonraki yıl.
@@ -114,12 +118,14 @@ void main() {
       expect(find.text('July 2026'), findsOneWidget);
     });
 
-    testWidgets('800 ms üzeri hareket kaydırma sayılmaz',
-        (WidgetTester tester) async {
+    testWidgets('800 ms üzeri hareket kaydırma sayılmaz', (
+      WidgetTester tester,
+    ) async {
       DateTime current = DateTime(2026, 6, 15, 12);
       await pumpModal(tester, now: () => current);
-      final Offset start =
-          tester.getCenter(find.byKey(const Key('calendar_month_grid')));
+      final Offset start = tester.getCenter(
+        find.byKey(const Key('calendar_month_grid')),
+      );
       final TestGesture gesture = await tester.startGesture(start);
 
       current = current.add(const Duration(milliseconds: 820));
@@ -130,14 +136,16 @@ void main() {
       expect(find.text('June 2026'), findsOneWidget);
     });
 
-    testWidgets('kaydırmadan sonraki 220 ms gün dokunuşu bastırılır',
-        (WidgetTester tester) async {
+    testWidgets('kaydırmadan sonraki 220 ms gün dokunuşu bastırılır', (
+      WidgetTester tester,
+    ) async {
       final List<String> picked = <String>[];
       DateTime current = DateTime(2026, 6, 15, 12);
       await pumpModal(tester, onSelected: picked.add, now: () => current);
 
-      final Offset start =
-          tester.getCenter(find.byKey(const Key('calendar_month_grid')));
+      final Offset start = tester.getCenter(
+        find.byKey(const Key('calendar_month_grid')),
+      );
       final TestGesture gesture = await tester.startGesture(start);
       await gesture.moveTo(start + const Offset(-60, 0));
       await gesture.up();
@@ -158,60 +166,61 @@ void main() {
     });
   });
 
-  testWidgets('AppStrings.calendarHint ızgaradan aşağıda gösterilir',
-      (WidgetTester tester) async {
+  testWidgets('AppStrings.calendarHint ızgaradan aşağıda gösterilir', (
+    WidgetTester tester,
+  ) async {
     await pumpModal(tester);
 
     expect(find.byKey(const Key('calendar_nav_hint')), findsOneWidget);
     expect(find.text(en.calendarHint), findsOneWidget);
-    final Rect grid =
-        tester.getRect(find.byKey(const Key('calendar_month_grid')));
-    final Rect hint =
-        tester.getRect(find.byKey(const Key('calendar_nav_hint')));
+    final Rect grid = tester.getRect(
+      find.byKey(const Key('calendar_month_grid')),
+    );
+    final Rect hint = tester.getRect(
+      find.byKey(const Key('calendar_nav_hint')),
+    );
     expect(hint.top, greaterThan(grid.bottom));
   });
 
-  testWidgets('yıl seçici 4 kolonlu; seçili ve bu yıl ayrı vurgulanır',
-      (WidgetTester tester) async {
+  testWidgets('yıl seçici 4 kolonlu; seçili ve bu yıl ayrı vurgulanır', (
+    WidgetTester tester,
+  ) async {
     final SemanticsHandle handle = tester.ensureSemantics();
     final int currentYear = DateTime.now().year;
     // Aynı 12 yıllık blokta kalan, ama seçili olmayan bir yıl.
     final int blockStart = (currentYear ~/ 12) * 12;
-    final int selectedYear =
-        currentYear == blockStart ? currentYear + 1 : currentYear - 1;
-    await pumpModal(
-      tester,
-      selectedDateKey: '$selectedYear-06-15',
-    );
+    final int selectedYear = currentYear == blockStart
+        ? currentYear + 1
+        : currentYear - 1;
+    await pumpModal(tester, selectedDateKey: '$selectedYear-06-15');
 
     await tester.tap(find.byKey(const Key('calendar_month_title')));
     await tester.pumpAndSettle();
 
-    final GridView grid =
-        tester.widget<GridView>(find.byKey(const Key('calendar_year_grid')));
+    final GridView grid = tester.widget<GridView>(
+      find.byKey(const Key('calendar_year_grid')),
+    );
     final SliverGridDelegateWithFixedCrossAxisCount delegate =
         grid.gridDelegate as SliverGridDelegateWithFixedCrossAxisCount;
     expect(delegate.crossAxisCount, 4);
 
-    expect(
-      find.bySemanticsLabel('$currentYear, This year'),
-      findsOneWidget,
-    );
-    expect(
-      find.bySemanticsLabel('$selectedYear, Selected'),
-      findsOneWidget,
-    );
+    expect(find.bySemanticsLabel('$currentYear, This year'), findsOneWidget);
+    expect(find.bySemanticsLabel('$selectedYear, Selected'), findsOneWidget);
 
-    final BoxDecoration currentDecoration = tester
-        .widget<Container>(
-          find.byKey(Key('calendar_year_cell_$currentYear')),
-        )
-        .decoration! as BoxDecoration;
-    final BoxDecoration selectedDecoration = tester
-        .widget<Container>(
-          find.byKey(Key('calendar_year_cell_$selectedYear')),
-        )
-        .decoration! as BoxDecoration;
+    final BoxDecoration currentDecoration =
+        tester
+                .widget<Container>(
+                  find.byKey(Key('calendar_year_cell_$currentYear')),
+                )
+                .decoration!
+            as BoxDecoration;
+    final BoxDecoration selectedDecoration =
+        tester
+                .widget<Container>(
+                  find.byKey(Key('calendar_year_cell_$selectedYear')),
+                )
+                .decoration!
+            as BoxDecoration;
     expect(currentDecoration.color, isNot(selectedDecoration.color));
     expect(
       (currentDecoration.border! as Border).top.color,
@@ -225,77 +234,81 @@ void main() {
   });
 
   testWidgets(
-      'hücreler 40 px kareye yakın, radius 14; not/foto göstergeleri ve ARIA',
-      (WidgetTester tester) async {
-    final SemanticsHandle handle = tester.ensureSemantics();
-    JournalEntry note(String id, {String? image}) => JournalEntry(
-          id: id,
-          time: '10:00',
-          text: 'not',
-          image: image,
-        );
-    await pumpModal(
-      tester,
-      selectedDateKey: '2026-06-01',
-      entries: <String, List<JournalEntry>>{
-        '2026-06-03': <JournalEntry>[note('a')],
-        '2026-06-04': <JournalEntry>[note('b'), note('c', image: 'photo.jpg')],
-        '2026-06-05': <JournalEntry>[
-          note('d'),
-          note('e'),
-          note('f'),
-          note('g'),
-        ],
-      },
-    );
+    'hücreler 40 px kareye yakın, radius 14; not/foto göstergeleri ve ARIA',
+    (WidgetTester tester) async {
+      final SemanticsHandle handle = tester.ensureSemantics();
+      JournalEntry note(String id, {String? image}) =>
+          JournalEntry(id: id, time: '10:00', text: 'not', image: image);
+      await pumpModal(
+        tester,
+        selectedDateKey: '2026-06-01',
+        entries: <String, List<JournalEntry>>{
+          '2026-06-03': <JournalEntry>[note('a')],
+          '2026-06-04': <JournalEntry>[
+            note('b'),
+            note('c', image: 'photo.jpg'),
+          ],
+          '2026-06-05': <JournalEntry>[
+            note('d'),
+            note('e'),
+            note('f'),
+            note('g'),
+          ],
+        },
+      );
 
-    final Container cell = tester.widget<Container>(
-      find.byKey(const Key('calendar_cell_2026-06-03')),
-    );
-    expect(cell.constraints?.minHeight, 40);
-    expect(
-      cell.decoration,
-      isA<BoxDecoration>()
-          .having(
-            (BoxDecoration d) => d.borderRadius,
-            'borderRadius',
-            BorderRadius.circular(14),
-          )
-          .having(
-            (BoxDecoration d) => d.border,
-            'border',
-            isA<Border>(),
-          ),
-    );
+      final Container cell = tester.widget<Container>(
+        find.byKey(const Key('calendar_cell_2026-06-03')),
+      );
+      expect(cell.constraints?.minHeight, 40);
+      expect(
+        cell.decoration,
+        isA<BoxDecoration>()
+            .having(
+              (BoxDecoration d) => d.borderRadius,
+              'borderRadius',
+              BorderRadius.circular(14),
+            )
+            .having((BoxDecoration d) => d.border, 'border', isA<Border>()),
+      );
 
-    expect(find.byKey(const Key('calendar_indicator_one_2026-06-03')),
-        findsOneWidget);
-    expect(find.byKey(const Key('calendar_indicator_two_0_2026-06-04')),
-        findsOneWidget);
-    expect(find.byKey(const Key('calendar_indicator_two_1_2026-06-04')),
-        findsOneWidget);
-    expect(find.byKey(const Key('calendar_indicator_many_2026-06-05')),
-        findsOneWidget);
-    expect(find.byKey(const Key('calendar_photo_badge_2026-06-04')),
-        findsOneWidget);
+      expect(
+        find.byKey(const Key('calendar_indicator_one_2026-06-03')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('calendar_indicator_two_0_2026-06-04')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('calendar_indicator_two_1_2026-06-04')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('calendar_indicator_many_2026-06-05')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('calendar_photo_badge_2026-06-04')),
+        findsOneWidget,
+      );
 
-    expect(
-      find.bySemanticsLabel('3, June, 2026, 1 memory'),
-      findsOneWidget,
-    );
-    expect(
-      find.bySemanticsLabel('4, June, 2026, 2 memories, Memory with photo'),
-      findsOneWidget,
-    );
-    expect(
-      find.bySemanticsLabel('5, June, 2026, 4 memories'),
-      findsOneWidget,
-    );
-    handle.dispose();
-  });
+      expect(find.bySemanticsLabel('3, June, 2026, 1 memory'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel('4, June, 2026, 2 memories, Memory with photo'),
+        findsOneWidget,
+      );
+      expect(
+        find.bySemanticsLabel('5, June, 2026, 4 memories'),
+        findsOneWidget,
+      );
+      handle.dispose();
+    },
+  );
 
-  testWidgets('PDF callback verilmezse alt satır iki butonlu kalır',
-      (WidgetTester tester) async {
+  testWidgets('PDF callback verilmezse alt satır iki butonlu kalır', (
+    WidgetTester tester,
+  ) async {
     await pumpModal(tester);
 
     expect(find.byKey(const Key('calendar_pdf_export')), findsNothing);
@@ -303,12 +316,15 @@ void main() {
     expect(find.byKey(const Key('calendar_today')), findsOneWidget);
   });
 
-  testWidgets('PDF callback: bekleyen durum, meşgul etiketi ve semantik',
-      (WidgetTester tester) async {
+  testWidgets('PDF callback: bekleyen durum, meşgul etiketi ve semantik', (
+    WidgetTester tester,
+  ) async {
     final SemanticsHandle handle = tester.ensureSemantics();
     final Completer<void> completer = Completer<void>();
-    await pumpModal(tester,
-        onExportPdf: (String monthPrefix) => completer.future);
+    await pumpModal(
+      tester,
+      onExportPdf: (String monthPrefix) => completer.future,
+    );
 
     expect(find.byKey(const Key('calendar_pdf_export')), findsOneWidget);
     expect(find.text('Download Jun (PDF)'), findsOneWidget);
@@ -348,8 +364,9 @@ void main() {
     handle.dispose();
   });
 
-  testWidgets('PDF callback hata fırlatırsa uyarı semantiği gösterilir',
-      (WidgetTester tester) async {
+  testWidgets('PDF callback hata fırlatırsa uyarı semantiği gösterilir', (
+    WidgetTester tester,
+  ) async {
     final SemanticsHandle handle = tester.ensureSemantics();
     await pumpModal(
       tester,
@@ -373,8 +390,9 @@ void main() {
     handle.dispose();
   });
 
-  testWidgets('pdfError parametresi hata mesajını geçersiz kılar',
-      (WidgetTester tester) async {
+  testWidgets('pdfError parametresi hata mesajını geçersiz kılar', (
+    WidgetTester tester,
+  ) async {
     final Completer<void> completer = Completer<void>();
     await pumpModal(
       tester,

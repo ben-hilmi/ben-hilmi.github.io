@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import '../../core/constants/app_constants.dart';
@@ -11,6 +11,7 @@ import '../../core/constants/theme_accents.dart';
 import '../../core/constants/theme_extras.dart';
 import '../../core/constants/theme_tokens.dart';
 import '../../core/crypto/key_manager.dart';
+import '../../data/models/journal_entry.dart';
 import '../../core/i18n/app_locale.dart';
 import '../../core/i18n/app_strings.dart';
 import '../../core/utils/memoria_feedback.dart';
@@ -20,12 +21,12 @@ import '../../data/datasources/preferences.dart';
 import '../../data/migration/legacy_bridge.dart';
 import '../../data/migration/legacy_migration_service.dart';
 import '../../data/migration/legacy_web_export.dart';
-import '../../data/migration/migration_registry.dart';
+import '../../data/datasources/secure_storage.dart';
 
 /// PRD v3 §8 — tek seferlik, görünmez geçiş ekranı.
 ///
 /// Uygulama WebView mimarisine döndürülmez. Yalnızca eski Capacitor
-/// WebView'inin `http://localhost` origin'indeki IndexedDB'sine erişmek için
+/// WebView'inin `https://localhost` / `http://localhost` origin'indeki IndexedDB'sine erişmek için
 /// aynı origin'de kısa ömürlü bir WebView açılır. Eski veri silinmez; hata
 /// durumunda migrasyon bayrağı yazılmaz ve yedek içe aktarma yolu sunulur.
 class LegacyMigrationScreen extends StatefulWidget {
@@ -36,9 +37,11 @@ class LegacyMigrationScreen extends StatefulWidget {
     required this.keyManager,
     required this.decryptor,
     required this.onDone,
+    this.secureStore,
   });
 
   final PreferencesStore preferences;
+  final SecureKeyValueStore? secureStore;
   final DayStore dayStore;
   final KeyManager keyManager;
   final LegacyKeystoreDecryptor decryptor;
@@ -63,7 +66,8 @@ const double _kShimmerRadius = 4;
 class _LegacyMigrationScreenState extends State<LegacyMigrationScreen>
     with SingleTickerProviderStateMixin {
   WebViewController? _controller;
-  final Completer<LegacyWebExport> _export = Completer<LegacyWebExport>();
+  bool _running = false;
+  int _generation = 0;
   MigrationResult? _result;
   _MigrationStage? _stage;
   bool _done = false;
@@ -99,113 +103,243 @@ class _LegacyMigrationScreenState extends State<LegacyMigrationScreen>
 
   @override
   void dispose() {
+    _generation++;
+    _shimmerCurve.dispose();
     _shimmer.dispose();
     super.dispose();
   }
 
   Future<void> _loadStrings() async {
-    final String? language =
-        await widget.preferences.read(AppConstants.prefLanguage);
+    final String? language = await widget.preferences.read(
+      AppConstants.prefLanguage,
+    );
     if (!mounted) return;
     setState(() => _strings = AppStrings(language ?? AppLocale.fallback));
   }
 
   Future<void> _start() async {
-    // Native kontrolü WebView OLUŞTURULMADAN ÖNCE yapılmalıdır; aksi halde
-    // migration WebView'i boş bir IndexedDB dizini oluşturur ve "eski veri
-    // var" yanlış tespit edilir.
-    bool nativeHasLegacy;
+    if (_running) return;
+    _running = true;
+    final int generation = ++_generation;
+    if (mounted) {
+      setState(() {
+        _result = null;
+        _stage = _MigrationStage.checking;
+      });
+    }
     try {
-      nativeHasLegacy = await widget.decryptor.hasLegacyWebViewData();
-    } on Object {
-      nativeHasLegacy = true; // Şüphe durumunda bayrak yazılmasın.
+      final LegacyMigrationService service = LegacyMigrationService(
+        bridge: const InMemoryLegacyBridge(LegacyPayload(), hasLegacy: false),
+        preferences: widget.preferences,
+        dayStore: widget.dayStore,
+        keyManager: widget.keyManager,
+        secureStore: widget.secureStore,
+      );
+      MigrationResult result;
+      // A committed SQLite recovery journal resumes without requiring the old WebView.
+      if (await widget.dayStore.getMeta(LegacyMigrationService.recoveryKey) !=
+          null) {
+        result = await service.run();
+      } else {
+        // Check before any WebView (including advertising SDKs) creates directories.
+        final bool nativeHasLegacy = await widget.decryptor
+            .hasLegacyWebViewData();
+        if (!nativeHasLegacy) {
+          result = await service.run();
+        } else {
+          final DayStore store = widget.dayStore;
+          if (store is! LargeJournalStore) {
+            throw StateError('Migration staging unavailable');
+          }
+          await store.clearStagedDays();
+          final LegacyWebPayloadConverter converter = LegacyWebPayloadConverter(
+            decryptor: widget.decryptor,
+          );
+          final List<LegacyWebExport> preferences = <LegacyWebExport>[];
+          for (final String origin in <String>[
+            'https://localhost/',
+            'http://localhost/',
+          ]) {
+            if (!mounted || generation != _generation) return;
+            preferences.add(
+              await _readOrigin(origin, generation, (
+                LegacyWebExport packet,
+              ) async {
+                final LegacyWebConversion conversion = await converter.convert(
+                  packet,
+                  nativeHasLegacy: false,
+                  encodeBackup: false,
+                );
+                final JournalEntries? entries = conversion.entries;
+                if (entries == null) {
+                  throw LegacyUnsupportedException(
+                    conversion.payload.diagnostics ?? 'LEGACY_DAY_UNREADABLE',
+                  );
+                }
+                for (final MapEntry<String, List<JournalEntry>> day
+                    in entries.entries) {
+                  await service.stageDay(store, day.key, day.value);
+                }
+              }),
+            );
+          }
+          final LegacyWebConversion metadata = await converter.convertMany(
+            preferences,
+          );
+          if (metadata.hasLegacy && !metadata.payload.hasUsableData) {
+            result = MigrationResult(
+              MigrationStatus.failed,
+              message: metadata.payload.diagnostics,
+            );
+          } else if (metadata.hasLegacy || await store.hasDays(staged: true)) {
+            result = await service.commitStaged(store, metadata.payload);
+          } else {
+            result = await service.run();
+          }
+        }
+      }
+      if (!mounted || generation != _generation) return;
+      setState(() {
+        _result = result;
+        _stage = null;
+        _controller = null;
+        _shimmer.stop();
+      });
+      if (result.isSuccess) {
+        await Future<void>.delayed(const Duration(milliseconds: 600));
+        if (mounted && generation == _generation) await _finish(result);
+      }
+    } on Object catch (error) {
+      if (mounted && generation == _generation) {
+        setState(() {
+          _result = MigrationResult(
+            MigrationStatus.failed,
+            message: error is LegacyUnsupportedException
+                ? error.message
+                : 'LEGACY_STORAGE_READ_INTERRUPTED',
+          );
+          _stage = null;
+          _controller = null;
+          _shimmer.stop();
+        });
+      }
+    } finally {
+      _running = false;
+    }
+  }
+
+  Future<LegacyWebExport> _readOrigin(
+    String origin,
+    int generation,
+    Future<void> Function(LegacyWebExport) onDay,
+  ) async {
+    final Completer<LegacyWebExport> exported = Completer<LegacyWebExport>();
+    final List<String> chunks = <String>[];
+    int receivedLength = 0;
+    int packet = 0;
+    bool writing = false;
+    Timer? inactivity;
+    void fail(String error) {
+      if (!exported.isCompleted) {
+        exported.complete(LegacyWebExport(error: error));
+      }
     }
 
-    final WebViewController controller = WebViewController()
-      ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..addJavaScriptChannel(
-        'MemoriaMigration',
-        onMessageReceived: (JavaScriptMessage message) {
-          if (_export.isCompleted) return;
-          try {
-            _export.complete(
-              LegacyWebExport.fromJson(
-                jsonDecode(message.message) as Map<String, dynamic>,
-              ),
-            );
-          } on Object catch (error) {
-            _export.complete(LegacyWebExport(error: error.toString()));
-          }
-        },
+    void resetTimeout() {
+      inactivity?.cancel();
+      inactivity = Timer(
+        const Duration(seconds: 90),
+        () => fail('LEGACY_EXPORT_TIMEOUT'),
       );
+    }
 
-    if (!mounted) return;
+    final String token = '$generation:${Uri.parse(origin).scheme}';
+    final WebViewController controller = WebViewController();
+    await controller.setJavaScriptMode(JavaScriptMode.unrestricted);
+    await controller.addJavaScriptChannel(
+      'MemoriaMigration',
+      onMessageReceived: (JavaScriptMessage message) async {
+        if (generation != _generation || exported.isCompleted) return;
+        try {
+          final Map<String, dynamic> event =
+              jsonDecode(message.message) as Map<String, dynamic>;
+          if (event['token'] != token) return;
+          if (writing || event['packet'] != packet) {
+            throw const FormatException('Invalid packet');
+          }
+          resetTimeout();
+          if (event['type'] == 'chunk') {
+            if (event['index'] != chunks.length || event['data'] is! String) {
+              throw const FormatException('Invalid chunk');
+            }
+            final String chunk = event['data'] as String;
+            receivedLength += chunk.length;
+            if (receivedLength > 100 * 1024 * 1024) {
+              throw const FormatException('Day too large');
+            }
+            chunks.add(chunk);
+            return;
+          }
+          if (event['type'] != 'packet' || event['count'] != chunks.length) {
+            throw const FormatException('Incomplete packet');
+          }
+          final LegacyWebExport data = LegacyWebExport.fromJson(
+            jsonDecode(chunks.join()) as Map<String, dynamic>,
+          );
+          chunks.clear();
+          receivedLength = 0;
+          if (event['last'] == true) {
+            exported.complete(data);
+          } else {
+            writing = true;
+            // Wait for the SQLite write before letting the WebView send another day.
+            inactivity?.cancel();
+            await onDay(data);
+            if (generation != _generation || exported.isCompleted) return;
+            final int receivedPacket = packet++;
+            writing = false;
+            resetTimeout();
+            await controller.runJavaScript(
+              'window.memoriaAcknowledge($receivedPacket)',
+            );
+          }
+        } on LegacyUnsupportedException catch (error) {
+          fail(error.message);
+        } on Object {
+          fail('LEGACY_EXPORT_INVALID');
+        }
+      },
+    );
+    await controller.setNavigationDelegate(
+      NavigationDelegate(
+        onNavigationRequest: (NavigationRequest request) {
+          final Uri? uri = Uri.tryParse(request.url);
+          return request.url == 'about:blank' ||
+                  (uri?.host == 'localhost' &&
+                      uri?.scheme == Uri.parse(origin).scheme)
+              ? NavigationDecision.navigate
+              : NavigationDecision.prevent;
+        },
+      ),
+    );
+    if (!mounted) throw StateError('Migration disposed');
     setState(() {
       _controller = controller;
       _stage = _MigrationStage.importing;
     });
-    // WebViewWidget'ın bağlanması için bir frame beklenir.
-    await Future<void>.delayed(Duration.zero);
-    if (!mounted) return;
-
-    unawaited(
-      controller
-          .loadHtmlString(_exportHtml, baseUrl: 'http://localhost/')
-          .catchError((Object error) {
-        if (!_export.isCompleted) {
-          _export.complete(LegacyWebExport(error: error.toString()));
-        }
-      }),
-    );
-    unawaited(_readAndImport(nativeHasLegacy));
-  }
-
-  Future<void> _readAndImport(bool nativeHasLegacy) async {
-    LegacyWebExport export;
+    await WidgetsBinding.instance.endOfFrame;
     try {
-      export = await _export.future.timeout(const Duration(seconds: 25));
-    } on Object catch (error) {
-      export = LegacyWebExport(
-        error: _strings.migrationReadError(error.toString()),
+      resetTimeout();
+      await controller.loadHtmlString(
+        _exportHtml.replaceAll('__MEMORIA_TOKEN__', token),
+        baseUrl: origin,
       );
-    }
-
-    // Eski Capacitor deposu hiç yoksa (temiz kurulum) geçici WebView'in
-    // hatası kullanıcıyı bu ekranda tutmamalı; normal açılışa geçilebilir.
-    if (!nativeHasLegacy && export.error != null) {
-      export = const LegacyWebExport();
-    }
-
-    final LegacyWebConversion conversion =
-        await LegacyWebPayloadConverter(decryptor: widget.decryptor).convert(
-      export,
-      nativeHasLegacy: nativeHasLegacy,
-    );
-
-    final List<MigrationResult> results = await createDefaultMigrationRegistry(
-      bridge: InMemoryLegacyBridge(
-        conversion.payload,
-        hasLegacy: conversion.hasLegacy,
-      ),
-      preferences: widget.preferences,
-      dayStore: widget.dayStore,
-      keyManager: widget.keyManager,
-    ).runPending();
-
-    final MigrationResult result = results.isEmpty
-        ? const MigrationResult(MigrationStatus.alreadyDone)
-        : results.first;
-
-    if (!mounted) return;
-    setState(() {
-      _result = result;
-      _stage = null;
-      _shimmer.stop();
-    });
-
-    if (result.isSuccess) {
-      await Future<void>.delayed(const Duration(milliseconds: 800));
-      await _finish(result);
+      final LegacyWebExport data = await exported.future;
+      if (data.error != null) throw LegacyUnsupportedException(data.error!);
+      return data;
+    } finally {
+      inactivity?.cancel();
+      chunks.clear();
     }
   }
 
@@ -215,12 +349,10 @@ class _LegacyMigrationScreenState extends State<LegacyMigrationScreen>
     if (mounted) widget.onDone(result);
   }
 
-  /// Kullanıcı "yedeği içe aktar" yolunu seçtiğinde bayrağı kendisi onaylar.
-  /// Böylece bir sonraki açılışta ekran tekrar çıkmaz; eski veri silinmez.
   Future<void> _continueManually() async {
     MemoriaFeedback.selection();
-    await widget.preferences.write(AppConstants.prefMigratedV3, 'true');
-    await _finish(const MigrationResult(MigrationStatus.noLegacyData));
+    if (!_shimmer.isAnimating) _shimmer.repeat();
+    await _start();
   }
 
   @override
@@ -239,10 +371,9 @@ class _LegacyMigrationScreenState extends State<LegacyMigrationScreen>
     };
 
     // Aşırı erişilebilirlik ölçeğinde Even'ın taşmaması için üst sınır.
-    final TextScaler scaler = MediaQuery.textScalerOf(context).clamp(
-      minScaleFactor: .85,
-      maxScaleFactor: 1.35,
-    );
+    final TextScaler scaler = MediaQuery.textScalerOf(
+      context,
+    ).clamp(minScaleFactor: .85, maxScaleFactor: 1.35);
 
     return Theme(
       data: theme,
@@ -251,44 +382,50 @@ class _LegacyMigrationScreenState extends State<LegacyMigrationScreen>
         child: Scaffold(
           backgroundColor: tokens.appBg,
           body: SafeArea(
-            child: Stack(
-              children: <Widget>[
-                // JS'nin çalışması için WebView ağaçta olmalı; kullanıcıya görünmez.
-                if (_controller != null)
-                  Opacity(
-                    opacity: 0,
-                    child: SizedBox(
-                      width: 1,
-                      height: 1,
-                      child: WebViewWidget(controller: _controller!),
-                    ),
-                  ),
-                Positioned.fill(
-                  child: Center(
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 20,
-                        vertical: 24,
-                      ),
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(
-                          maxWidth: MemoriaGeometry.noticeMaxWidth,
-                        ),
-                        child: _progressCard(
-                          context: context,
-                          tokens: tokens,
-                          theme: theme,
-                          strings: strings,
-                          loading: loading,
-                          failed: failed,
-                          statusText: statusText,
-                          message: result?.message,
+            // The hidden 1x1 WebView must not size the visible screen.
+            child: SizedBox.expand(
+              child: Stack(
+                children: <Widget>[
+                  // JS'nin çalışması için WebView ağaçta olmalı; kullanıcıya görünmez.
+                  if (_controller != null)
+                    Opacity(
+                      opacity: 0,
+                      child: SizedBox(
+                        width: 1,
+                        height: 1,
+                        child: WebViewWidget(
+                          key: ValueKey<WebViewController>(_controller!),
+                          controller: _controller!,
                         ),
                       ),
                     ),
+                  Positioned.fill(
+                    child: Center(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 20,
+                          vertical: 24,
+                        ),
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(
+                            maxWidth: MemoriaGeometry.noticeMaxWidth,
+                          ),
+                          child: _progressCard(
+                            context: context,
+                            tokens: tokens,
+                            theme: theme,
+                            strings: strings,
+                            loading: loading,
+                            failed: failed,
+                            statusText: statusText,
+                            message: result?.message,
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -311,7 +448,7 @@ class _LegacyMigrationScreenState extends State<LegacyMigrationScreen>
             ),
             boxShadow: <BoxShadow>[
               BoxShadow(
-                color: tokens.highlight.withOpacity(.28),
+                color: tokens.highlight.withValues(alpha: .28),
                 blurRadius: 14,
               ),
             ],
@@ -364,13 +501,13 @@ class _LegacyMigrationScreenState extends State<LegacyMigrationScreen>
     final Color statusColor = loading
         ? tokens.highlight
         : failed
-            ? tokens.danger
-            : MemoriaSemanticColors.success(tokens.id);
+        ? tokens.danger
+        : MemoriaSemanticColors.success(tokens.id);
     final IconData statusIcon = loading
         ? Icons.auto_stories_rounded
         : failed
-            ? Icons.warning_amber_rounded
-            : Icons.check_circle_outline;
+        ? Icons.warning_amber_rounded
+        : Icons.check_circle_outline;
 
     return AnimatedContainer(
       duration: motionDuration(context, MemoriaGeometry.cardOpacity),
@@ -379,7 +516,7 @@ class _LegacyMigrationScreenState extends State<LegacyMigrationScreen>
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(MemoriaGeometry.modalRadius),
         border: Border.all(
-          color: failed ? tokens.danger.withOpacity(.45) : tokens.accentBorder,
+          color: failed ? tokens.danger.withValues(alpha: .45) : tokens.accentBorder,
         ),
         gradient: LinearGradient(
           begin: Alignment.topLeft,
@@ -389,7 +526,7 @@ class _LegacyMigrationScreenState extends State<LegacyMigrationScreen>
         boxShadow: <BoxShadow>[
           BoxShadow(
             color: failed
-                ? tokens.danger.withOpacity(.12)
+                ? tokens.danger.withValues(alpha: .12)
                 : tokens.cardShadowFocus,
             blurRadius: 24,
             offset: const Offset(0, 10),
@@ -407,8 +544,9 @@ class _LegacyMigrationScreenState extends State<LegacyMigrationScreen>
           Semantics(
             container: true,
             liveRegion: true,
-            label:
-                failed && message != null ? '$statusText $message' : statusText,
+            label: failed && message != null
+                ? '$statusText $message'
+                : statusText,
             child: ExcludeSemantics(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -427,15 +565,11 @@ class _LegacyMigrationScreenState extends State<LegacyMigrationScreen>
                         shape: BoxShape.circle,
                         color: loading
                             ? tokens.accentSoft
-                            : statusColor.withOpacity(.14),
-                        border: Border.all(color: statusColor.withOpacity(.4)),
+                            : statusColor.withValues(alpha: .14),
+                        border: Border.all(color: statusColor.withValues(alpha: .4)),
                       ),
                       child: loading
-                          ? Icon(
-                              statusIcon,
-                              size: 24,
-                              color: tokens.highlight,
-                            )
+                          ? Icon(statusIcon, size: 24, color: tokens.highlight)
                           : Icon(statusIcon, size: 26, color: statusColor),
                     ),
                   ),
@@ -443,7 +577,8 @@ class _LegacyMigrationScreenState extends State<LegacyMigrationScreen>
                   Text(
                     statusText,
                     textAlign: TextAlign.center,
-                    style: theme.textTheme.titleMedium?.copyWith(
+                    style:
+                        theme.textTheme.titleMedium?.copyWith(
                           color: statusColor,
                           fontWeight: FontWeight.w600,
                         ) ??
@@ -461,8 +596,9 @@ class _LegacyMigrationScreenState extends State<LegacyMigrationScreen>
                         minHeight: 4,
                         value: reduceMotion(context) ? .45 : null,
                         backgroundColor: tokens.accentSoft,
-                        valueColor:
-                            AlwaysStoppedAnimation<Color>(tokens.highlight),
+                        valueColor: AlwaysStoppedAnimation<Color>(
+                          tokens.highlight,
+                        ),
                       ),
                     ),
                     const SizedBox(height: 14),
@@ -473,12 +609,12 @@ class _LegacyMigrationScreenState extends State<LegacyMigrationScreen>
                     Container(
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
-                        color: tokens.danger.withOpacity(.08),
+                        color: tokens.danger.withValues(alpha: .08),
                         borderRadius: BorderRadius.circular(
                           MemoriaGeometry.modalRadiusCompact * .7,
                         ),
                         border: Border.all(
-                          color: tokens.danger.withOpacity(.28),
+                          color: tokens.danger.withValues(alpha: .28),
                         ),
                       ),
                       child: Column(
@@ -487,7 +623,8 @@ class _LegacyMigrationScreenState extends State<LegacyMigrationScreen>
                           Text(
                             strings.migrationBackupHint,
                             textAlign: TextAlign.center,
-                            style: theme.textTheme.bodySmall?.copyWith(
+                            style:
+                                theme.textTheme.bodySmall?.copyWith(
                                   color: tokens.secondaryText,
                                 ) ??
                                 TextStyle(
@@ -501,7 +638,8 @@ class _LegacyMigrationScreenState extends State<LegacyMigrationScreen>
                               message,
                               key: const Key('migration_error_detail'),
                               textAlign: TextAlign.center,
-                              style: theme.textTheme.labelSmall?.copyWith(
+                              style:
+                                  theme.textTheme.labelSmall?.copyWith(
                                     color: tokens.danger,
                                   ) ??
                                   TextStyle(
@@ -521,7 +659,7 @@ class _LegacyMigrationScreenState extends State<LegacyMigrationScreen>
                                 MemoriaGeometry.minimumTouchTarget,
                               ),
                             ),
-                            child: Text(strings.migrationContinue),
+                            child: Text(strings.retry),
                           ),
                         ],
                       ),
@@ -575,7 +713,7 @@ class _LegacyMigrationScreenState extends State<LegacyMigrationScreen>
               end: Alignment(shift + .8, 0),
               colors: <Color>[
                 tokens.cardBgFocus,
-                tokens.accentSoft.withOpacity(.95),
+                tokens.accentSoft.withValues(alpha: .95),
                 tokens.cardBgFocus,
               ],
               stops: const <double>[0, .5, 1],
@@ -590,93 +728,102 @@ class _LegacyMigrationScreenState extends State<LegacyMigrationScreen>
 
 const String _exportHtml = r'''
 <!doctype html><html><head><meta charset="utf-8"></head><body><script>
-(function () {
-  var CHANNEL = 'MemoriaMigration';
-  function send(value) { window[CHANNEL].postMessage(JSON.stringify(value)); }
-  function openDB() {
+(async function () {
+  'use strict';
+  var token = '__MEMORIA_TOKEN__', packet = 0, unblock, db;
+  window.memoriaAcknowledge = function (index) {
+    if (index === packet && unblock) { var resolve = unblock; unblock = null; resolve(); }
+  };
+  function post(value) {
+    value.token = token; value.packet = packet;
+    window.MemoriaMigration.postMessage(JSON.stringify(value));
+  }
+  async function send(value, last) {
+    var data = JSON.stringify(value), size = 32768, count = Math.ceil(data.length / size);
+    var ack = last ? null : new Promise(function (resolve) { unblock = resolve; });
+    for (var i = 0; i < count; i++) post({type:'chunk', index:i, data:data.slice(i*size,(i+1)*size)});
+    post({type:'packet', count:count, last:last});
+    if (ack) { await ack; packet++; }
+  }
+  function openExisting() {
     return new Promise(function (resolve, reject) {
-      var request = indexedDB.open('MemoriaJournalDB', 2);
-      request.onupgradeneeded = function () {
-        var db = request.result;
-        ['diary_entries_store', 'encrypted_days_v2', 'journal_metadata']
-          .forEach(function (name) {
-            if (!db.objectStoreNames.contains(name)) db.createObjectStore(name);
-          });
-      };
+      var missing = false, request = indexedDB.open('MemoriaJournalDB');
+      request.onupgradeneeded = function () { missing = true; request.transaction.abort(); };
       request.onsuccess = function () { resolve(request.result); };
-      request.onerror = function () { reject(request.error); };
+      request.onerror = function () { if (missing) resolve(null); else reject(request.error); };
+      request.onblocked = function () { reject(new Error('INDEXEDDB_BLOCKED')); };
     });
   }
-  function readAll(store) {
+  function read(store, request) {
     return new Promise(function (resolve, reject) {
-      var out = {};
-      var cursor = store.openCursor();
-      cursor.onsuccess = function () {
-        var item = cursor.result;
-        if (item) { out[String(item.key)] = item.value; item.continue(); }
-        else { resolve(out); }
-      };
-      cursor.onerror = function () { reject(cursor.error); };
+      if (!db || !db.objectStoreNames.contains(store)) { resolve(undefined); return; }
+      var tx = db.transaction(store, 'readonly');
+      var result = request(tx.objectStore(store));
+      tx.oncomplete = function () { resolve(result.result); };
+      tx.onabort = tx.onerror = function () { reject(tx.error); };
     });
   }
-  function decodeBase64(value) {
-    return Uint8Array.from(atob(value), function (c) { return c.charCodeAt(0); });
+  function bytes(value) { return Uint8Array.from(atob(value), function(c) { return c.charCodeAt(0); }); }
+  function requireMap(value) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('LEGACY_INVALID_MAP');
+    return value;
   }
-  (async function () {
-    try {
-      var db = await openDB();
-      var tx = db.transaction(
-        ['diary_entries_store', 'encrypted_days_v2', 'journal_metadata'],
-        'readonly'
-      );
-      // Üç imleç de aynı tick içinde açılır; transaction aktif kalır.
-      var sealedPromise = readAll(tx.objectStore('encrypted_days_v2'));
-      var metaPromise = readAll(tx.objectStore('journal_metadata'));
-      var legacyPromise = readAll(tx.objectStore('diary_entries_store'));
-      var sealed = await sealedPromise;
-      var meta = await metaPromise;
-      var legacy = await legacyPromise;
-
-      var browserKey = meta['browser_key'];
-      var plain = {}, errors = {};
-      for (var date in sealed) {
-        var record = sealed[date];
-        if (record && record.version === 2 && record.provider === 'web') {
-          if (!browserKey) { errors[date] = 'BROWSER_KEY_MISSING'; continue; }
-          try {
-            var decrypted = await crypto.subtle.decrypt(
-              { name: 'AES-GCM', iv: decodeBase64(record.iv),
-                additionalData: new TextEncoder().encode(date) },
-              browserKey,
-              decodeBase64(record.data)
-            );
-            plain[date] = new TextDecoder().decode(decrypted);
-          } catch (error) { errors[date] = String(error); }
+  try {
+    db = await openExisting();
+    var meta = 'journal_metadata', days = 'encrypted_days_v2';
+    var metaKeys = await read(meta, function (store) { return store.getAllKeys(); }) || [];
+    if (metaKeys.some(function (key) { return String(key).startsWith('unreadable:'); })) {
+      await send({error:'LEGACY_ARCHIVED_RECORDS_REQUIRE_RECOVERY'}, true); return;
+    }
+    var browserKey = await read(meta, function (store) { return store.get('browser_key'); });
+    var migrated = await read(meta, function (store) { return store.get('migrated_v2'); });
+    var dates = await read(days, function (store) { return store.getAllKeys(); }) || [];
+    for (var date of dates) {
+      var record = await read(days, function (store) { return store.get(date); });
+      if (!record) throw new Error('LEGACY_DAY_MISSING');
+      if (record.provider === 'web') {
+        var decrypted = await crypto.subtle.decrypt({
+          name:'AES-GCM',iv:bytes(record.iv),additionalData:new TextEncoder().encode(date)
+        }, browserKey, bytes(record.data));
+        await send({sealedDays:{[date]:{version:record.version,provider:'web'}},
+          plainDays:{[date]:new TextDecoder('utf-8',{fatal:true}).decode(decrypted)}}, false);
+      } else {
+        await send({sealedDays:{[date]:record}}, false);
+      }
+    }
+    // The oldest stores used a single value. Hold at most one such value
+    // at a time and release each day after it has been staged.
+    if (migrated !== true) {
+      var old = await read('diary_entries_store', function (store) { return store.get('user_entries_data'); });
+      if (old !== undefined && old !== null) {
+        requireMap(old);
+        for (var date of Object.keys(old)) {
+          await send({legacyEntries:{[date]:old[date]}}, false);
+          delete old[date];
         }
       }
-
-      var local = {};
-      for (var i = 0; i < localStorage.length; i++) {
-        var key = localStorage.key(i);
-        local[key] = localStorage.getItem(key);
-      }
-      var legacyData = legacy['user_entries_data'];
-      var hasLegacy = Object.keys(sealed).length > 0 ||
-        (legacyData && Object.keys(legacyData).length > 0);
-
-      send({
-        sealedDays: sealed,
-        plainDays: plain,
-        errors: errors,
-        legacyEntries: legacyData || {},
-        localStore: local,
-        migratedV2: meta['migrated_v2'] === true,
-        hasLegacy: !!hasLegacy
-      });
-    } catch (error) {
-      send({ error: String((error && error.message) || error) });
+      old = null;
     }
-  })();
+    var fallback = localStorage.getItem('diary_local_entries');
+    if (fallback !== null) {
+      var localDays = requireMap(JSON.parse(fallback));
+      fallback = null;
+      for (var date of Object.keys(localDays)) {
+        await send({legacyEntries:{[date]:localDays[date]}}, false);
+        delete localDays[date];
+      }
+    }
+    var preferences = Object.create(null);
+    for (var i = 0; i < localStorage.length; i++) {
+      var key = localStorage.key(i);
+      if (key && key !== 'diary_local_entries') preferences[key] = localStorage.getItem(key);
+    }
+    await send({localStore:preferences}, true);
+  } catch (error) {
+    await send({error:'LEGACY_ORIGIN_READ_FAILED'}, true);
+  } finally {
+    if (db) db.close();
+  }
 })();
 </script></body></html>
 ''';

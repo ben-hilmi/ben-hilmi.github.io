@@ -41,3 +41,23 @@ abstract interface class JournalRepository {
   Future<ImportSummary> importBackup(String content);
   Future<void> close();
 }
+
+/// A single serialized read/modify/write operation, shared with delete/import.
+abstract interface class AtomicJournalRepository implements JournalRepository {
+  Future<void> saveEntry(String dateKey, JournalEntry entry);
+}
+
+abstract interface class RecoverableJournalRepository
+    implements JournalRepository {
+  Set<String> get unreadableDates;
+  bool get hasUnreadableExtras;
+  Future<void> reload();
+
+  /// Device-bound encrypted diagnostic copy; never includes the encryption key.
+  Future<String> exportEncryptedRecovery();
+}
+
+abstract interface class PhotoJournalRepository implements JournalRepository {
+  Future<String> resolvePhoto(String image);
+  Future<JournalEntries> materializePhotos(JournalEntries entries);
+}

@@ -1,5 +1,5 @@
 import 'package:cryptography/cryptography.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:memoria_flutter/app.dart';
@@ -17,12 +17,8 @@ import '../helpers/in_memory_day_store.dart';
 /// Widget testleri için hızlı PIN hasher'ı. Gerçek 210.000 iterasyonlu
 /// doğrulama `test/unit/security_repository_test.dart` içinde yapılır.
 PinHasher _fastHasher() => PinHasher(
-      algorithm: Pbkdf2(
-        macAlgorithm: Hmac.sha256(),
-        iterations: 1,
-        bits: 256,
-      ),
-    );
+  algorithm: Pbkdf2(macAlgorithm: Hmac.sha256(), iterations: 1, bits: 256),
+);
 
 Future<Widget> buildLockedApp({
   required InMemoryPreferencesStore preferences,
@@ -49,8 +45,9 @@ Future<Widget> buildLockedApp({
 }
 
 void main() {
-  testWidgets('PIN varsa uygulama kilit ekranıyla açılır',
-      (WidgetTester tester) async {
+  testWidgets('PIN varsa uygulama kilit ekranıyla açılır', (
+    WidgetTester tester,
+  ) async {
     await tester.pumpWidget(
       await buildLockedApp(
         preferences: InMemoryPreferencesStore(),
@@ -60,7 +57,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Memoria kilitli'), findsOneWidget);
-    expect(find.text('MEMORIA'), findsNothing);
+    expect(find.byKey(const Key('deck_calendar_button')), findsNothing);
   });
 
   testWidgets('doğru PIN kilidi açar', (WidgetTester tester) async {
@@ -78,7 +75,7 @@ void main() {
     await tester.tap(find.byKey(const Key('lock_unlock')));
     await tester.pumpAndSettle();
 
-    expect(find.text('MEMORIA'), findsOneWidget);
+    expect(find.byKey(const Key('deck_calendar_button')), findsOneWidget);
     expect(find.text('Memoria kilitli'), findsNothing);
   });
 
@@ -94,6 +91,6 @@ void main() {
     await tester.tap(find.byKey(const Key('lock_key_☺')));
     await tester.pumpAndSettle();
 
-    expect(find.text('MEMORIA'), findsOneWidget);
+    expect(find.byKey(const Key('deck_calendar_button')), findsOneWidget);
   });
 }

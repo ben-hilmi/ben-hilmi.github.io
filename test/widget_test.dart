@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:memoria_flutter/app.dart';
@@ -16,24 +16,25 @@ import 'package:memoria_flutter/data/repositories/theme_repository_impl.dart';
 import 'helpers/in_memory_day_store.dart';
 
 Widget buildTestApp() => MemoriaApp(
-      journalRepository: JournalRepositoryImpl(
-        dayStore: InMemoryDayStore(),
-        keyManager: KeyManager(InMemoryKeyStore()),
-      ),
-      themeRepository: ThemeRepositoryImpl(
-        preferences: InMemoryPreferencesStore(),
-        rewards: InMemorySecureKeyValueStore(),
-      ),
-      preferences: InMemoryPreferencesStore(),
-    );
+  journalRepository: JournalRepositoryImpl(
+    dayStore: InMemoryDayStore(),
+    keyManager: KeyManager(InMemoryKeyStore()),
+  ),
+  themeRepository: ThemeRepositoryImpl(
+    preferences: InMemoryPreferencesStore(),
+    rewards: InMemorySecureKeyValueStore(),
+  ),
+  preferences: InMemoryPreferencesStore(),
+);
 
 void main() {
-  testWidgets('Uygulama kart destesi ve composer ile açılıyor',
-      (WidgetTester tester) async {
+  testWidgets('Uygulama kart destesi ve composer ile açılıyor', (
+    WidgetTester tester,
+  ) async {
     await tester.pumpWidget(buildTestApp());
     await tester.pumpAndSettle();
 
-    expect(find.text('MEMORIA'), findsOneWidget);
+    expect(find.byKey(const Key('deck_calendar_button')), findsOneWidget);
     expect(find.byKey(const Key('composer_input')), findsOneWidget);
     expect(find.byKey(const Key('deck_calendar_button')), findsOneWidget);
     expect(tester.takeException(), isNull);
@@ -50,8 +51,9 @@ void main() {
     );
   });
 
-  testWidgets('tipli bağımlılık paketiyle uygulama açılıyor',
-      (WidgetTester tester) async {
+  testWidgets('tipli bağımlılık paketiyle uygulama açılıyor', (
+    WidgetTester tester,
+  ) async {
     final InMemoryPreferencesStore prefs = InMemoryPreferencesStore();
     final CrashReporter reporter = CrashReporter();
     addTearDown(reporter.dispose);

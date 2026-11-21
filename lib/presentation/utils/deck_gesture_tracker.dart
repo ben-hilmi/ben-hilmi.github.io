@@ -1,15 +1,11 @@
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 
 import '../../core/utils/swipe_threshold.dart';
 
-/// Ham pointer olaylarından üretilen deck kararları.
-///
-/// Flutter gesture arenasına girilmez; `PageView` ve not `ListView` kendi
-/// gesture'larını korur. Vite `AppPhoneShell` + `useCardSwiper` davranışındaki
-/// üç yan etki burada tek bir saf durum makinesinde toplanır:
-/// 1) kök pointer ipucunu kapatır,
-/// 2) tam kart reklamı hazırsa yatay gezinme PageView'a bırakılmaz,
-/// 3) dikey kaydırma yıl değiştirir.
+/// Keeps the first clear direction of a pointer until it lifts or cancels.
 class DeckGestureTracker {
   DeckGestureTracker({
     required this.isFullCardArmed,
@@ -18,132 +14,116 @@ class DeckGestureTracker {
     required this.onFullCardIntercept,
     required this.onDismissDayHint,
     required this.onVerticalSwipe,
+    this.onVerticalDrag,
   });
 
   final bool Function() isFullCardArmed;
   final bool Function() isDayHintVisible;
-  final void Function() onUserInteraction;
+  final VoidCallback onUserInteraction;
   final void Function({required bool next}) onFullCardIntercept;
-  final void Function() onDismissDayHint;
+  final VoidCallback onDismissDayHint;
   final void Function(SwipeDirection direction) onVerticalSwipe;
 
-  int? _activePointer;
-  double? _pointerStartX;
-  double? _pointerStartY;
-  double? _pointerLastY;
+  /// Null ends a preview without changing the selected date.
+  final void Function(double? dy)? onVerticalDrag;
 
-  int? _adPointer;
-  double? _adStartX;
-  double? _adStartY;
-  bool _adInterceptTriggered = false;
+  int? _pointer;
+  Offset _start = Offset.zero;
+  Offset _delta = Offset.zero;
+  SwipeAxis? _axis;
+  bool _adArmedAtStart = false;
+  bool _adIntercepted = false;
+  bool _listScrolling = false;
 
-  bool _verticalScrollInProgress = false;
+  double get verticalDelta => _delta.dy;
 
-  /// Aktif pointer'ın dikey yer değiştirmesi (bitiş - başlangıç).
-  ///
-  /// Pozitif değer parmağın aşağı, negatif değer yukarı hareket ettiğini
-  /// gösterir. Not listesi sınır bilgisiyle birlikte kullanılır.
-  double get verticalDelta {
-    final double? start = _pointerStartY;
-    final double? last = _pointerLastY;
-    if (start == null || last == null) return 0;
-    return last - start;
+  void markHorizontalScrollInProgress() {
+    debugPrint('DECK_HORIZONTAL:  ');
+    if (_pointer == null || _axis == SwipeAxis.horizontal || _listScrolling) {
+      return;
+    }
+    if (_axis == SwipeAxis.vertical) onVerticalDrag?.call(null);
+    _axis = SwipeAxis.horizontal;
   }
 
-  /// Not listesi bu yönde gerçekten kayabiliyorsa yıl geçişi iptal edilir.
-  ///
-  /// Vite `useCardSwiper` yalnızca `.entries-container` kaydırılabilir ve
-  /// ilgili sınırda değilse `mode = 'scroll'` seçer. İçerik sığıyorsa ya da
-  /// parmak sınır dışına doğru gidiyorsa dikey hareket yıl kaydırmasıdır.
   void markVerticalScrollInProgress({
     required double dy,
     required double extentBefore,
     required double extentAfter,
   }) {
-    if (dy == 0) return;
-    final bool canScroll = dy < 0 ? extentAfter > 1 : extentBefore > 1;
-    if (canScroll) _verticalScrollInProgress = true;
+    if (_pointer == null || _axis == SwipeAxis.horizontal || _listScrolling) {
+      return;
+    }
+    final bool canScroll = dy < 0
+        ? extentAfter > 1
+        : dy > 0 && extentBefore > 1;
+    if (!canScroll) return;
+    _listScrolling = true;
+    if (_axis == SwipeAxis.vertical) onVerticalDrag?.call(null);
   }
 
   void down(PointerDownEvent event) {
+    debugPrint('DECK_DOWN:   ');
     onUserInteraction();
-    if (_activePointer != null) return;
-    _activePointer = event.pointer;
-    _pointerStartX = event.localPosition.dx;
-    _pointerStartY = event.localPosition.dy;
-    _pointerLastY = event.localPosition.dy;
-    _verticalScrollInProgress = false;
-    if (isFullCardArmed()) {
-      _adPointer = event.pointer;
-      _adStartX = event.localPosition.dx;
-      _adStartY = event.localPosition.dy;
-      _adInterceptTriggered = false;
-    }
+    if (_pointer != null || event.buttons != kPrimaryButton) return;
+    _pointer = event.pointer;
+    _start = event.position;
+    _adArmedAtStart = isFullCardArmed();
   }
 
   void move(PointerMoveEvent event) {
-    if (event.pointer != _activePointer) return;
-    _pointerLastY = event.localPosition.dy;
-
-    if (event.pointer == _adPointer &&
-        !_adInterceptTriggered &&
-        isFullCardArmed()) {
-      final double dx = event.localPosition.dx - (_adStartX ?? 0);
-      final double dy = event.localPosition.dy - (_adStartY ?? 0);
-      if (SwipeThreshold.isIntentionalSwipe(SwipeAxis.horizontal, dx, dy) &&
-          dx.abs() >= SwipeThreshold.notch) {
-        _adInterceptTriggered = true;
-        onFullCardIntercept(next: dx < 0);
+    debugPrint('DECK_MOVE:     ');
+    if (event.pointer != _pointer || _listScrolling || _adIntercepted) return;
+    _delta = event.position - _start;
+    final double x = _delta.dx.abs();
+    final double y = _delta.dy.abs();
+    if (_axis == null) {
+      final double distance = math.max(x, y);
+      if (distance < SwipeThreshold.slop ||
+          (x - y).abs() < math.max(4, distance * .2)) {
+        return;
       }
+      _axis = x > y ? SwipeAxis.horizontal : SwipeAxis.vertical;
     }
 
-    if (!isDayHintVisible()) return;
-    final double hintDx =
-        (event.localPosition.dx - (_pointerStartX ?? 0)).abs();
-    final double hintDy =
-        (event.localPosition.dy - (_pointerStartY ?? 0)).abs();
-    if (hintDx >= 12 && hintDx > hintDy) onDismissDayHint();
+    if (_axis == SwipeAxis.vertical) {
+      onVerticalDrag?.call(_delta.dy);
+      return;
+    }
+    if (x >= 12 && isDayHintVisible()) onDismissDayHint();
+    if (x >= SwipeThreshold.notch && _adArmedAtStart && isFullCardArmed()) {
+      _adIntercepted = true;
+      onFullCardIntercept(next: _delta.dx < 0);
+    }
   }
 
   void up(PointerUpEvent event) {
-    if (event.pointer != _activePointer) return;
-    final double? startY = _pointerStartY;
-    final double? endY = _pointerLastY;
-    final double? startX = _pointerStartX;
-    final bool intercepted = _adInterceptTriggered;
+    if (event.pointer != _pointer) return;
+    final bool vertical = _axis == SwipeAxis.vertical && !_listScrolling;
+    final SwipeDirection? direction = vertical
+        ? SwipeThreshold.resolve(SwipeAxis.vertical, 0, _delta.dy)
+        : null;
     _reset();
-
-    if (intercepted || startY == null || endY == null || startX == null) {
-      return;
+    if (direction != null) {
+      onVerticalSwipe(direction);
+    } else if (vertical) {
+      onVerticalDrag?.call(null);
     }
-    if (_verticalScrollInProgress) return;
-
-    final double dy = endY - startY;
-    final double dx = (event.localPosition.dx - startX).abs();
-    if (dy.abs() < dx * 1.5) return;
-    final SwipeDirection? direction = SwipeThreshold.resolve(
-      SwipeAxis.vertical,
-      0,
-      dy,
-    );
-    if (direction != null) onVerticalSwipe(direction);
   }
 
   void cancel(PointerCancelEvent event) {
-    if (event.pointer != _activePointer) return;
+    if (event.pointer != _pointer) return;
+    final bool hadPreview = _axis == SwipeAxis.vertical && !_listScrolling;
     _reset();
+    if (hadPreview) onVerticalDrag?.call(null);
   }
 
   void _reset() {
-    _activePointer = null;
-    _pointerStartY = null;
-    _pointerLastY = null;
-    _pointerStartX = null;
-    if (_adPointer != null) {
-      _adPointer = null;
-      _adStartX = null;
-      _adStartY = null;
-      _adInterceptTriggered = false;
-    }
+    _pointer = null;
+    _delta = Offset.zero;
+    _axis = null;
+    _adArmedAtStart = false;
+    _adIntercepted = false;
+    _listScrolling = false;
   }
 }

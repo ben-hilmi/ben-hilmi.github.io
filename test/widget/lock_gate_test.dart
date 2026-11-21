@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -13,8 +13,9 @@ import 'package:memoria_flutter/presentation/widgets/lock_gate.dart';
 import 'package:memoria_flutter/presentation/widgets/lock_screen.dart';
 
 void main() {
-  testWidgets('unknown durum özel içeriği gizler; init sonrası açılır',
-      (WidgetTester tester) async {
+  testWidgets('unknown durum özel içeriği gizler; init sonrası açılır', (
+    WidgetTester tester,
+  ) async {
     final InMemoryPreferencesStore prefs = InMemoryPreferencesStore();
     final LockBloc lockBloc = LockBloc(
       repository: const NoOpSecurityRepository(),

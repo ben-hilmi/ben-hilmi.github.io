@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:memoria_flutter/core/constants/theme_tokens.dart';
@@ -30,8 +30,9 @@ void main() {
     await tester.pump();
   }
 
-  testWidgets('tek karakterli İ araması vurguda aralık hatası vermez',
-      (WidgetTester tester) async {
+  testWidgets('tek karakterli İ araması vurguda aralık hatası vermez', (
+    WidgetTester tester,
+  ) async {
     await pumpModal(
       tester,
       entries: <String, List<JournalEntry>>{
@@ -58,8 +59,9 @@ void main() {
     expect(span.children!.last.toPlainText(), 'İ');
   });
 
-  testWidgets('normalizasyon sonuç kümesini ve vurguyu değiştirmez',
-      (WidgetTester tester) async {
+  testWidgets('normalizasyon sonuç kümesini ve vurguyu değiştirmez', (
+    WidgetTester tester,
+  ) async {
     await pumpModal(
       tester,
       entries: <String, List<JournalEntry>>{
@@ -68,7 +70,11 @@ void main() {
         ],
         '2026-11-19': <JournalEntry>[
           const JournalEntry(
-              id: 'b', time: '10:00', text: 'Berlin', mood: 'Şehir'),
+            id: 'b',
+            time: '10:00',
+            text: 'Berlin',
+            mood: 'Şehir',
+          ),
         ],
       },
     );
@@ -88,8 +94,9 @@ void main() {
     );
     final TextSpan span = rich.text as TextSpan;
     expect(
-      span.children!
-          .any((InlineSpan child) => child.toPlainText() == 'İstanbul'),
+      span.children!.any(
+        (InlineSpan child) => child.toPlainText() == 'İstanbul',
+      ),
       isTrue,
     );
 

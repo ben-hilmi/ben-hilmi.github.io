@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:memoria_flutter/core/constants/theme_tokens.dart';
@@ -18,6 +18,10 @@ void main() {
         key: const Key('golden_card'),
         height: 420,
         child: DayCard(
+          isFocused: true,
+          onCalendar: () {},
+          onSearch: () {},
+          onSettings: () {},
           dateKey: '2026-11-19',
           entries: const <JournalEntry>[],
           tokens: AppThemes.midnight,
@@ -39,6 +43,10 @@ void main() {
         key: const Key('golden_card'),
         height: 420,
         child: DayCard(
+          isFocused: true,
+          onCalendar: () {},
+          onSearch: () {},
+          onSettings: () {},
           dateKey: '2026-11-19',
           entries: const <JournalEntry>[
             JournalEntry(

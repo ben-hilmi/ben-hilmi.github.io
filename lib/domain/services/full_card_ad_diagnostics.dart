@@ -72,10 +72,7 @@ class FullCardAdDiagnostics {
         'detail': detail,
         'at': (at ?? DateTime.now()).toIso8601String(),
       };
-      await _prefs.write(
-        AppConstants.prefAdConfigError,
-        jsonEncode(report),
-      );
+      await _prefs.write(AppConstants.prefAdConfigError, jsonEncode(report));
     } on Object {
       // Optional ad preference.
     }

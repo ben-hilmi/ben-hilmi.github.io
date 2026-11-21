@@ -17,12 +17,8 @@ import 'package:memoria_flutter/data/repositories/theme_repository_impl.dart';
 import '../helpers/in_memory_day_store.dart';
 
 PinHasher _fastHasher() => PinHasher(
-      algorithm: Pbkdf2(
-        macAlgorithm: Hmac.sha256(),
-        iterations: 1,
-        bits: 256,
-      ),
-    );
+  algorithm: Pbkdf2(macAlgorithm: Hmac.sha256(), iterations: 1, bits: 256),
+);
 
 void main() {
   test('yalnızca görsel tercih anahtarları silinir', () async {
@@ -49,10 +45,12 @@ void main() {
     await prefs.write(AppConstants.prefTheme, 'blossom');
     bool called = false;
 
-    await SafeModeService(prefs).reset(afterReset: () async {
-      called = true;
-      await prefs.write(AppConstants.prefTheme, 'midnight');
-    });
+    await SafeModeService(prefs).reset(
+      afterReset: () async {
+        called = true;
+        await prefs.write(AppConstants.prefTheme, 'midnight');
+      },
+    );
 
     expect(called, isTrue);
     expect(await prefs.read(AppConstants.prefTheme), 'midnight');
@@ -66,12 +64,9 @@ void main() {
       keyManager: KeyManager(InMemoryKeyStore()),
     );
     const String dateKey = '2026-11-19';
-    await journal.upsertDay(
-      dateKey,
-      const <JournalEntry>[
-        JournalEntry(id: 'a', time: '09:00', text: 'Korunacak not'),
-      ],
-    );
+    await journal.upsertDay(dateKey, const <JournalEntry>[
+      JournalEntry(id: 'a', time: '09:00', text: 'Korunacak not'),
+    ]);
 
     final ThemeRepositoryImpl theme = ThemeRepositoryImpl(
       preferences: prefs,
@@ -92,9 +87,9 @@ void main() {
     await prefs.write(AppConstants.prefTheme, 'blossom');
     await prefs.write(CryptoConstants.legacyLocalEntriesKey, 'eski-veri');
 
-    await SafeModeService(prefs).reset(
-      afterReset: () => theme.select(AppConstants.defaultThemeId),
-    );
+    await SafeModeService(
+      prefs,
+    ).reset(afterReset: () => theme.select(AppConstants.defaultThemeId));
 
     // Görsel tercihler sıfırlandı.
     expect(theme.current.id, AppConstants.defaultThemeId);
@@ -104,10 +99,7 @@ void main() {
     expect(await security.verifyPin('1234'), isTrue);
     expect(theme.purchasedThemeIds, contains('blossom'));
     expect(theme.rewardUntil, isNotNull);
-    expect(
-      await rewards.read(AppConstants.prefSageRewardUntil),
-      isNotNull,
-    );
+    expect(await rewards.read(AppConstants.prefSageRewardUntil), isNotNull);
     expect(await prefs.read(AppConstants.prefMigratedV3), 'true');
     expect(
       await prefs.read(CryptoConstants.legacyLocalEntriesKey),

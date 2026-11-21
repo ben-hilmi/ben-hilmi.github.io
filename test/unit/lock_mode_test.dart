@@ -30,8 +30,9 @@ void main() {
   tearDown(() => bloc.close());
 
   Future<LockState> start() async {
-    final Future<LockState> settled = bloc.stream
-        .firstWhere((LockState state) => state.status != LockStatus.unknown);
+    final Future<LockState> settled = bloc.stream.firstWhere(
+      (LockState state) => state.status != LockStatus.unknown,
+    );
     bloc.add(const LockAppStarted());
     return settled;
   }
@@ -57,10 +58,23 @@ void main() {
     expect(state.biometricsAvailable, isTrue);
   });
 
+  test(
+    'cihaz kimlik doğrulaması kullanılamıyorsa içerik kilitli kalır',
+    () async {
+      await prefs.write(AppConstants.prefLockMode, 'device');
+      biometrics.available = false;
+      final LockState state = await start();
+      expect(state.mode, LockMode.device);
+      expect(state.status, LockStatus.locked);
+      expect(state.biometricsAvailable, isFalse);
+    },
+  );
+
   test('mod seçimi kalıcıya yazılır ve kilidi hemen uygular', () async {
     await start();
-    final Future<LockState> selected =
-        bloc.stream.firstWhere((LockState s) => s.mode == LockMode.device);
+    final Future<LockState> selected = bloc.stream.firstWhere(
+      (LockState s) => s.mode == LockMode.device,
+    );
     bloc.add(const LockModeSelected(LockMode.device));
     final LockState state = await selected;
 

@@ -3,7 +3,8 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/gestures.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:image_picker/image_picker.dart';
@@ -14,10 +15,12 @@ import '../../core/constants/memoria_geometry.dart';
 import '../../core/constants/theme_extras.dart';
 import '../../core/constants/theme_tokens.dart';
 import '../../core/i18n/app_strings.dart';
+import '../../core/i18n/backup_strings.dart';
 import '../../core/i18n/timeline_strings.dart';
 import '../../core/utils/date_labels.dart';
 import '../../core/utils/date_utils.dart';
 import '../../core/utils/memoria_feedback.dart';
+import '../../core/utils/motion.dart';
 import '../../core/utils/swipe_threshold.dart';
 import '../../data/datasources/preferences.dart';
 import '../../data/models/journal_entry.dart';
@@ -25,12 +28,15 @@ import '../../domain/entities/ad_native.dart';
 import '../../domain/repositories/ad_repository.dart';
 import '../../domain/repositories/journal_repository.dart';
 import '../../domain/services/ad_cadence_engine.dart';
+import '../../domain/services/backup_file_service.dart';
 import '../../domain/services/full_card_ad_diagnostics.dart';
 import '../../domain/services/full_card_ad_flow.dart';
 import '../../domain/services/interaction_policy.dart';
 import '../../domain/services/pdf_export_service.dart';
 import '../../domain/services/review_prompt.dart';
 import '../../domain/services/swipe_nudge.dart';
+import '../../domain/services/journal_reminders.dart';
+import '../../core/utils/presentation_preferences.dart';
 import '../blocs/journal/journal_bloc.dart';
 import '../blocs/journal/journal_event.dart';
 import '../blocs/journal/journal_state.dart';
@@ -52,16 +58,14 @@ import '../widgets/memoria_blobs.dart';
 import '../widgets/memoria_toast.dart';
 import '../utils/deck_gesture_tracker.dart';
 import '../utils/deck_page_math.dart';
+import '../utils/deck_page_physics.dart';
+import '../widgets/deck_widgets.dart';
 import '../widgets/storage_error_notice.dart';
 import 'settings_screen.dart';
 
 /// Ana ekran: yatay gün destesi + dikey hayalet yıl geçişi + timeline modalı.
 class HomeDeck extends StatefulWidget {
-  const HomeDeck({
-    super.key,
-    this.language = 'tr',
-    this.onLanguageChanged,
-  });
+  const HomeDeck({super.key, this.language = 'tr', this.onLanguageChanged});
 
   final String language;
   final ValueChanged<String>? onLanguageChanged;
@@ -71,7 +75,7 @@ class HomeDeck extends StatefulWidget {
 }
 
 class _HomeDeckState extends State<HomeDeck>
-    with WidgetsBindingObserver, SingleTickerProviderStateMixin {
+    with WidgetsBindingObserver, TickerProviderStateMixin {
   static const Duration _slideDuration = Duration(milliseconds: 400);
 
   late PageController _pageController;
@@ -96,6 +100,8 @@ class _HomeDeckState extends State<HomeDeck>
 
   /// Ham pointer durum makinesi: ipucu kapatma, tam kart engelleme ve yıl kaydırma.
   late final DeckGestureTracker _gestures;
+  late final AnimationController _yearMotion;
+  bool _yearSettling = false;
   late final MemoriaToastController _toasts;
   late String _language;
   String? _currentPageKey;
@@ -104,6 +110,58 @@ class _HomeDeckState extends State<HomeDeck>
   /// bekletilir ve not ile birlikte tek girdi olarak kaydedilir.
   String? _pendingImage;
   bool _pickingImage = false;
+  StreamSubscription<ReminderNavigation>? _reminderSub;
+  Timer? _reminderTimer;
+  JournalEntries? _reminderEntries;
+  bool get _navigationBlocked =>
+      _savingEntry ||
+      _pickingImage ||
+      _pendingImage != null ||
+      _editingEntry != null ||
+      (_composerText ?? '').isNotEmpty;
+  void _previewChanged() {
+    if (mounted) setState(() {});
+  }
+
+  void _refreshReminders() {
+    if (!mounted) return;
+    if (context.read<JournalBloc>().state.status != JournalStatus.ready) return;
+    final lock.LockState privacy = context.read<LockBloc>().state;
+    unawaited(
+      JournalReminders.instance.configure(
+        context.read<JournalBloc>().state.entries,
+        _language,
+        privacy.mode.value != 'off',
+      ),
+    );
+  }
+
+  void _consumeReminder() {
+    if (!mounted ||
+        _navigationBlocked ||
+        context.read<LockBloc>().state.status != lock.LockStatus.unlocked) {
+      return;
+    }
+    final ReminderNavigation? event = JournalReminders.instance.takePending();
+    if (event == null) return;
+    Navigator.of(context).popUntil((Route<dynamic> route) => route.isFirst);
+    context.read<JournalBloc>().add(JournalDateSelected(event.dateKey));
+    if (event.entryId != null) {
+      setState(() => _highlightedEntryId = event.entryId);
+      _highlightTimer?.cancel();
+      _highlightTimer = Timer(const Duration(seconds: 7), () {
+        if (mounted) setState(() => _highlightedEntryId = null);
+      });
+    }
+  }
+
+  Future<void> _afterSaved(bool isNew) async {
+    final bool prompted = await JournalReminders.instance
+        .requestPermissionAfterSave();
+    if (!mounted) return;
+    _refreshReminders();
+    if (isNew) await _recordNoteAndMaybeReview(allowPrompt: !prompted);
+  }
 
   /// Vite `startEdit`: düzenlenen not ve composer'ı doldurma jetonu.
   JournalEntry? _editingEntry;
@@ -175,6 +233,7 @@ class _HomeDeckState extends State<HomeDeck>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _yearMotion = AnimationController.unbounded(vsync: this);
     _nudgeAnimation = AnimationController(
       vsync: this,
       duration: SwipeNudge.duration,
@@ -188,6 +247,14 @@ class _HomeDeckState extends State<HomeDeck>
     );
     _swipeNudge.isNudging.addListener(_handleNudgeState);
     _language = widget.language;
+    PresentationPreferences.themePreview.addListener(_previewChanged);
+    _reminderSub = JournalReminders.instance.opened.listen(
+      (_) => _consumeReminder(),
+    );
+    _reminderTimer = Timer.periodic(
+      const Duration(minutes: 1),
+      (_) => _refreshReminders(),
+    );
     _toasts = MemoriaToastController();
     final PreferencesStore prefs = context.read<PreferencesStore>();
     final AdRepository ads = context.read<AdRepository>();
@@ -205,7 +272,8 @@ class _HomeDeckState extends State<HomeDeck>
       onUserInteraction: () => _swipeNudge.onUserInteraction(),
       onFullCardIntercept: _interceptFullCardSwipe,
       onDismissDayHint: _dismissDayHint,
-      onVerticalSwipe: _shiftYear,
+      onVerticalSwipe: (direction) => unawaited(_settleYearSwipe(direction)),
+      onVerticalDrag: _previewYearDrag,
     );
     _themeSub = context.read<ThemeBloc>().stream.listen((ThemeState state) {
       if (!_adDisposed) {
@@ -213,7 +281,18 @@ class _HomeDeckState extends State<HomeDeck>
       }
     });
     _lockSub = context.read<LockBloc>().stream.listen((lock.LockState state) {
-      if (mounted && !_adDisposed) _updateAdBlocked();
+      if (mounted && !_adDisposed) {
+        _updateAdBlocked();
+        unawaited(
+          JournalReminders.instance.setPrivacy(state.mode.value != 'off').then((
+            _,
+          ) {
+            if (!mounted) return;
+            _refreshReminders();
+            _consumeReminder();
+          }),
+        );
+      }
     });
     _currentPageKey = context.read<JournalBloc>().state.selectedDateKey;
     _pageController = PageController(
@@ -221,6 +300,9 @@ class _HomeDeckState extends State<HomeDeck>
       viewportFraction: _viewportFraction,
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      _refreshReminders();
+      _consumeReminder();
+      unawaited(_recoverLostImage());
       unawaited(_loadDayHint());
       unawaited(_maybeShowOnboarding());
       unawaited(_initializeFullCardAd());
@@ -230,13 +312,13 @@ class _HomeDeckState extends State<HomeDeck>
   AdNativeStyle _adStyle(ThemeTokens t) {
     final AppStrings s = AppStrings(_language);
     final AdNativeStyle style = AdNativeStyle(
-      background: t.cardBg.value,
-      surface: t.cardBgFocus.value,
-      textPrimary: t.entryText.value,
-      textSecondary: t.secondaryText.value,
-      accent: t.accentStrong.value,
-      accentSoft: t.accentSoft.value,
-      border: t.extras.cardHeaderBorder.value,
+      background: t.cardBg.toARGB32(),
+      surface: t.cardBgFocus.toARGB32(),
+      textPrimary: t.entryText.toARGB32(),
+      textSecondary: t.secondaryText.toARGB32(),
+      accent: t.accentStrong.toARGB32(),
+      accentSoft: t.accentSoft.toARGB32(),
+      border: t.extras.cardHeaderBorder.toARGB32(),
       sponsored: s.sponsoredContentLabel,
       dismissLabel: s.close,
     );
@@ -262,10 +344,16 @@ class _HomeDeckState extends State<HomeDeck>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _refreshReminders();
+      _consumeReminder();
+    }
     if (!_adDisposed) {
-      _swipeNudge.setHidden(state == AppLifecycleState.paused ||
-          state == AppLifecycleState.hidden ||
-          state == AppLifecycleState.detached);
+      _swipeNudge.setHidden(
+        state == AppLifecycleState.paused ||
+            state == AppLifecycleState.hidden ||
+            state == AppLifecycleState.detached,
+      );
     }
   }
 
@@ -274,9 +362,9 @@ class _HomeDeckState extends State<HomeDeck>
     final FullCardAdFlowState? flow = _fullCardAd.state.value;
     final AdNativeView? next = flow != null && flow.active
         ? context.read<AdRepository>().acquireNativeView(
-              AdNativePlacement.homeNative,
-              flow.slotId,
-            )
+            AdNativePlacement.homeNative,
+            flow.slotId,
+          )
         : null;
     if (next == _activeAdView && flow?.slotId == _activeAdSlot) return;
     setState(() {
@@ -288,16 +376,16 @@ class _HomeDeckState extends State<HomeDeck>
   /// Anlık etkileşim durumu tek bir immutable snapshot olarak politika katmanına
   /// verilir. Kararın kendisi saf Dart'ta ve unit test altındadır.
   InteractionSnapshot _interactionSnapshot() => InteractionSnapshot(
-        nudging: _swipeNudge.isNudging.value,
-        locked:
-            context.read<LockBloc>().state.status != lock.LockStatus.unlocked,
-        navigatorCanPop: Navigator.of(context).canPop(),
-        composerFocused: _composerFocused,
-        pickingImage: _pickingImage,
-        pendingImage: _pendingImage != null,
-        editingEntry: _editingEntry != null,
-        composerHasText: (_composerText ?? '').isNotEmpty,
-      );
+    nudging: _swipeNudge.isNudging.value,
+    locked: context.read<LockBloc>().state.status != lock.LockStatus.unlocked,
+    navigatorCanPop: Navigator.of(context).canPop(),
+    composerFocused: _composerFocused,
+    pickingImage: _pickingImage,
+    submitting: _savingEntry,
+    pendingImage: _pendingImage != null,
+    editingEntry: _editingEntry != null,
+    composerHasText: (_composerText ?? '').isNotEmpty,
+  );
 
   void _updateAdBlocked() {
     if (_adDisposed) return;
@@ -362,10 +450,14 @@ class _HomeDeckState extends State<HomeDeck>
   @override
   void dispose() {
     _adDisposed = true;
+    PresentationPreferences.themePreview.removeListener(_previewChanged);
+    unawaited(_reminderSub?.cancel());
+    _reminderTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _swipeNudge.isNudging.removeListener(_handleNudgeState);
     _swipeNudge.dispose();
     _nudgeAnimation.dispose();
+    _yearMotion.dispose();
     _themeSub?.cancel();
     _lockSub?.cancel();
     _fullCardAd.state.removeListener(_handleFullCardState);
@@ -425,6 +517,7 @@ class _HomeDeckState extends State<HomeDeck>
     final String key = _keyForIndex(index);
     if (key == _currentPageKey) return;
     _currentPageKey = key;
+    MemoriaFeedback.swipe();
     // Gün değişince yarım kalan düzenleme iptal edilir (Vite: kart odağı
     // değişince composer temizlenir).
     if (_editingEntry != null || _pendingImage != null) {
@@ -463,7 +556,69 @@ class _HomeDeckState extends State<HomeDeck>
     );
   }
 
+  void _previewYearDrag(double? dy) {
+    if (_yearSettling) return;
+    if (dy != null) {
+      _yearMotion.value = dy;
+    } else if (_yearMotion.value != 0) {
+      unawaited(
+        _yearMotion.animateTo(
+          0,
+          duration: motionDuration(context, const Duration(milliseconds: 200)),
+          curve: Curves.easeOutCubic,
+        ),
+      );
+    }
+  }
+
+  Future<void> _settleYearSwipe(SwipeDirection direction) async {
+    if (_navigationBlocked || _yearSettling) {
+      _previewYearDrag(null);
+      return;
+    }
+    if (reduceMotion(context)) {
+      _yearMotion.value = 0;
+      _shiftYear(direction);
+      return;
+    }
+
+    final String? startingDate = _currentPageKey;
+    final double travel =
+        MediaQuery.sizeOf(context).height *
+        (direction == SwipeDirection.next ? -1 : 1);
+    setState(() => _yearSettling = true);
+    try {
+      await _yearMotion
+          .animateTo(
+            travel,
+            duration: const Duration(milliseconds: 160),
+            curve: Curves.easeInCubic,
+          )
+          .orCancel;
+      if (!mounted || _navigationBlocked || _currentPageKey != startingDate) {
+        return;
+      }
+      _shiftYear(direction);
+      _yearMotion.value = -travel;
+      await _yearMotion
+          .animateTo(
+            0,
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOutCubic,
+          )
+          .orCancel;
+    } on TickerCanceled {
+      // The screen was closed during the transition.
+    } finally {
+      if (mounted) {
+        _yearMotion.value = 0;
+        setState(() => _yearSettling = false);
+      }
+    }
+  }
+
   void _shiftYear(SwipeDirection direction) {
+    if (_navigationBlocked) return;
     final JournalBloc bloc = context.read<JournalBloc>();
     final DateTime next = JournalDateUtils.addYears(
       JournalDateUtils.parse(bloc.state.selectedDateKey),
@@ -475,81 +630,106 @@ class _HomeDeckState extends State<HomeDeck>
     // Vite `onNavigateComplete`: dikey geçiş de tek bir gün ziyaretidir.
     // Ara günler için ayrı cadence olayı üretilmez.
     unawaited(_cadence.onDateChanged(key));
-    MemoriaFeedback.selection();
+    MemoriaFeedback.yearTravel();
   }
 
   /// Vite `useCardSwiper.onBeforeNavigate`: tam kart reklamı hazırsa yatay
   /// gezinme PageView'a bırakılmaz; tarih yalnızca kart kapanınca işlenir.
   void _interceptFullCardSwipe({required bool next}) {
-    final int index = _pageController.page?.round() ??
+    final int index =
+        _pageController.page?.round() ??
         _indexFor(_currentPageKey ?? JournalDateUtils.todayKey());
     final String fromKey = _keyForIndex(index);
     final String toKey = _keyForIndex(index + (next ? 1 : -1));
-    unawaited(_fullCardAd.beforeNavigate(
-      axis: 'horizontal',
-      direction: next ? 'left' : 'right',
-      fromKey: fromKey,
-      toKey: toKey,
-    ));
+    unawaited(
+      _fullCardAd.beforeNavigate(
+        axis: 'horizontal',
+        direction: next ? 'left' : 'right',
+        fromKey: fromKey,
+        toKey: toKey,
+      ),
+    );
   }
 
-  void _onPointerDown(PointerDownEvent event) => _gestures.down(event);
+  void _onPointerDown(PointerDownEvent event) {
+    if (!_navigationBlocked && !_yearSettling) _gestures.down(event);
+  }
 
-  void _onPointerMove(PointerMoveEvent event) => _gestures.move(event);
+  void _onPointerMove(PointerMoveEvent event) {
+    if (!_navigationBlocked && !_yearSettling) _gestures.move(event);
+  }
 
   void _onPointerUp(PointerUpEvent event) => _gestures.up(event);
 
   void _onPointerCancel(PointerCancelEvent event) => _gestures.cancel(event);
 
-  void _submitText(String text) {
+  bool _savingEntry = false;
+  String? _pendingEntryId;
+  Future<bool> _submitText(String text) async {
+    if (_savingEntry) return false;
     final String trimmed = text.trim();
     final String? image = _pendingImage;
-    if (trimmed.isEmpty && image == null) return;
+    if (trimmed.isEmpty && image == null) return false;
     final JournalBloc bloc = context.read<JournalBloc>();
+    if (bloc.state.status == JournalStatus.loading ||
+        bloc.state.status == JournalStatus.initial) {
+      return false;
+    }
     final String dateKey = bloc.state.selectedDateKey;
     final JournalEntry? editing = _editingEntry;
-    if (editing != null) {
-      // Vite `updateEntry`: mevcut notu metin/fotoğraf ile güncelle.
-      bloc.add(
-        JournalEntryUpdated(
-          dateKey,
-          editing.copyWith(
-            text: trimmed,
-            image: image,
-            clearImage: image == null,
+    final Completer<bool> completion = Completer<bool>();
+    setState(() => _savingEntry = true);
+    try {
+      if (editing != null) {
+        bloc.add(
+          JournalEntryUpdated(
+            dateKey,
+            editing.copyWith(
+              text: trimmed,
+              image: image,
+              clearImage: image == null,
+            ),
+            completion: completion,
           ),
-        ),
-      );
+        );
+      } else {
+        final DateTime now = DateTime.now();
+        final String time =
+            '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
+        bloc.add(
+          JournalEntrySubmitted(
+            dateKey,
+            JournalEntry(
+              id: _pendingEntryId ??= const Uuid().v4(),
+              time: time,
+              text: trimmed,
+              image: image,
+            ),
+            completion: completion,
+          ),
+        );
+      }
+      final bool saved = await completion.future;
+      if (!saved || !mounted) return false;
       setState(() {
         _editingEntry = null;
         _pendingImage = null;
+        _pendingEntryId = null;
       });
-      return;
+      MemoriaFeedback.submitted();
+      _toasts.show(AppStrings(_language).saved, type: MemoriaToastType.success);
+      unawaited(_afterSaved(editing == null));
+      return true;
+    } finally {
+      if (mounted) setState(() => _savingEntry = false);
     }
-    final String time = '${DateTime.now().hour.toString().padLeft(2, '0')}:'
-        '${DateTime.now().minute.toString().padLeft(2, '0')}';
-    bloc.add(
-      JournalEntrySubmitted(
-        dateKey,
-        JournalEntry(
-          id: const Uuid().v4(),
-          time: time,
-          text: trimmed,
-          image: image,
-        ),
-      ),
-    );
-    if (image != null) setState(() => _pendingImage = null);
-    // Vite `useJournalEntryActions`: yalnızca yeni (düzenleme olmayan) notlar
-    // değerlendirme sayacını artırır.
-    unawaited(_recordNoteAndMaybeReview());
   }
 
   // ---------------------------------------------------------------------------
   // Vite `reviewPrompt.js` / `useReviewPrompt.js` — değerlendirme isteği
   // ---------------------------------------------------------------------------
 
-  Future<void> _recordNoteAndMaybeReview() async {
+  Future<void> _recordNoteAndMaybeReview({bool allowPrompt = true}) async {
     try {
       final PreferencesStore prefs = context.read<PreferencesStore>();
       final ReviewState state = ReviewState.fromRaw(
@@ -558,7 +738,7 @@ class _HomeDeckState extends State<HomeDeck>
       if (state.done) return;
       final ReviewState next = state.recordNote();
       await prefs.write(ReviewPrompt.storageKey, next.raw);
-      if (ReviewPrompt.shouldPrompt(next)) _requestReview();
+      if (allowPrompt && ReviewPrompt.shouldPrompt(next)) _requestReview();
     } catch (_) {
       // Tercih yazılamazsa değerlendirme isteği günlüğü engellemez.
     }
@@ -589,6 +769,7 @@ class _HomeDeckState extends State<HomeDeck>
 
   /// Vite `useJournalEntryActions.startEdit`: composer doldurulur, odaklanır.
   void _onEditEntry(JournalEntry entry) {
+    if (_navigationBlocked) return;
     MemoriaFeedback.selection();
     setState(() {
       _editingEntry = entry;
@@ -600,15 +781,15 @@ class _HomeDeckState extends State<HomeDeck>
 
   /// Vite `onUpdate(id, { color })`: renk güncellenir, hafif dokunsal geri
   /// bildirim verilir (toast yok).
-  void _onColorChanged(
-    String dateKey,
-    JournalEntry entry,
-    String? color,
-  ) {
+  void _onColorChanged(String dateKey, JournalEntry entry, String? color) {
+    if (_savingEntry) return;
     final JournalEntry updated = color == null
         ? entry.copyWith(clearColor: true)
         : entry.copyWith(color: color);
     context.read<JournalBloc>().add(JournalEntryUpdated(dateKey, updated));
+    if (_editingEntry?.id == updated.id) {
+      setState(() => _editingEntry = updated);
+    }
     MemoriaFeedback.light();
   }
 
@@ -617,16 +798,16 @@ class _HomeDeckState extends State<HomeDeck>
     await Clipboard.setData(ClipboardData(text: entry.text));
     if (!mounted) return;
     final AppStrings s = AppStrings(_language);
-    _toasts.show(
-      s.copySuccess,
-      type: MemoriaToastType.success,
-    );
+    _toasts.show(s.copySuccess, type: MemoriaToastType.success);
   }
 
   /// Vite `deleteEntry`: anında siler, `noteDeleted` + `undo` toast'ı gösterir.
-  void _onDeleteEntry(String dateKey, JournalEntry entry) {
+  Future<void> _onDeleteEntry(String dateKey, JournalEntry entry) async {
+    if (_savingEntry || _editingEntry?.id == entry.id) return;
     final JournalBloc bloc = context.read<JournalBloc>();
-    bloc.add(JournalEntryRemoved(dateKey, entry.id));
+    final Completer<bool> completion = Completer<bool>();
+    bloc.add(JournalEntryRemoved(dateKey, entry.id, completion: completion));
+    if (!await completion.future || !mounted) return;
     MemoriaFeedback.medium();
     final AppStrings s = AppStrings(_language);
     _toasts.show(
@@ -645,9 +826,56 @@ class _HomeDeckState extends State<HomeDeck>
     context.read<JournalBloc>().add(const JournalStarted());
   }
 
+  bool _exportingRecovery = false;
+  Future<void> _exportRecovery() async {
+    if (_exportingRecovery) return;
+    final JournalRepository repository = context.read<JournalRepository>();
+    if (repository is! RecoverableJournalRepository) return;
+    _exportingRecovery = true;
+    final AppStrings strings = AppStrings(_language);
+    try {
+      final String content = await repository.exportEncryptedRecovery();
+      await PlatformBackupFileService().save(
+        'memoria_device_recovery_${DateTime.now().millisecondsSinceEpoch}.json',
+        content,
+      );
+    } on Object {
+      if (mounted) {
+        _toasts.show(strings.loadError, type: MemoriaToastType.error);
+      }
+    } finally {
+      _exportingRecovery = false;
+    }
+  }
+
   /// Vite `compressAndResizeImage`: `800×800`, JPEG `0.75` ve data URL.
+  Future<void> _recoverLostImage() async {
+    if (!MemoriaFeedback.nativeEnabled ||
+        _pendingImage != null ||
+        _pickingImage) {
+      return;
+    }
+    try {
+      final LostDataResponse response = await ImagePicker().retrieveLostData();
+      final List<XFile>? files = response.files;
+      if (response.isEmpty || files == null || files.isEmpty) return;
+      final List<int> bytes = await files.first.readAsBytes();
+      if (!mounted || bytes.isEmpty || _pendingImage != null) return;
+      setState(
+        () => _pendingImage = 'data:image/jpeg;base64,${base64Encode(bytes)}',
+      );
+    } on Object {
+      if (mounted) {
+        _toasts.show(
+          AppStrings(_language).errorGeneric,
+          type: MemoriaToastType.error,
+        );
+      }
+    }
+  }
+
   Future<void> _pickImage() async {
-    if (_pickingImage) return;
+    if (_pickingImage || _savingEntry) return;
     final AppStrings s = AppStrings(_language);
     setState(() => _pickingImage = true);
     try {
@@ -665,9 +893,9 @@ class _HomeDeckState extends State<HomeDeck>
       setState(() => _pendingImage = dataUrl);
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(s.errorGeneric)),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(s.errorGeneric)));
     } finally {
       if (mounted) setState(() => _pickingImage = false);
     }
@@ -676,6 +904,7 @@ class _HomeDeckState extends State<HomeDeck>
   /// Vite `TimelineModal`: aylık özet gömülü görünüm değil, üst hizalı modal
   /// olarak açılır. Gün seçimi journal bloc'u günceller ve modal kapanır.
   Future<void> _openTimeline(ThemeTokens tokens) async {
+    if (_navigationBlocked) return;
     unawaited(_cadence.onInterstitialAction());
     final JournalBloc bloc = context.read<JournalBloc>();
     await showMemoriaDialog<void>(
@@ -698,7 +927,8 @@ class _HomeDeckState extends State<HomeDeck>
   }
 
   void _jumpToToday() {
-    MemoriaFeedback.medium();
+    if (_navigationBlocked) return;
+    MemoriaFeedback.timeWarp();
     final String key = JournalDateUtils.todayKey();
     context.read<JournalBloc>().add(JournalDateSelected(key));
     _syncPage(key);
@@ -707,18 +937,26 @@ class _HomeDeckState extends State<HomeDeck>
   /// Vite `Hn` + `Bn`: tüm günleri yükler, son seçilen notu mümkünse
   /// dışlayıp rastgele bir girdi seçer, tarihine atlar ve 7 sn vurgular.
   Future<void> _handleRandomMemory() async {
+    if (_savingEntry ||
+        _pickingImage ||
+        _pendingImage != null ||
+        _editingEntry != null) {
+      return;
+    }
     final AppStrings strings = AppStrings(_language);
     try {
-      final Map<String, List<JournalEntry>> allDays =
-          await context.read<JournalRepository>().snapshot();
+      final Map<String, List<JournalEntry>> allDays = await context
+          .read<JournalRepository>()
+          .snapshot();
       if (!mounted) return;
 
       final List<({String dateKey, JournalEntry entry})> all =
           <({String dateKey, JournalEntry entry})>[
-        for (final MapEntry<String, List<JournalEntry>> day in allDays.entries)
-          for (final JournalEntry entry in day.value)
-            (dateKey: day.key, entry: entry),
-      ];
+            for (final MapEntry<String, List<JournalEntry>> day
+                in allDays.entries)
+              for (final JournalEntry entry in day.value)
+                (dateKey: day.key, entry: entry),
+          ];
       if (all.isEmpty) {
         _toasts.show(strings.emptyText, type: MemoriaToastType.info);
         return;
@@ -728,8 +966,8 @@ class _HomeDeckState extends State<HomeDeck>
         (item) => item.entry.id != _lastRandomEntryId,
       );
       if (candidates.isEmpty) candidates = all;
-      final List<({String dateKey, JournalEntry entry})> pool =
-          candidates.toList(growable: false);
+      final List<({String dateKey, JournalEntry entry})> pool = candidates
+          .toList(growable: false);
       final ({String dateKey, JournalEntry entry}) picked =
           pool[math.Random().nextInt(pool.length)];
 
@@ -754,10 +992,10 @@ class _HomeDeckState extends State<HomeDeck>
 
   /// Vite `DateGhostIndicators`: ja/zh `年`, ko `년` soneki.
   String get _yearSuffix => switch (_language) {
-        'ja' || 'zh' => '年',
-        'ko' => '년',
-        _ => '',
-      };
+    'ja' || 'zh' => '年',
+    'ko' => '년',
+    _ => '',
+  };
 
   Widget _ghostYear({
     required int year,
@@ -780,9 +1018,7 @@ class _HomeDeckState extends State<HomeDeck>
         height: 1,
         fontWeight: FontWeight.w600,
         letterSpacing: 1,
-        shadows: <Shadow>[
-          Shadow(color: glow, blurRadius: 18),
-        ],
+        shadows: <Shadow>[Shadow(color: glow, blurRadius: 18)],
       ),
     );
     return GestureDetector(
@@ -803,10 +1039,7 @@ class _HomeDeckState extends State<HomeDeck>
                     : SwipeNudgeVisual.futureReveal(p);
                 return Positioned(
                   top: 23,
-                  child: Opacity(
-                    opacity: reveal,
-                    child: child,
-                  ),
+                  child: Opacity(opacity: reveal, child: child),
                 );
               },
               child: Text(
@@ -829,24 +1062,30 @@ class _HomeDeckState extends State<HomeDeck>
     return BlocConsumer<JournalBloc, JournalState>(
       listener: (BuildContext context, JournalState state) {
         _syncPage(state.selectedDateKey);
+        if (state.status == JournalStatus.ready &&
+            !identical(_reminderEntries, state.entries)) {
+          _reminderEntries = state.entries;
+          _refreshReminders();
+          _consumeReminder();
+        }
       },
       builder: (BuildContext context, JournalState journal) {
         return BlocBuilder<ThemeBloc, ThemeState>(
           builder: (BuildContext context, ThemeState theme) {
-            final ThemeTokens t = theme.tokens;
+            final ThemeTokens t =
+                PresentationPreferences.themePreview.value ?? theme.tokens;
             final AppStrings s = AppStrings(_language);
             final DateTime currentDate = JournalDateUtils.parse(
-              journal.status == JournalStatus.ready ||
-                      journal.status == JournalStatus.loading
-                  ? journal.selectedDateKey
-                  : JournalDateUtils.todayKey(),
+              journal.selectedDateKey,
             );
             final int prevYear = currentDate.year - 1;
             final int nextYear = currentDate.year + 1;
-            final String prevYearDate =
-                _yearDateLabel(JournalDateUtils.addYears(currentDate, -1));
-            final String nextYearDate =
-                _yearDateLabel(JournalDateUtils.addYears(currentDate, 1));
+            final String prevYearDate = _yearDateLabel(
+              JournalDateUtils.addYears(currentDate, -1),
+            );
+            final String nextYearDate = _yearDateLabel(
+              JournalDateUtils.addYears(currentDate, 1),
+            );
 
             return Scaffold(
               body: Stack(
@@ -870,22 +1109,7 @@ class _HomeDeckState extends State<HomeDeck>
                   Positioned.fill(child: MemoriaBlobs(tokens: t)),
                   Column(
                     children: <Widget>[
-                      SafeArea(
-                        bottom: false,
-                        child: Column(
-                          children: <Widget>[
-                            Text(
-                              'MEMORIA',
-                              style: TextStyle(
-                                color: t.highlight.withOpacity(0.5),
-                                fontSize: 10,
-                                letterSpacing: 2.4,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                      const SafeArea(bottom: false, child: SizedBox.shrink()),
                       // Üst Hayalet Yıl (Örn: 2025)
                       _ghostYear(
                         year: prevYear,
@@ -908,6 +1132,27 @@ class _HomeDeckState extends State<HomeDeck>
                           onPointerCancel: _onPointerCancel,
                           child: NotificationListener<ScrollNotification>(
                             onNotification: (ScrollNotification notification) {
+                              if (notification.metrics.axis ==
+                                      Axis.horizontal &&
+                                  notification.depth == 0) {
+                                // Flutter 3.50, dragStartBehavior.down ile
+                                // ScrollStartNotification'ı pointer down anında
+                                // yayınlıyor. Bu, yatay hareket anlamına gelmez;
+                                // yalnızca gerçek dx değişimi yatay jesti keser.
+                                if (notification is ScrollUpdateNotification &&
+                                    notification.scrollDelta != null &&
+                                    notification.scrollDelta! != 0) {
+                                  _gestures.markHorizontalScrollInProgress();
+                                }
+                                if (notification is ScrollEndNotification &&
+                                    _pageController.hasClients &&
+                                    !_yearSettling) {
+                                  final int? page = _pageController.page
+                                      ?.round();
+                                  if (page != null) _onPageChanged(page);
+                                }
+                                return false;
+                              }
                               if (notification is ScrollStartNotification ||
                                   notification is ScrollUpdateNotification) {
                                 if (notification.metrics.axis ==
@@ -924,97 +1169,156 @@ class _HomeDeckState extends State<HomeDeck>
                               return false;
                             },
                             child: LayoutBuilder(
-                              builder: (
-                                BuildContext context,
-                                BoxConstraints constraints,
-                              ) {
+                              builder: (BuildContext context, BoxConstraints constraints) {
                                 final double cardWidth = math.min<double>(
                                   380,
                                   constraints.maxWidth * 0.92,
                                 );
-                                final double edge = math.max<double>(
+                                final double edge =
+                                    math.max<double>(
                                       0,
                                       constraints.maxWidth / 2 -
                                           cardWidth / 2 -
                                           30,
                                     ) -
                                     16;
-                                final bool lightMode = t.id == 'light' ||
+                                final bool lightMode =
+                                    t.id == 'light' ||
                                     t.id == 'glass' ||
                                     t.id == 'blossom';
-                                final double ghostOpacity =
-                                    lightMode ? 0.60 : 0.55;
+                                final double ghostOpacity = lightMode
+                                    ? 0.60
+                                    : 0.55;
                                 return Stack(
                                   clipBehavior: Clip.none,
                                   children: <Widget>[
-                                    ValueListenableBuilder<int>(
-                                      valueListenable: _fullCardAd.revision,
-                                      builder: (
-                                        BuildContext context,
-                                        int revision,
-                                        Widget? child,
-                                      ) =>
-                                          PageView.builder(
-                                        physics: _fullCardAd.gateArmed
-                                            ? const NeverScrollableScrollPhysics()
-                                            : null,
-                                        controller: _pageController,
-                                        onPageChanged: _onPageChanged,
-                                        itemBuilder: (
-                                          BuildContext context,
-                                          int index,
-                                        ) {
-                                          final String key =
-                                              _keyForIndex(index);
-                                          final bool focused =
-                                              key == journal.selectedDateKey;
-                                          return KeyedSubtree(
-                                            key: Key('deck_page_$key'),
-                                            // viewportFraction zaten
-                                            // min(380, 92vw) uyguluyor; ek
-                                            // padding kartı 8px daraltıyordu.
-                                            child: DayCard(
-                                              dateKey: key,
-                                              entries: journal.entries[key] ??
-                                                  const <JournalEntry>[],
-                                              tokens: t,
-                                              language: _language,
-                                              isFocused: focused,
-                                              highlightedEntryId:
-                                                  _highlightedEntryId,
-                                              isNudging: focused &&
-                                                  _swipeNudge.isNudging.value,
-                                              nudgeProgress:
-                                                  _swipeNudge.progress,
-                                              onDelete: (JournalEntry entry) =>
-                                                  _onDeleteEntry(
-                                                key,
-                                                entry,
-                                              ),
-                                              onEditEntry: _onEditEntry,
-                                              onColorChanged:
-                                                  (JournalEntry entry,
-                                                          String? color) =>
-                                                      _onColorChanged(
-                                                key,
-                                                entry,
-                                                color,
-                                              ),
-                                              onCopyEntry: _onCopyEntry,
-                                              onSettings: _openSettings,
-                                              onCalendar: () => _openCalendar(
-                                                t,
-                                                journal.selectedDateKey,
-                                              ),
-                                              onSearch: () => _openSearch(
-                                                t,
-                                                journal.entries,
-                                              ),
-                                              onToggleTimeline: () =>
-                                                  _openTimeline(t),
+                                    AnimatedBuilder(
+                                      animation: _yearMotion,
+                                      builder: (context, child) =>
+                                          Transform.translate(
+                                            key: const Key('deck_year_motion'),
+                                            offset: Offset(
+                                              0,
+                                              _yearMotion.value,
                                             ),
-                                          );
-                                        },
+                                            transformHitTests: false,
+                                            child: child,
+                                          ),
+                                      child: ValueListenableBuilder<int>(
+                                        valueListenable: _fullCardAd.revision,
+                                        builder:
+                                            (
+                                              BuildContext context,
+                                              int revision,
+                                              Widget? child,
+                                            ) => PageView.builder(
+                                              physics:
+                                                  _navigationBlocked ||
+                                                      _fullCardAd.gateArmed ||
+                                                      _yearSettling
+                                                  ? const NeverScrollableScrollPhysics()
+                                                  : DeckPagePhysics(
+                                                      () => _indexFor(
+                                                        _currentPageKey!,
+                                                      ),
+                                                    ),
+                                              pageSnapping: false,
+                                              dragStartBehavior:
+                                                  DragStartBehavior.down,
+                                              scrollBehavior:
+                                                  ScrollConfiguration.of(
+                                                    context,
+                                                  ).copyWith(
+                                                    dragDevices:
+                                                        <PointerDeviceKind>{
+                                                          ...ScrollConfiguration.of(
+                                                            context,
+                                                          ).dragDevices,
+                                                          PointerDeviceKind
+                                                              .mouse,
+                                                        },
+                                                  ),
+                                              controller: _pageController,
+                                              itemBuilder:
+                                                  (
+                                                    BuildContext context,
+                                                    int index,
+                                                  ) {
+                                                    final String key =
+                                                        _keyForIndex(index);
+                                                    final bool focused =
+                                                        key ==
+                                                        journal.selectedDateKey;
+                                                    return KeyedSubtree(
+                                                      key: Key(
+                                                        'deck_page_$key',
+                                                      ),
+                                                      // viewportFraction zaten
+                                                      // min(380, 92vw) uyguluyor; ek
+                                                      // padding kartı 8px daraltıyordu.
+                                                      child: DayCard(
+                                                        dateKey: key,
+                                                        entries:
+                                                            journal
+                                                                .entries[key] ??
+                                                            const <
+                                                              JournalEntry
+                                                            >[],
+                                                        tokens: t,
+                                                        language: _language,
+                                                        isFocused: focused,
+                                                        highlightedEntryId:
+                                                            _highlightedEntryId,
+                                                        isNudging:
+                                                            focused &&
+                                                            _swipeNudge
+                                                                .isNudging
+                                                                .value,
+                                                        nudgeProgress:
+                                                            _swipeNudge
+                                                                .progress,
+                                                        onDelete:
+                                                            (
+                                                              JournalEntry
+                                                              entry,
+                                                            ) => _onDeleteEntry(
+                                                              key,
+                                                              entry,
+                                                            ),
+                                                        onEditEntry:
+                                                            _onEditEntry,
+                                                        onColorChanged:
+                                                            (
+                                                              JournalEntry
+                                                              entry,
+                                                              String? color,
+                                                            ) =>
+                                                                _onColorChanged(
+                                                                  key,
+                                                                  entry,
+                                                                  color,
+                                                                ),
+                                                        onCopyEntry:
+                                                            _onCopyEntry,
+                                                        onSettings:
+                                                            _openSettings,
+                                                        onCalendar: () =>
+                                                            _openCalendar(
+                                                              t,
+                                                              journal
+                                                                  .selectedDateKey,
+                                                            ),
+                                                        onSearch: () =>
+                                                            _openSearch(
+                                                              t,
+                                                              journal.entries,
+                                                            ),
+                                                        onToggleTimeline: () =>
+                                                            _openTimeline(t),
+                                                      ),
+                                                    );
+                                                  },
+                                            ),
                                       ),
                                     ),
                                     // Vite sol/sağ hayalet gün: kart dışında
@@ -1028,7 +1332,7 @@ class _HomeDeckState extends State<HomeDeck>
                                         child: Center(
                                           child: Opacity(
                                             opacity: ghostOpacity,
-                                            child: _GhostDay(
+                                            child: GhostDayIndicator(
                                               date: JournalDateUtils.addDays(
                                                 currentDate,
                                                 -1,
@@ -1049,7 +1353,7 @@ class _HomeDeckState extends State<HomeDeck>
                                         child: Center(
                                           child: Opacity(
                                             opacity: ghostOpacity,
-                                            child: _GhostDay(
+                                            child: GhostDayIndicator(
                                               date: JournalDateUtils.addDays(
                                                 currentDate,
                                                 1,
@@ -1089,7 +1393,7 @@ class _HomeDeckState extends State<HomeDeck>
                                       Positioned(
                                         right: MemoriaGeometry.fabRight,
                                         bottom: MemoriaGeometry.fabBottomGap,
-                                        child: _MorphFab(
+                                        child: MorphFab(
                                           tokens: t,
                                           label: s.todayBtn,
                                           todayWord: s.todayWord,
@@ -1121,7 +1425,28 @@ class _HomeDeckState extends State<HomeDeck>
                       ComposerBar(
                         tokens: t,
                         strings: s,
-                        onSubmit: _submitText,
+                        onSave: _submitText,
+                        keyboardVisible:
+                            MediaQuery.viewInsetsOf(context).bottom > 0,
+                        dateHint:
+                            journal.selectedDateKey ==
+                                JournalDateUtils.todayKey()
+                            ? null
+                            : BackupStrings(_language).dateHint(
+                                DateLabels.format(
+                                  journal.selectedDateKey,
+                                  _language,
+                                ),
+                              ),
+                        editing: _editingEntry != null,
+                        onCancelEdit: () => setState(() {
+                          _editingEntry = null;
+                          _pendingImage = null;
+                          _composerText = null;
+                          _pendingEntryId = null;
+                        }),
+                        onTextChanged: (String value) =>
+                            setState(() => _composerText = value),
                         onAttachment: _pickImage,
                         onRandomMemory: _handleRandomMemory,
                         image: _pendingImage,
@@ -1136,7 +1461,7 @@ class _HomeDeckState extends State<HomeDeck>
                         },
                         autoFocus: !_guideWillPlay,
                       ),
-                      if (journal.message != null)
+                      if (journal.message != null && journal.message != s.saved)
                         Padding(
                           padding: const EdgeInsets.only(bottom: 4),
                           child: Text(
@@ -1151,14 +1476,25 @@ class _HomeDeckState extends State<HomeDeck>
                   ),
                   // Vite z-index: toast 10050 → storageNotice 10060.
                   MemoriaToastHost(controller: _toasts, tokens: t),
-                  if (journal.status == JournalStatus.failure)
+                  if (journal.status == JournalStatus.failure ||
+                      journal.needsRecovery)
                     StorageErrorNotice(
                       backgroundColor: t.cardBgFocus,
                       textColor: t.entryText,
                       buttonColor: t.highlight,
-                      message: s.loadError,
+                      message: journal.needsRecovery
+                          ? '${s.unreadable}\n${s.recoveryHelp}'
+                          : (journal.error == s.saveError
+                                ? s.saveError
+                                : s.loadError),
                       retryLabel: s.retry,
                       onRetry: _retryLoad,
+                      recoveryLabel: s.recoveryExport,
+                      onRecovery:
+                          context.read<JournalRepository>()
+                              is RecoverableJournalRepository
+                          ? _exportRecovery
+                          : null,
                     ),
                 ],
               ),
@@ -1169,10 +1505,8 @@ class _HomeDeckState extends State<HomeDeck>
     );
   }
 
-  Future<void> _openSearch(
-    ThemeTokens tokens,
-    JournalEntries entries,
-  ) async {
+  Future<void> _openSearch(ThemeTokens tokens, JournalEntries entries) async {
+    if (_navigationBlocked) return;
     final AppStrings s = AppStrings(_language);
     final String? picked = await showMemoriaDialog<String>(
       context: context,
@@ -1192,6 +1526,7 @@ class _HomeDeckState extends State<HomeDeck>
   }
 
   Future<void> _openCalendar(ThemeTokens tokens, String selectedKey) async {
+    if (_navigationBlocked) return;
     final JournalBloc bloc = context.read<JournalBloc>();
     final AppStrings s = AppStrings(_language);
     final String? picked = await showMemoriaDialog<String>(
@@ -1213,9 +1548,19 @@ class _HomeDeckState extends State<HomeDeck>
         // ve `completedExport` interstitial fırsatını kaydet.
         onExportPdf: (String monthPrefix) async {
           final PdfExportService pdf = context.read<PdfExportService>();
+          final JournalRepository repository = context
+              .read<JournalRepository>();
+          JournalEntries entries = <String, List<JournalEntry>>{
+            for (final MapEntry<String, List<JournalEntry>> day
+                in bloc.state.entries.entries)
+              if (day.key.startsWith(monthPrefix)) day.key: day.value,
+          };
+          if (repository is PhotoJournalRepository) {
+            entries = await repository.materializePhotos(entries);
+          }
           final bool exported = await pdf.exportMonth(
             PdfExportRequest.month(
-              entries: bloc.state.entries,
+              entries: entries,
               monthPrefix: monthPrefix,
               language: _language,
             ),
@@ -1245,6 +1590,11 @@ class _HomeDeckState extends State<HomeDeck>
       maxWidth: 390,
       builder: (BuildContext context) => SettingsScreen(
         currentLanguage: _language,
+        onLanguageChanged: (String code) {
+          if (mounted) setState(() => _language = code);
+          widget.onLanguageChanged?.call(code);
+          _refreshReminders();
+        },
         onOpenGuide: _openGuide,
       ),
     );
@@ -1252,15 +1602,15 @@ class _HomeDeckState extends State<HomeDeck>
       if (widget.onLanguageChanged == null) {
         unawaited(
           context.read<PreferencesStore>().write(
-                AppConstants.prefLanguage,
-                language,
-              ),
+            AppConstants.prefLanguage,
+            language,
+          ),
         );
       }
       setState(() => _language = language);
-      unawaited(_fullCardAd.setStyle(
-        _adStyle(context.read<ThemeBloc>().state.tokens),
-      ));
+      unawaited(
+        _fullCardAd.setStyle(_adStyle(context.read<ThemeBloc>().state.tokens)),
+      );
       widget.onLanguageChanged?.call(language);
     }
   }
@@ -1283,8 +1633,8 @@ class _HomeDeckState extends State<HomeDeck>
       lock.LockStatus status = lockBloc.state.status;
       if (status == lock.LockStatus.unknown) {
         status = (await lockBloc.stream.firstWhere(
-                (lock.LockState s) => s.status != lock.LockStatus.unknown))
-            .status;
+          (lock.LockState s) => s.status != lock.LockStatus.unknown,
+        )).status;
       }
       // Vite `AppStandaloneModals.jsx:42` — rehber yalnızca `!isLocked` iken
       // gösterilir; kilitliyken bekleyen route bırakılmaz.
@@ -1355,7 +1705,8 @@ class _HomeDeckState extends State<HomeDeck>
       for (final String key in onboardedKeys) {
         await prefs.write(key, 'true');
       }
-      final int until = DateTime.now().millisecondsSinceEpoch +
+      final int until =
+          DateTime.now().millisecondsSinceEpoch +
           AppConstants.dayHintDuration.inMilliseconds;
       await prefs.write(AppConstants.prefDayHintUntil, until.toString());
       await _loadDayHint();
@@ -1369,291 +1720,5 @@ class _HomeDeckState extends State<HomeDeck>
         _editToken++;
       });
     }
-  }
-}
-
-/// Vite `MorphFab.jsx`: bugüne dönüş kapsülü.
-///
-/// Farklı bir tarihe geçildiğinde `94px` olarak açılır, `2200ms` sonra yalnızca
-/// ok ikonu kalacak şekilde `40px`'e küçülür. İmleç üzerindeyken açık kalır;
-/// zamanlayıcı dolmuşsa imleç ayrıldığında kapanır. Tarih yeniden değiştiğinde
-/// döngü baştan başlar.
-class _MorphFab extends StatefulWidget {
-  const _MorphFab({
-    required this.tokens,
-    required this.label,
-    required this.todayWord,
-    required this.returnWord,
-    required this.dateKey,
-    required this.onTap,
-  });
-
-  final ThemeTokens tokens;
-  final String label;
-  final String todayWord;
-  final String returnWord;
-  final String dateKey;
-  final VoidCallback onTap;
-
-  @override
-  State<_MorphFab> createState() => _MorphFabState();
-}
-
-class _MorphFabState extends State<_MorphFab>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
-  late final Animation<double> _curve;
-  Timer? _collapseTimer;
-  bool _hovered = false;
-  bool _collapsedByTimer = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: MemoriaGeometry.fabMorphDuration,
-      value: 1,
-    );
-    _curve = CurvedAnimation(
-      parent: _controller,
-      curve: MemoriaGeometry.fabMorphCurve,
-    );
-    _armCollapse();
-  }
-
-  @override
-  void didUpdateWidget(covariant _MorphFab oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.dateKey != widget.dateKey) {
-      _armCollapse();
-      _sync();
-    }
-  }
-
-  void _armCollapse() {
-    _collapseTimer?.cancel();
-    _collapsedByTimer = false;
-    _collapseTimer = Timer(MemoriaGeometry.fabCollapseDelay, () {
-      _collapsedByTimer = true;
-      _sync();
-    });
-  }
-
-  void _sync() {
-    if (!mounted) return;
-    if (_hovered || !_collapsedByTimer) {
-      _controller.forward();
-    } else {
-      _controller.reverse();
-    }
-  }
-
-  void _setHovered(bool value) {
-    if (_hovered == value) return;
-    _hovered = value;
-    _sync();
-  }
-
-  @override
-  void dispose() {
-    _collapseTimer?.cancel();
-    _controller.dispose();
-    super.dispose();
-  }
-
-  static double _nonNegative(double value) => value < 0 ? 0 : value;
-
-  static double _opacity(double value) => value < 0
-      ? 0
-      : value > 1
-          ? 1
-          : value;
-
-  Widget _label(double opacity, double dx, double maxWidth) {
-    if (maxWidth <= 0) return const SizedBox.shrink();
-    return Opacity(
-      opacity: opacity,
-      child: Transform.translate(
-        offset: Offset(dx, 0),
-        child: SizedBox(
-          width: maxWidth,
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.center,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: <Widget>[
-                Text(
-                  widget.todayWord,
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.clip,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: widget.tokens.accentStrong,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    height: 1,
-                    letterSpacing: 0,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  widget.returnWord,
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.clip,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: widget.tokens.accentStrong.withOpacity(0.82),
-                    fontSize: 10,
-                    fontWeight: FontWeight.w600,
-                    height: 1,
-                    letterSpacing: 0,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Tooltip(
-      message: widget.label,
-      child: MouseRegion(
-        onEnter: (_) => _setHovered(true),
-        onExit: (_) => _setHovered(false),
-        child: Material(
-          color: widget.tokens.id == 'blossom'
-              ? widget.tokens.entryBg
-              : widget.tokens.cardBgFocus,
-          borderRadius: BorderRadius.circular(MemoriaGeometry.fabRadius),
-          child: InkWell(
-            key: const Key('morph_fab_today'),
-            borderRadius: BorderRadius.circular(MemoriaGeometry.fabRadius),
-            onTap: widget.onTap,
-            child: AnimatedBuilder(
-              animation: _curve,
-              builder: (BuildContext context, Widget? child) {
-                final double t = _curve.value;
-                final double width = MemoriaGeometry.fabCollapsed +
-                    (MemoriaGeometry.fabExpanded -
-                            MemoriaGeometry.fabCollapsed) *
-                        t;
-                final double left = _nonNegative(
-                  MemoriaGeometry.fabTextLeftPadding * t,
-                );
-                final double right = _nonNegative(
-                  MemoriaGeometry.fabTextRightPadding * t,
-                );
-                final double gap = _nonNegative(MemoriaGeometry.fabTextGap * t);
-                const double iconSize = 17;
-                final double availableTextWidth = _nonNegative(
-                  width -
-                      2 * MemoriaGeometry.fabBorderWidth -
-                      left -
-                      right -
-                      iconSize -
-                      gap,
-                );
-                final double textWidth = math.min(
-                  _nonNegative(MemoriaGeometry.fabTextMaxWidth * t),
-                  availableTextWidth,
-                );
-
-                return Container(
-                  height: MemoriaGeometry.fabHeight,
-                  width: width,
-                  padding: EdgeInsets.only(left: left, right: right),
-                  alignment: Alignment.center,
-                  clipBehavior: Clip.antiAlias,
-                  decoration: BoxDecoration(
-                    borderRadius:
-                        BorderRadius.circular(MemoriaGeometry.fabRadius),
-                    border: Border.all(
-                      color: widget.tokens.accentStrong.withOpacity(0.62),
-                      width: MemoriaGeometry.fabBorderWidth,
-                    ),
-                    boxShadow: <BoxShadow>[
-                      BoxShadow(
-                        color: widget.tokens.extras.sendShadow,
-                        blurRadius: 12,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: <Widget>[
-                      Icon(
-                        Icons.history_rounded,
-                        size: iconSize,
-                        color: widget.tokens.accentStrong,
-                      ),
-                      SizedBox(width: gap),
-                      _label(
-                        _opacity(t),
-                        -5 + 5 * t,
-                        textWidth,
-                      ),
-                    ],
-                  ),
-                );
-              },
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Vite `renderDayIndicator`: 42px gün numarası + 12px gün kısaltması.
-class _GhostDay extends StatelessWidget {
-  const _GhostDay({
-    required this.date,
-    required this.language,
-    required this.tokens,
-  });
-
-  final DateTime date;
-  final String language;
-  final ThemeTokens tokens;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: <Widget>[
-        Text(
-          '${date.day}',
-          style: TextStyle(
-            color: tokens.extras.ghostNum,
-            fontSize: 42,
-            fontWeight: FontWeight.w300,
-            height: 1,
-            fontFamily: 'Outfit',
-          ),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          DateLabels.weekday(date, language).toUpperCase(),
-          style: TextStyle(
-            color: tokens.extras.ghostLabel,
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-            letterSpacing: 0.5,
-            fontFamily: 'Outfit',
-          ),
-        ),
-      ],
-    );
   }
 }

@@ -11,12 +11,15 @@ class SaveEntry {
     if (!BackupCodec.validDateKey(dateKey)) {
       throw ArgumentError.value(dateKey, 'dateKey', 'Invalid date key');
     }
+    final JournalRepository repository = _repository;
+    if (repository is AtomicJournalRepository) {
+      return repository.saveEntry(dateKey, entry);
+    }
     final JournalEntries current = await _repository.snapshot();
-    final List<JournalEntry> list = <JournalEntry>[
-      ...?current[dateKey],
-    ];
-    final int index =
-        list.indexWhere((JournalEntry item) => item.id == entry.id);
+    final List<JournalEntry> list = <JournalEntry>[...?current[dateKey]];
+    final int index = list.indexWhere(
+      (JournalEntry item) => item.id == entry.id,
+    );
     if (index >= 0) {
       list[index] = entry;
     } else {

@@ -23,11 +23,10 @@ class _FakeIapStore implements IapStore {
   @override
   Future<ProductDetailsResponse> queryProductDetails(
     Set<String> identifiers,
-  ) async =>
-      ProductDetailsResponse(
-        productDetails: const <ProductDetails>[],
-        notFoundIDs: identifiers.toList(),
-      );
+  ) async => ProductDetailsResponse(
+    productDetails: const <ProductDetails>[],
+    notFoundIDs: identifiers.toList(),
+  );
 
   @override
   Future<void> restorePurchases({String? applicationUserName}) async {
@@ -53,15 +52,15 @@ _FakeIapStore _installFakeStore() {
 }
 
 PurchaseDetails _purchase(String sku, PurchaseStatus status) => PurchaseDetails(
-      productID: sku,
-      status: status,
-      transactionDate: '0',
-      verificationData: PurchaseVerificationData(
-        localVerificationData: 'local',
-        serverVerificationData: 'server',
-        source: 'test',
-      ),
-    );
+  productID: sku,
+  status: status,
+  transactionDate: '0',
+  verificationData: PurchaseVerificationData(
+    localVerificationData: 'local',
+    serverVerificationData: 'server',
+    source: 'test',
+  ),
+);
 
 void main() {
   test('premium SKU satın alınca stream güncellenir', () async {
@@ -104,8 +103,9 @@ void main() {
     final _FakeIapStore platform = _installFakeStore();
     final InMemoryPreferencesStore prefs = InMemoryPreferencesStore(
       <String, String>{
-        AppConstants.prefPurchasedSkus:
-            jsonEncode(<String>[AdConstants.sageSku]),
+        AppConstants.prefPurchasedSkus: jsonEncode(<String>[
+          AdConstants.sageSku,
+        ]),
       },
     );
     final StoreIapRepository iap = StoreIapRepository(
@@ -117,7 +117,7 @@ void main() {
     await iap.initialize();
 
     expect(iap.isPurchased(AdConstants.sageSku), isTrue);
-    expect(platform.restoreCalls, 0);
+    expect(platform.restoreCalls, 1);
   });
 
   test('purchased/restored olayı SKUları kalıcıya yazar', () async {
@@ -154,9 +154,10 @@ void main() {
     addTearDown(iap.dispose);
     await iap.initialize();
 
-    final PurchaseDetails restored =
-        _purchase(AdConstants.sageSku, PurchaseStatus.restored)
-          ..pendingCompletePurchase = true;
+    final PurchaseDetails restored = _purchase(
+      AdConstants.sageSku,
+      PurchaseStatus.restored,
+    )..pendingCompletePurchase = true;
     platform.purchases.add(<PurchaseDetails>[restored]);
     await pumpEventQueue();
 

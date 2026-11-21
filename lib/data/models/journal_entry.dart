@@ -45,15 +45,15 @@ class JournalEntry {
   }
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'id': id,
-        'time': time,
-        'text': text,
-        if (image != null) 'image': image,
-        if (mood != null) 'mood': mood,
-        if (color != null) 'color': color,
-        if (favorite != null) 'favorite': favorite,
-        if (tags != null) 'tags': tags,
-      };
+    'id': id,
+    'time': time,
+    'text': text,
+    if (image != null) 'image': image,
+    if (mood != null) 'mood': mood,
+    if (color != null) 'color': color,
+    if (favorite != null) 'favorite': favorite,
+    if (tags != null) 'tags': tags,
+  };
 
   JournalEntry copyWith({
     String? id,
@@ -110,20 +110,22 @@ class JournalEntry {
             other.color == color &&
             other.favorite == favorite &&
             _tagsEqual(
-                other.tags ?? const <String>[], tags ?? const <String>[]));
+              other.tags ?? const <String>[],
+              tags ?? const <String>[],
+            ));
   }
 
   @override
   int get hashCode => Object.hash(
-        id,
-        time,
-        text,
-        image,
-        mood,
-        color,
-        favorite,
-        Object.hashAll(tags ?? const <String>[]),
-      );
+    id,
+    time,
+    text,
+    image,
+    mood,
+    color,
+    favorite,
+    Object.hashAll(tags ?? const <String>[]),
+  );
 
   /// Hata/log çıktısında not içeriği sızdırılmasın: yalnızca kimlik ve zaman.
   @override

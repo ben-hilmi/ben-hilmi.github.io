@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'theme_tokens.dart';
 
@@ -68,13 +68,13 @@ class ThemeExtras {
   final BlobSpec? blob3;
 
   static ThemeExtras of(String id) => switch (id) {
-        'sage' => sage,
-        'light' => light,
-        'dim' => dim,
-        'glass' => glass,
-        'blossom' => blossom,
-        _ => midnight,
-      };
+    'sage' => sage,
+    'light' => light,
+    'dim' => dim,
+    'glass' => glass,
+    'blossom' => blossom,
+    _ => midnight,
+  };
 
   static const ThemeExtras sage = ThemeExtras(
     cardHeaderBorder: Color(0x1FA8B99F),
@@ -321,13 +321,13 @@ class YearIndicatorTokens {
   );
 
   static YearIndicatorTokens of(String id) => switch (id) {
-        'sage' => sage,
-        'light' => light,
-        'dim' => dim,
-        'glass' => glass,
-        'blossom' => blossom,
-        _ => midnight,
-      };
+    'sage' => sage,
+    'light' => light,
+    'dim' => dim,
+    'glass' => glass,
+    'blossom' => blossom,
+    _ => midnight,
+  };
 }
 
 /// `controlTheme.js:15-146` — gezinme / FAB / kapatma durum renkleri.
@@ -434,13 +434,13 @@ class ControlTokens {
   );
 
   static ControlTokens of(String id) => switch (id) {
-        'light' => light,
-        'blossom' => blossom,
-        'sage' => sage,
-        'dim' => dim,
-        'glass' => glass,
-        _ => midnight,
-      };
+    'light' => light,
+    'blossom' => blossom,
+    'sage' => sage,
+    'dim' => dim,
+    'glass' => glass,
+    _ => midnight,
+  };
 }
 
 /// `themeChrome.js:10-38` — sistem çubuğu / status-bar eşlemesi.
@@ -487,13 +487,13 @@ class ThemeChrome {
   );
 
   static ThemeChrome of(String id) => switch (id) {
-        'sage' => sage,
-        'light' => light,
-        'dim' => dim,
-        'glass' => glass,
-        'blossom' => blossom,
-        _ => midnight,
-      };
+    'sage' => sage,
+    'light' => light,
+    'dim' => dim,
+    'glass' => glass,
+    'blossom' => blossom,
+    _ => midnight,
+  };
 }
 
 /// `t.extras.*`, `t.year.*`, `t.controls.*`, `t.chrome` erişimini sağlar.
@@ -504,19 +504,19 @@ extension ThemeTokenExtras on ThemeTokens {
   ThemeChrome get chrome => ThemeChrome.of(id);
 
   Color get accentStrong => switch (id) {
-        'light' => const Color(0xFF513783),
-        'blossom' => const Color(0xFFC94A73),
-        'sage' => const Color(0xFF5D7863),
-        'dim' => const Color(0xFF9B72D3),
-        'glass' => const Color(0xFF805C2A),
-        _ => const Color(0xFFB87824),
-      };
+    'light' => const Color(0xFF513783),
+    'blossom' => const Color(0xFFC94A73),
+    'sage' => const Color(0xFF5D7863),
+    'dim' => const Color(0xFF9B72D3),
+    'glass' => const Color(0xFF805C2A),
+    _ => const Color(0xFFB87824),
+  };
 
   /// Vite `sendSurface()` sonuçları (light/glass/blossom için sabitler).
   Color get sendSurface => switch (id) {
-        'light' => const Color(0xFF8472A8),
-        'glass' => const Color(0xF695764A),
-        'blossom' => const Color(0xFFCE597F),
-        _ => cardBgFocus,
-      };
+    'light' => const Color(0xFF8472A8),
+    'glass' => const Color(0xF695764A),
+    'blossom' => const Color(0xFFCE597F),
+    _ => cardBgFocus,
+  };
 }

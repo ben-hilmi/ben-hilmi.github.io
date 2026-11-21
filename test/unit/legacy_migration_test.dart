@@ -38,8 +38,8 @@ class FakeDayStore implements DayStore {
 
   @override
   Future<Map<String, DayRecord>> readAllDays() async => <String, DayRecord>{
-        for (final DayRecord record in records) record.dateKey: record,
-      };
+    for (final DayRecord record in records) record.dateKey: record,
+  };
 
   @override
   Future<void> deleteDay(String dateKey) async =>
@@ -103,17 +103,20 @@ void main() {
     test('JSON yedek migrasyonu SQLite kaydına yazılıyor', () async {
       const LegacyPayload payload = LegacyPayload(
         backupJson: '{"2026-11-18":[{"id":"x","time":"12:00","text":"Not"}]}',
-        pinHash: 'pbkdf2:salt:hash',
+        pinHash: _storedPin,
       );
-      final MigrationResult result =
-          await serviceFor(FakeBridge(payload: payload)).run();
+      final MigrationResult result = await serviceFor(
+        FakeBridge(payload: payload),
+      ).run();
 
       expect(result.status, MigrationStatus.migrated);
       expect(result.migratedDays, 1);
       expect(dayStore.records, hasLength(1));
       expect(await preferences.read(LegacyMigrationService.flagKey), 'true');
-      expect(await preferences.read(LegacyMigrationService.legacyPinKey),
-          'pbkdf2:salt:hash');
+      expect(
+        await preferences.read(LegacyMigrationService.legacyPinKey),
+        _storedPin,
+      );
 
       final List<int>? newKey = await keyManager.readDayKey();
       final String plain = await DayCipher().open(
@@ -121,15 +124,13 @@ void main() {
         sealed: dayStore.records.single.sealed,
         key: newKey!,
       );
-      expect(
-        (jsonDecode(plain) as List<dynamic>).first['text'],
-        'Not',
-      );
+      expect((jsonDecode(plain) as List<dynamic>).first['text'], 'Not');
     });
 
     test('eski veri yoksa bayrak yazılır ve normal açılış yapılır', () async {
-      final MigrationResult result =
-          await serviceFor(FakeBridge(hasLegacy: false)).run();
+      final MigrationResult result = await serviceFor(
+        FakeBridge(hasLegacy: false),
+      ).run();
 
       expect(result.status, MigrationStatus.noLegacyData);
       expect(await preferences.read(LegacyMigrationService.flagKey), 'true');
@@ -149,8 +150,9 @@ void main() {
       const LegacyPayload payload = LegacyPayload(
         diagnostics: UnavailableLegacyBridge.reason,
       );
-      final MigrationResult result =
-          await serviceFor(FakeBridge(payload: payload)).run();
+      final MigrationResult result = await serviceFor(
+        FakeBridge(payload: payload),
+      ).run();
 
       expect(result.status, MigrationStatus.needsManualBackup);
       expect(result.message, UnavailableLegacyBridge.reason);
@@ -167,30 +169,31 @@ void main() {
         key: oldKey,
       );
       final LegacyPayload payload = LegacyPayload(
-        sealedDays: <String, String>{
-          dateKey: jsonEncode(sealed.toJson()),
-        },
+        sealedDays: <String, String>{dateKey: jsonEncode(sealed.toJson())},
         dayKey: oldKey,
       );
 
-      final MigrationResult result =
-          await serviceFor(FakeBridge(payload: payload)).run();
+      final MigrationResult result = await serviceFor(
+        FakeBridge(payload: payload),
+      ).run();
 
       expect(result.status, MigrationStatus.migrated);
       expect(dayStore.records.single.dateKey, dateKey);
       expect(dayStore.records.single.provider, 'android');
     });
 
-    test('geçersiz tarihli kayıt atlanır, yanlış veri aktarılmaz', () async {
+    test('geçersiz tarihli kayıt geçişi durdurur ve bayrak yazılmaz', () async {
       final LegacyPayload payload = LegacyPayload(
         sealedDays: <String, String>{'18-11-2026': '{}'},
         dayKey: oldKey,
       );
-      final MigrationResult result =
-          await serviceFor(FakeBridge(payload: payload)).run();
+      final MigrationResult result = await serviceFor(
+        FakeBridge(payload: payload),
+      ).run();
 
-      expect(result.status, MigrationStatus.needsManualBackup);
-      expect(result.message, 'LEGACY_DATA_EMPTY');
+      expect(result.status, MigrationStatus.failed);
+      expect(result.message, 'LEGACY_DATE_OR_KEY_INVALID');
+      expect(await preferences.read(LegacyMigrationService.flagKey), isNull);
       expect(dayStore.records, isEmpty);
     });
   });
@@ -231,27 +234,29 @@ void main() {
       final LegacyWebExport export = await exportWith(
         decryptor: decryptor,
         localStore: <String, String>{
-          CryptoConstants.pinHashStorageKey: 'pbkdf2:salt:hash',
+          CryptoConstants.pinHashStorageKey: _storedPin,
         },
       );
-      final LegacyWebConversion conversion =
-          await LegacyWebPayloadConverter(decryptor: decryptor).convert(
-        export,
-        nativeHasLegacy: false,
-      );
+      final LegacyWebConversion conversion = await LegacyWebPayloadConverter(
+        decryptor: decryptor,
+      ).convert(export, nativeHasLegacy: false);
 
       expect(conversion.hasLegacy, isTrue);
       expect(conversion.payload.hasUsableData, isTrue);
       expect(decryptor.calls, isEmpty); // web günü native decrypt istemez
 
-      final MigrationResult result = await serviceFor(InMemoryLegacyBridge(
-        conversion.payload,
-        hasLegacy: conversion.hasLegacy,
-      )).run();
+      final MigrationResult result = await serviceFor(
+        InMemoryLegacyBridge(
+          conversion.payload,
+          hasLegacy: conversion.hasLegacy,
+        ),
+      ).run();
 
       expect(result.status, MigrationStatus.migrated);
-      expect(await preferences.read(LegacyMigrationService.legacyPinKey),
-          'pbkdf2:salt:hash');
+      expect(
+        await preferences.read(LegacyMigrationService.legacyPinKey),
+        _storedPin,
+      );
       final String plain = await DayCipher().open(
         dateKey: date,
         sealed: dayStore.records.single.sealed,
@@ -268,17 +273,17 @@ void main() {
         plain: '[{"id":"b","time":"12:00","text":"Android notu"}]',
       );
       final LegacyWebExport export = await exportWith(decryptor: decryptor);
-      final LegacyWebConversion conversion =
-          await LegacyWebPayloadConverter(decryptor: decryptor).convert(
-        export.copyWithProvider('android'),
-        nativeHasLegacy: false,
-      );
+      final LegacyWebConversion conversion = await LegacyWebPayloadConverter(
+        decryptor: decryptor,
+      ).convert(export.copyWithProvider('android'), nativeHasLegacy: false);
 
       expect(decryptor.calls, <String>[date]);
-      final MigrationResult result = await serviceFor(InMemoryLegacyBridge(
-        conversion.payload,
-        hasLegacy: conversion.hasLegacy,
-      )).run();
+      final MigrationResult result = await serviceFor(
+        InMemoryLegacyBridge(
+          conversion.payload,
+          hasLegacy: conversion.hasLegacy,
+        ),
+      ).run();
       expect(result.status, MigrationStatus.migrated);
     });
 
@@ -297,16 +302,16 @@ void main() {
         migratedV2: false,
         hasLegacy: true,
       );
-      final LegacyWebConversion conversion =
-          await LegacyWebPayloadConverter(decryptor: decryptor).convert(
-        export,
-        nativeHasLegacy: false,
-      );
+      final LegacyWebConversion conversion = await LegacyWebPayloadConverter(
+        decryptor: decryptor,
+      ).convert(export, nativeHasLegacy: false);
 
-      final MigrationResult result = await serviceFor(InMemoryLegacyBridge(
-        conversion.payload,
-        hasLegacy: conversion.hasLegacy,
-      )).run();
+      final MigrationResult result = await serviceFor(
+        InMemoryLegacyBridge(
+          conversion.payload,
+          hasLegacy: conversion.hasLegacy,
+        ),
+      ).run();
 
       expect(result.status, MigrationStatus.migrated);
       final String plain = await DayCipher().open(
@@ -321,20 +326,21 @@ void main() {
     });
 
     test('native çözme hatasında bayrak yazılmaz', () async {
-      final FakeKeystoreDecryptor decryptor =
-          FakeKeystoreDecryptor(shouldFail: true);
-      final LegacyWebExport export = await exportWith(decryptor: decryptor);
-      final LegacyWebConversion conversion =
-          await LegacyWebPayloadConverter(decryptor: decryptor).convert(
-        export.copyWithProvider('android'),
-        nativeHasLegacy: false,
+      final FakeKeystoreDecryptor decryptor = FakeKeystoreDecryptor(
+        shouldFail: true,
       );
+      final LegacyWebExport export = await exportWith(decryptor: decryptor);
+      final LegacyWebConversion conversion = await LegacyWebPayloadConverter(
+        decryptor: decryptor,
+      ).convert(export.copyWithProvider('android'), nativeHasLegacy: false);
 
       expect(conversion.payload.hasUsableData, isFalse);
-      final MigrationResult result = await serviceFor(InMemoryLegacyBridge(
-        conversion.payload,
-        hasLegacy: conversion.hasLegacy,
-      )).run();
+      final MigrationResult result = await serviceFor(
+        InMemoryLegacyBridge(
+          conversion.payload,
+          hasLegacy: conversion.hasLegacy,
+        ),
+      ).run();
 
       expect(result.status, MigrationStatus.needsManualBackup);
       expect(result.message, startsWith('LEGACY_DECRYPT_FAILED:'));
@@ -344,34 +350,34 @@ void main() {
 
     test('eski depolama dizini varsa boş export bayrak yazdırmaz', () async {
       final FakeKeystoreDecryptor decryptor = FakeKeystoreDecryptor();
-      final LegacyWebConversion conversion =
-          await LegacyWebPayloadConverter(decryptor: decryptor).convert(
-        const LegacyWebExport(),
-        nativeHasLegacy: true,
-      );
+      final LegacyWebConversion conversion = await LegacyWebPayloadConverter(
+        decryptor: decryptor,
+      ).convert(const LegacyWebExport(), nativeHasLegacy: true);
 
       expect(conversion.hasLegacy, isTrue);
-      final MigrationResult result = await serviceFor(InMemoryLegacyBridge(
-        conversion.payload,
-        hasLegacy: conversion.hasLegacy,
-      )).run();
+      final MigrationResult result = await serviceFor(
+        InMemoryLegacyBridge(
+          conversion.payload,
+          hasLegacy: conversion.hasLegacy,
+        ),
+      ).run();
       expect(result.status, MigrationStatus.needsManualBackup);
       expect(await preferences.read(LegacyMigrationService.flagKey), isNull);
     });
 
     test('gerçekten eski veri yoksa bayrak yazılır', () async {
       final FakeKeystoreDecryptor decryptor = FakeKeystoreDecryptor();
-      final LegacyWebConversion conversion =
-          await LegacyWebPayloadConverter(decryptor: decryptor).convert(
-        const LegacyWebExport(),
-        nativeHasLegacy: false,
-      );
+      final LegacyWebConversion conversion = await LegacyWebPayloadConverter(
+        decryptor: decryptor,
+      ).convert(const LegacyWebExport(), nativeHasLegacy: false);
 
       expect(conversion.hasLegacy, isFalse);
-      final MigrationResult result = await serviceFor(InMemoryLegacyBridge(
-        conversion.payload,
-        hasLegacy: conversion.hasLegacy,
-      )).run();
+      final MigrationResult result = await serviceFor(
+        InMemoryLegacyBridge(
+          conversion.payload,
+          hasLegacy: conversion.hasLegacy,
+        ),
+      ).run();
       expect(result.status, MigrationStatus.noLegacyData);
       expect(await preferences.read(LegacyMigrationService.flagKey), 'true');
     });
@@ -380,8 +386,9 @@ void main() {
 
 extension _LegacyWebExportX on LegacyWebExport {
   LegacyWebExport copyWithProvider(String provider) {
-    final Map<String, dynamic> dateRecord =
-        Map<String, dynamic>.from(sealedDays.values.single as Map);
+    final Map<String, dynamic> dateRecord = Map<String, dynamic>.from(
+      sealedDays.values.single as Map,
+    );
     dateRecord['provider'] = provider;
     return LegacyWebExport(
       sealedDays: <String, dynamic>{sealedDays.keys.single: dateRecord},
@@ -395,3 +402,6 @@ extension _LegacyWebExportX on LegacyWebExport {
     );
   }
 }
+
+const String _storedPin =
+    'pbkdf2:AAAAAAAAAAAAAAAAAAAAAA==:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=';

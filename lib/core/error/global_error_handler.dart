@@ -8,10 +8,7 @@ import 'package:flutter/widgets.dart';
 const int _maxMessageLength = 300;
 const int _maxStackLength = 2000;
 
-final RegExp _dataUriPattern = RegExp(
-  r'data:[^\s]+',
-  caseSensitive: false,
-);
+final RegExp _dataUriPattern = RegExp(r'data:[^\s]+', caseSensitive: false);
 final RegExp _longBase64Pattern = RegExp(r'[A-Za-z0-9+/]{40,}={0,2}');
 final RegExp _newlinePattern = RegExp(r'[\r\n]+');
 
@@ -39,23 +36,24 @@ class CrashReport {
   });
 
   factory CrashReport.from(FlutterErrorDetails details) => CrashReport(
-        message: _sanitizeMessage(details.exception.toString()),
-        stack: _sanitizeStack(details.stack?.toString() ?? ''),
-        timestamp: DateTime.now(),
-      );
+    message: _sanitizeMessage(details.exception.toString()),
+    stack: _sanitizeStack(details.stack?.toString() ?? ''),
+    timestamp: DateTime.now(),
+  );
 
   factory CrashReport.fromError(Object error, StackTrace? stack) => CrashReport(
-        message: _sanitizeMessage(error.toString()),
-        stack: _sanitizeStack(stack?.toString() ?? ''),
-        timestamp: DateTime.now(),
-      );
+    message: _sanitizeMessage(error.toString()),
+    stack: _sanitizeStack(stack?.toString() ?? ''),
+    timestamp: DateTime.now(),
+  );
 
   final String message;
   final String stack;
   final DateTime timestamp;
 
   /// "Hata Detayını Kopyala" içeriği — PIN/anahtar/not içermez.
-  String get detailsText => 'Memoria Card — ${timestamp.toIso8601String()}\n\n'
+  String get detailsText =>
+      'Memoria Card — ${timestamp.toIso8601String()}\n\n'
       '${_sanitizeMessage(message)}\n\n${_sanitizeStack(stack)}';
 }
 
@@ -91,7 +89,7 @@ class CrashReporter {
 CrashReporter installGlobalErrorHandler({
   CrashReporter? reporter,
   required Widget Function(CrashReport report, CrashReporter reporter)
-      buildCrashScreen,
+  buildCrashScreen,
 }) {
   final CrashReporter active = reporter ?? CrashReporter.instance;
 
@@ -106,9 +104,9 @@ CrashReporter installGlobalErrorHandler({
   };
 
   ErrorWidget.builder = (FlutterErrorDetails details) => Directionality(
-        textDirection: TextDirection.ltr,
-        child: buildCrashScreen(CrashReport.from(details), active),
-      );
+    textDirection: TextDirection.ltr,
+    child: buildCrashScreen(CrashReport.from(details), active),
+  );
 
   return active;
 }

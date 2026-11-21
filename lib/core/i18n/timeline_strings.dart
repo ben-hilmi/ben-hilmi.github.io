@@ -71,7 +71,7 @@ class TimelineStrings {
       'Çarşamba',
       'Perşembe',
       'Cuma',
-      'Cumartesi'
+      'Cumartesi',
     ],
     'en': <String>[
       'Sunday',
@@ -80,7 +80,7 @@ class TimelineStrings {
       'Wednesday',
       'Thursday',
       'Friday',
-      'Saturday'
+      'Saturday',
     ],
     'de': <String>[
       'Sonntag',
@@ -89,7 +89,7 @@ class TimelineStrings {
       'Mittwoch',
       'Donnerstag',
       'Freitag',
-      'Samstag'
+      'Samstag',
     ],
     'ja': <String>['日曜日', '月曜日', '火曜日', '水曜日', '木曜日', '金曜日', '土曜日'],
     'ko': <String>['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'],
@@ -101,7 +101,7 @@ class TimelineStrings {
       'Quarta-feira',
       'Quinta-feira',
       'Sexta-feira',
-      'Sábado'
+      'Sábado',
     ],
   };
 
@@ -118,7 +118,7 @@ class TimelineStrings {
       'Eylül',
       'Ekim',
       'Kasım',
-      'Aralık'
+      'Aralık',
     ],
     'en': <String>[
       'January',
@@ -132,7 +132,7 @@ class TimelineStrings {
       'September',
       'October',
       'November',
-      'December'
+      'December',
     ],
     'de': <String>[
       'Januar',
@@ -146,7 +146,7 @@ class TimelineStrings {
       'September',
       'Oktober',
       'November',
-      'Dezember'
+      'Dezember',
     ],
     'ja': <String>[
       '1月',
@@ -160,7 +160,7 @@ class TimelineStrings {
       '9月',
       '10月',
       '11月',
-      '12月'
+      '12月',
     ],
     'ko': <String>[
       '1월',
@@ -174,7 +174,7 @@ class TimelineStrings {
       '9월',
       '10월',
       '11월',
-      '12월'
+      '12월',
     ],
     'zh': <String>[
       '1月',
@@ -188,7 +188,7 @@ class TimelineStrings {
       '9月',
       '10月',
       '11月',
-      '12月'
+      '12月',
     ],
     'pt': <String>[
       'Janeiro',
@@ -202,7 +202,7 @@ class TimelineStrings {
       'Setembro',
       'Outubro',
       'Novembro',
-      'Dezembro'
+      'Dezembro',
     ],
   };
 }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'lock_mode.dart';
 
 sealed class LockEvent {
@@ -6,13 +7,20 @@ sealed class LockEvent {
 
 /// Vite `onSelectLockMode` — off / device / pin seçimi kalıcıya yazılır.
 final class LockModeSelected extends LockEvent {
-  const LockModeSelected(this.mode);
+  const LockModeSelected(this.mode, {this.completion});
+  final Completer<bool>? completion;
 
   final LockMode mode;
 }
 
 final class LockAppStarted extends LockEvent {
   const LockAppStarted();
+}
+
+final class LockLanguageChanged extends LockEvent {
+  const LockLanguageChanged(this.language);
+
+  final String language;
 }
 
 final class LockPinSubmitted extends LockEvent {
@@ -22,13 +30,15 @@ final class LockPinSubmitted extends LockEvent {
 }
 
 final class LockPinCreated extends LockEvent {
-  const LockPinCreated(this.pin);
+  const LockPinCreated(this.pin, {this.completion});
+  final Completer<bool>? completion;
 
   final String pin;
 }
 
 final class LockPinCleared extends LockEvent {
-  const LockPinCleared();
+  const LockPinCleared({this.completion});
+  final Completer<bool>? completion;
 }
 
 final class LockBiometricRequested extends LockEvent {
@@ -40,5 +50,6 @@ final class LockAppBackgrounded extends LockEvent {
 }
 
 final class LockAppResumed extends LockEvent {
-  const LockAppResumed();
+  const LockAppResumed({this.completion});
+  final Completer<void>? completion;
 }

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:memoria_flutter/core/constants/theme_tokens.dart';
@@ -13,11 +13,8 @@ void main() {
   const String oldKey = '2026-10-31';
   const String oldYearKey = '2025-11-11';
 
-  JournalEntry entry(String id, String text) => JournalEntry(
-        id: id,
-        time: '09:30',
-        text: text,
-      );
+  JournalEntry entry(String id, String text) =>
+      JournalEntry(id: id, time: '09:30', text: text);
 
   Future<void> pumpModal(
     WidgetTester tester, {
@@ -52,8 +49,9 @@ void main() {
     );
   }
 
-  testWidgets('yalnızca seçili ayın girdileri listelenir ve sayaç doğrudur',
-      (WidgetTester tester) async {
+  testWidgets('yalnızca seçili ayın girdileri listelenir ve sayaç doğrudur', (
+    WidgetTester tester,
+  ) async {
     const TimelineStrings s = TimelineStrings('tr');
     final List<String> selected = <String>[];
     await pumpModal(
@@ -89,16 +87,18 @@ void main() {
     expect(find.text(s.totalMemories(1)), findsOneWidget);
 
     // Günler azalan sırada: 20, 5'in üstünde.
-    final double first =
-        tester.getCenter(find.byKey(const Key('timeline_modal_day_$key'))).dy;
+    final double first = tester
+        .getCenter(find.byKey(const Key('timeline_modal_day_$key')))
+        .dy;
     final double second = tester
         .getCenter(find.byKey(const Key('timeline_modal_day_2026-11-05')))
         .dy;
     expect(first, lessThan(second));
   });
 
-  testWidgets('girdi olmayan ayda boş durum gösterilir',
-      (WidgetTester tester) async {
+  testWidgets('girdi olmayan ayda boş durum gösterilir', (
+    WidgetTester tester,
+  ) async {
     const TimelineStrings s = TimelineStrings('tr');
     await pumpModal(
       tester,
@@ -116,8 +116,9 @@ void main() {
     expect(find.textContaining(s.subtitle(0)), findsOneWidget);
   });
 
-  testWidgets('entry ve gün dokunuşu tarihi seçer ardından kapatır',
-      (WidgetTester tester) async {
+  testWidgets('entry ve gün dokunuşu tarihi seçer ardından kapatır', (
+    WidgetTester tester,
+  ) async {
     final List<String> selected = <String>[];
     int closed = 0;
     await pumpModal(
@@ -142,8 +143,9 @@ void main() {
     expect(closed, 2);
   });
 
-  testWidgets('kapatma düğmesi varsayılan olarak Navigator.pop çağırır',
-      (WidgetTester tester) async {
+  testWidgets('kapatma düğmesi varsayılan olarak Navigator.pop çağırır', (
+    WidgetTester tester,
+  ) async {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -176,8 +178,9 @@ void main() {
     expect(find.byKey(const Key('timeline_modal')), findsNothing);
   });
 
-  testWidgets("4'ten az grupta reklam son grubun ardına eklenir",
-      (WidgetTester tester) async {
+  testWidgets("4'ten az grupta reklam son grubun ardına eklenir", (
+    WidgetTester tester,
+  ) async {
     final List<int> called = <int>[];
     await pumpModal(
       tester,
@@ -200,13 +203,14 @@ void main() {
     expect(find.byKey(const Key('timeline_modal_ad_0')), findsNothing);
   });
 
-  testWidgets('4 ve daha fazla grupta her 4. grubun ardına reklam eklenir',
-      (WidgetTester tester) async {
+  testWidgets('4 ve daha fazla grupta her 4. grubun ardına reklam eklenir', (
+    WidgetTester tester,
+  ) async {
     final Map<String, List<JournalEntry>> entries =
         <String, List<JournalEntry>>{};
     for (int day = 1; day <= 8; day++) {
       entries['2026-11-${day.toString().padLeft(2, '0')}'] = <JournalEntry>[
-        entry('e$day', 'not $day')
+        entry('e$day', 'not $day'),
       ];
     }
     final List<int> called = <int>[];
@@ -228,8 +232,9 @@ void main() {
     expect(find.byKey(const Key('timeline_modal_ad_4')), findsNothing);
   });
 
-  testWidgets('adBuilder null döndürdüğünde reklam alanı oluşmaz',
-      (WidgetTester tester) async {
+  testWidgets('adBuilder null döndürdüğünde reklam alanı oluşmaz', (
+    WidgetTester tester,
+  ) async {
     await pumpModal(
       tester,
       entries: <String, List<JournalEntry>>{
@@ -246,30 +251,33 @@ void main() {
   });
 
   testWidgets(
-      'uzun gün listesi tembel kurulur; görünmeyen girdiler build edilmez',
-      (WidgetTester tester) async {
-    await pumpModal(
-      tester,
-      entries: <String, List<JournalEntry>>{
-        '2026-11-28': List<JournalEntry>.generate(
-          28,
-          (int i) => entry('e${28 - i}', 'Not ${28 - i}'),
-        ),
-      },
-      viewport: const Size(400, 600),
-      onDateSelected: (_) {},
-      onClose: () {},
-    );
-    await tester.pump();
+    'uzun gün listesi tembel kurulur; görünmeyen girdiler build edilmez',
+    (WidgetTester tester) async {
+      await pumpModal(
+        tester,
+        entries: <String, List<JournalEntry>>{
+          '2026-11-28': List<JournalEntry>.generate(
+            28,
+            (int i) => entry('e${28 - i}', 'Not ${28 - i}'),
+          ),
+        },
+        viewport: const Size(400, 600),
+        onDateSelected: (_) {},
+        onClose: () {},
+      );
+      await tester.pump();
 
-    expect(find.byKey(const Key('timeline_modal_entry_e28')), findsOneWidget);
-    expect(find.byKey(const Key('timeline_modal_entry_e1')), findsNothing);
-  });
+      expect(find.byKey(const Key('timeline_modal_entry_e28')), findsOneWidget);
+      expect(find.byKey(const Key('timeline_modal_entry_e1')), findsNothing);
+    },
+  );
 
   test('Vite başlık, alt başlık ve çoğul metinleri 7 dilde birebir', () {
     expect(const TimelineStrings('tr').title, 'Özet Akışı');
     expect(
-        const TimelineStrings('tr').subtitle(3), 'Toplam 3 anı listeleniyor');
+      const TimelineStrings('tr').subtitle(3),
+      'Toplam 3 anı listeleniyor',
+    );
 
     const TimelineStrings en = TimelineStrings('en');
     expect(en.title, 'Summary Timeline');
@@ -288,12 +296,16 @@ void main() {
 
     expect(const TimelineStrings('tr').monthYearLabel(2026, 11), 'Kasım 2026');
     expect(
-        const TimelineStrings('en').monthYearLabel(2026, 11), 'November 2026');
+      const TimelineStrings('en').monthYearLabel(2026, 11),
+      'November 2026',
+    );
     expect(const TimelineStrings('ja').monthYearLabel(2026, 11), '2026年11月');
     expect(const TimelineStrings('ko').monthYearLabel(2026, 11), '2026년 11월');
     expect(const TimelineStrings('zh').monthYearLabel(2026, 11), '2026年11月');
-    expect(const TimelineStrings('pt').monthYearLabel(2026, 11),
-        'novembro de 2026');
+    expect(
+      const TimelineStrings('pt').monthYearLabel(2026, 11),
+      'novembro de 2026',
+    );
 
     for (final String lang in <String>[
       'tr',
@@ -302,7 +314,7 @@ void main() {
       'ja',
       'ko',
       'zh',
-      'pt'
+      'pt',
     ]) {
       final TimelineStrings s = TimelineStrings(lang);
       expect(s.title, isNotEmpty);

@@ -117,9 +117,8 @@ void main() {
       final KeyManager manager = KeyManager(store);
       await store.write(manager.keyName, <int>[1, 2, 3]);
       expect(await manager.readValidDayKey(), isNull);
-      // Veri yoksa yeni anahtar üretilebilir.
-      expect(await manager.getOrCreateDayKey(), hasLength(32));
-      expect(await manager.readValidDayKey(), hasLength(32));
+      await expectLater(manager.getOrCreateDayKey(), throwsStateError);
+      expect(await store.read(manager.keyName), <int>[1, 2, 3]);
     });
   });
 }

@@ -12,6 +12,7 @@ import 'package:memoria_flutter/data/models/day_record.dart';
 import 'package:memoria_flutter/data/models/journal_entry.dart';
 import 'package:memoria_flutter/data/repositories/journal_repository_impl.dart';
 import 'package:memoria_flutter/domain/repositories/journal_repository.dart';
+import 'package:memoria_flutter/domain/usecases/journal_usecases.dart';
 
 import '../helpers/in_memory_day_store.dart';
 
@@ -30,13 +31,50 @@ class _GatedDayStore extends InMemoryDayStore {
 JournalRepositoryImpl _repository(
   InMemoryDayStore store, {
   KeyManager? keyManager,
-}) =>
-    JournalRepositoryImpl(
-      dayStore: store,
-      keyManager: keyManager ?? KeyManager(InMemoryKeyStore()),
-    );
+}) => JournalRepositoryImpl(
+  dayStore: store,
+  keyManager: keyManager ?? KeyManager(InMemoryKeyStore()),
+);
 
 void main() {
+  test('eşzamanlı eklemeler aynı günde iki notu da korur', () async {
+    final InMemoryDayStore store = InMemoryDayStore();
+    final JournalRepositoryImpl repository = _repository(store);
+    final SaveEntry save = SaveEntry(repository);
+    await Future.wait(<Future<void>>[
+      save(
+        '2026-11-21',
+        const JournalEntry(id: 'a', time: '12:00', text: 'ilk'),
+      ),
+      save(
+        '2026-11-21',
+        const JournalEntry(id: 'b', time: '12:01', text: 'ikinci'),
+      ),
+    ]);
+    expect(
+      (await repository.snapshot())['2026-11-21']!.map((e) => e.id),
+      <String>['a', 'b'],
+    );
+    await repository.close();
+  });
+
+  test('ekleme ve silme aynı yazma kuyruğunda birbirini ezmez', () async {
+    final JournalRepositoryImpl repository = _repository(InMemoryDayStore());
+    final SaveEntry save = SaveEntry(repository);
+    await save(
+      '2026-11-21',
+      const JournalEntry(id: 'a', time: '12:00', text: 'ilk'),
+    );
+    await Future.wait(<Future<void>>[
+      save(
+        '2026-11-21',
+        const JournalEntry(id: 'b', time: '12:01', text: 'ikinci'),
+      ),
+      repository.deleteEntry('2026-11-21', 'a'),
+    ]);
+    expect((await repository.snapshot())['2026-11-21']!.single.id, 'b');
+    await repository.close();
+  });
   const String dateKey = '2026-11-18';
   const JournalEntry entry = JournalEntry(
     id: 'a',
@@ -44,50 +82,56 @@ void main() {
     text: 'sır içeren not',
   );
 
-  test('taslak/çöp extras düz metin saklanmaz ve şifreli geri okunur',
-      () async {
-    final InMemoryDayStore store = InMemoryDayStore();
-    final InMemoryKeyStore keyStore = InMemoryKeyStore();
-    final KeyManager keyManager = KeyManager(keyStore);
-    final JournalRepositoryImpl repository =
-        _repository(store, keyManager: keyManager);
+  test(
+    'taslak/çöp extras düz metin saklanmaz ve şifreli geri okunur',
+    () async {
+      final InMemoryDayStore store = InMemoryDayStore();
+      final InMemoryKeyStore keyStore = InMemoryKeyStore();
+      final KeyManager keyManager = KeyManager(keyStore);
+      final JournalRepositoryImpl repository = _repository(
+        store,
+        keyManager: keyManager,
+      );
 
-    await repository.importBackup(
-      BackupCodec.encode(
-        <String, List<JournalEntry>>{},
-        drafts: <String, DraftModel>{
-          dateKey: const DraftModel(text: 'gizli taslak metni'),
-        },
-        trash: <TrashItem>[
-          const TrashItem(
-            trashId: 't1',
-            dateKey: dateKey,
-            entry: JournalEntry(id: 'e1', time: '09:00', text: 'gizli çöp'),
-            deletedAt: '2026-11-18T00:00:00.000Z',
-          ),
-        ],
-      ),
-    );
+      await repository.importBackup(
+        BackupCodec.encode(
+          <String, List<JournalEntry>>{},
+          drafts: <String, DraftModel>{
+            dateKey: const DraftModel(text: 'gizli taslak metni'),
+          },
+          trash: <TrashItem>[
+            const TrashItem(
+              trashId: 't1',
+              dateKey: dateKey,
+              entry: JournalEntry(id: 'e1', time: '09:00', text: 'gizli çöp'),
+              deletedAt: '2026-11-18T00:00:00.000Z',
+            ),
+          ],
+        ),
+      );
 
-    final String? raw = store.meta['journal_extras_v1'];
-    expect(raw, isNotNull);
-    expect(raw, isNot(contains('gizli taslak metni')));
-    expect(raw, isNot(contains('gizli çöp')));
-    final Map<String, dynamic> envelope =
-        jsonDecode(raw!) as Map<String, dynamic>;
-    expect(envelope['version'], CryptoConstants.extrasEnvelopeVersion);
-    expect(envelope['sealed'], isA<Map>());
+      final String? raw = store.meta['journal_extras_v1'];
+      expect(raw, isNotNull);
+      expect(raw, isNot(contains('gizli taslak metni')));
+      expect(raw, isNot(contains('gizli çöp')));
+      final Map<String, dynamic> envelope =
+          jsonDecode(raw!) as Map<String, dynamic>;
+      expect(envelope['version'], CryptoConstants.extrasEnvelopeVersion);
+      expect(envelope['sealed'], isA<Map>());
 
-    final JournalRepositoryImpl reloaded =
-        _repository(store, keyManager: KeyManager(keyStore));
-    final BackupResult backup = await reloaded.exportBackup();
-    final BackupModel decoded = BackupCodec.decode(backup.content);
-    expect(decoded.drafts[dateKey]!.text, 'gizli taslak metni');
-    expect(decoded.trash.single.entry.text, 'gizli çöp');
+      final JournalRepositoryImpl reloaded = _repository(
+        store,
+        keyManager: KeyManager(keyStore),
+      );
+      final BackupResult backup = await reloaded.exportBackup();
+      final BackupModel decoded = BackupCodec.decode(backup.content);
+      expect(decoded.drafts[dateKey]!.text, 'gizli taslak metni');
+      expect(decoded.trash.single.entry.text, 'gizli çöp');
 
-    await repository.close();
-    await reloaded.close();
-  });
+      await repository.close();
+      await reloaded.close();
+    },
+  );
 
   test('v1 düz metin extras okunur ve sonraki yazmada şifrelenir', () async {
     final InMemoryDayStore store = InMemoryDayStore();
@@ -119,8 +163,10 @@ void main() {
     final InMemoryDayStore store = InMemoryDayStore();
     final InMemoryKeyStore keyStore = InMemoryKeyStore();
     final KeyManager keyManager = KeyManager(keyStore);
-    final JournalRepositoryImpl seed =
-        _repository(store, keyManager: keyManager);
+    final JournalRepositoryImpl seed = _repository(
+      store,
+      keyManager: keyManager,
+    );
     await seed.upsertDay(dateKey, <JournalEntry>[entry]);
 
     final List<int> originalKey = (await keyManager.readValidDayKey())!;
@@ -135,8 +181,10 @@ void main() {
       }
     }
 
-    final JournalRepositoryImpl repository =
-        _repository(store, keyManager: keyManager);
+    final JournalRepositoryImpl repository = _repository(
+      store,
+      keyManager: keyManager,
+    );
     await expectMissingKey(() => repository.snapshot());
     expect(await keyStore.read(keyManager.keyName), isNull);
     await expectMissingKey(() => repository.watchAll().first);
@@ -149,15 +197,13 @@ void main() {
     await repository.close();
   });
 
-  test('yükleme beklerken yapılan yazma cache i eski veriyle ezilmez',
-      () async {
+  test('yükleme beklerken yapılan yazma cache i eski veriyle ezilmez', () async {
     final _GatedDayStore store = _GatedDayStore();
     final JournalRepositoryImpl repository = _repository(store);
 
-    final Future<void> write = repository.upsertDay(
-      dateKey,
-      <JournalEntry>[entry],
-    );
+    final Future<void> write = repository.upsertDay(dateKey, <JournalEntry>[
+      entry,
+    ]);
     final Future<JournalEntries> snapshot = repository.snapshot();
 
     // Anahtar okuması da async; yükleme başlayana kadar bir mikrogörev beklenir.
@@ -180,8 +226,10 @@ void main() {
     final InMemoryDayStore store = InMemoryDayStore();
     final InMemoryKeyStore keyStore = InMemoryKeyStore();
     final KeyManager keyManager = KeyManager(keyStore);
-    final JournalRepositoryImpl seed =
-        _repository(store, keyManager: keyManager);
+    final JournalRepositoryImpl seed = _repository(
+      store,
+      keyManager: keyManager,
+    );
     await seed.upsertDay(dateKey, <JournalEntry>[entry]);
     store.meta['journal_extras_v1'] = jsonEncode(<String, dynamic>{
       'version': CryptoConstants.extrasEnvelopeVersion,
@@ -193,8 +241,10 @@ void main() {
       },
     });
 
-    final JournalRepositoryImpl repository =
-        _repository(store, keyManager: keyManager);
+    final JournalRepositoryImpl repository = _repository(
+      store,
+      keyManager: keyManager,
+    );
     expect((await repository.snapshot())[dateKey]!.single, entry);
     await seed.close();
     await repository.close();
@@ -204,8 +254,10 @@ void main() {
     final InMemoryDayStore store = InMemoryDayStore();
     final InMemoryKeyStore keyStore = InMemoryKeyStore();
     final KeyManager keyManager = KeyManager(keyStore);
-    final JournalRepositoryImpl seed =
-        _repository(store, keyManager: keyManager);
+    final JournalRepositoryImpl seed = _repository(
+      store,
+      keyManager: keyManager,
+    );
     await seed.upsertDay(dateKey, <JournalEntry>[entry]);
     store.days['2026-11-17'] = const DayRecord(
       dateKey: '2026-11-17',
@@ -215,13 +267,40 @@ void main() {
       data: 'AAAA',
     );
 
-    final JournalRepositoryImpl repository =
-        _repository(store, keyManager: keyManager);
+    final JournalRepositoryImpl repository = _repository(
+      store,
+      keyManager: keyManager,
+    );
     final JournalEntries snapshot = await repository.snapshot();
 
     expect(snapshot.containsKey('2026-11-17'), isFalse);
     expect(snapshot[dateKey]!.single, entry);
     expect(store.days.containsKey('2026-11-17'), isTrue);
+    final DayRecord original = store.days['2026-11-17']!;
+    await expectLater(
+      repository.upsertDay('2026-11-17', <JournalEntry>[entry]),
+      throwsA(isA<BackupException>()),
+    );
+    await expectLater(
+      repository.deleteEntry('2026-11-17', 'a'),
+      throwsA(isA<BackupException>()),
+    );
+    await expectLater(
+      repository.exportBackup(),
+      throwsA(isA<BackupException>()),
+    );
+    await expectLater(
+      repository.importBackup(
+        BackupCodec.encode(<String, List<JournalEntry>>{
+          '2026-11-17': <JournalEntry>[entry],
+        }),
+      ),
+      throwsA(isA<BackupException>()),
+    );
+    expect(store.days['2026-11-17'], same(original));
+    // An error on a protected day does not poison subsequent good writes.
+    await repository.saveEntry('2026-11-19', entry);
+    expect((await repository.snapshot())['2026-11-19']!.single.id, entry.id);
     await seed.close();
     await repository.close();
   });

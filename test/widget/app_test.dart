@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:memoria_flutter/app.dart';
@@ -23,27 +23,27 @@ AppDependencies _dependencies({
   required PreferencesStore preferences,
   required AdRepository ads,
   required IapRepository iap,
-}) =>
-    AppDependencies(
-      journalRepository: JournalRepositoryImpl(
-        dayStore: InMemoryDayStore(),
-        keyManager: KeyManager(InMemoryKeyStore()),
-      ),
-      themeRepository: ThemeRepositoryImpl(
-        preferences: preferences,
-        rewards: InMemorySecureKeyValueStore(),
-      ),
-      preferences: preferences,
-      securityRepository: const NoOpSecurityRepository(),
-      adRepository: ads,
-      iapRepository: iap,
-      crashReporter: CrashReporter(),
-      language: 'tr',
-    );
+}) => AppDependencies(
+  journalRepository: JournalRepositoryImpl(
+    dayStore: InMemoryDayStore(),
+    keyManager: KeyManager(InMemoryKeyStore()),
+  ),
+  themeRepository: ThemeRepositoryImpl(
+    preferences: preferences,
+    rewards: InMemorySecureKeyValueStore(),
+  ),
+  preferences: preferences,
+  securityRepository: const NoOpSecurityRepository(),
+  adRepository: ads,
+  iapRepository: iap,
+  crashReporter: CrashReporter(),
+  language: 'tr',
+);
 
 void main() {
-  testWidgets('widget kaldırılınca servisler kapanır ve onDispose çalışır',
-      (WidgetTester tester) async {
+  testWidgets('widget kaldırılınca servisler kapanır ve onDispose çalışır', (
+    WidgetTester tester,
+  ) async {
     final PreferencesStore preferences = InMemoryPreferencesStore();
     final FakeAdRepository ads = FakeAdRepository();
     final FakeIapRepository iap = FakeIapRepository();
@@ -53,10 +53,12 @@ void main() {
     iap.purchased.listen(null, onDone: iapClosed.complete);
 
     int disposeCalls = 0;
-    await tester.pumpWidget(MemoriaApp.fromDependencies(
-      _dependencies(preferences: preferences, ads: ads, iap: iap),
-      onDispose: () => disposeCalls++,
-    ));
+    await tester.pumpWidget(
+      MemoriaApp.fromDependencies(
+        _dependencies(preferences: preferences, ads: ads, iap: iap),
+        onDispose: () => disposeCalls++,
+      ),
+    );
     await tester.pumpAndSettle();
 
     await tester.pumpWidget(const SizedBox.shrink());
@@ -67,16 +69,19 @@ void main() {
     expect(iapClosed.isCompleted, isTrue);
   });
 
-  testWidgets('onDispose verilmezse uygulama değişmeden kapanır',
-      (WidgetTester tester) async {
+  testWidgets('onDispose verilmezse uygulama değişmeden kapanır', (
+    WidgetTester tester,
+  ) async {
     final PreferencesStore preferences = InMemoryPreferencesStore();
-    await tester.pumpWidget(MemoriaApp.fromDependencies(
-      _dependencies(
-        preferences: preferences,
-        ads: FakeAdRepository(),
-        iap: FakeIapRepository(),
+    await tester.pumpWidget(
+      MemoriaApp.fromDependencies(
+        _dependencies(
+          preferences: preferences,
+          ads: FakeAdRepository(),
+          iap: FakeIapRepository(),
+        ),
       ),
-    ));
+    );
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('composer_input')), findsOneWidget);

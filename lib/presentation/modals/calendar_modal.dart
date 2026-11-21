@@ -1,5 +1,5 @@
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/constants/memoria_geometry.dart';
 import '../../core/constants/theme_accents.dart';
@@ -203,7 +203,8 @@ class _CalendarModalState extends State<CalendarModal>
     final double deltaY = event.position.dy - start.position.dy;
     final double absX = deltaX.abs();
     final double absY = deltaY.abs();
-    final bool mouse = start.kind == PointerDeviceKind.mouse ||
+    final bool mouse =
+        start.kind == PointerDeviceKind.mouse ||
         start.kind == PointerDeviceKind.trackpad;
     final double horizontalThreshold = mouse ? 40 : 38;
 
@@ -225,10 +226,12 @@ class _CalendarModalState extends State<CalendarModal>
   void _selectToday() {
     MemoriaFeedback.selection();
     final DateTime today = now();
-    final bool samePage = !_yearPicker &&
+    final bool samePage =
+        !_yearPicker &&
         _month.year == today.year &&
         _month.month == today.month;
-    final bool isPast = _month.year < today.year ||
+    final bool isPast =
+        _month.year < today.year ||
         (_month.year == today.year && _month.month < today.month);
     setState(() {
       _slideDir = samePage
@@ -340,7 +343,7 @@ class _CalendarModalState extends State<CalendarModal>
           child: Transform(
             alignment: Alignment.center,
             transform: Matrix4.translationValues(offset.dx, offset.dy, 0)
-              ..scale(scale),
+              ..scaleByDouble(scale, scale, 1.0, 1.0),
             child: grid ?? const SizedBox.shrink(),
           ),
         );
@@ -350,14 +353,15 @@ class _CalendarModalState extends State<CalendarModal>
 
   /// Kart yüzeylerinde kullanılan yumuşak, temadan gelen gölge.
   BoxShadow _softShadow(ThemeTokens t) => BoxShadow(
-        color: t.cardShadowFocus.withOpacity(.45),
-        blurRadius: MemoriaGeometry.modalPadding * .5,
-        offset: const Offset(0, 2),
-      );
+    color: t.cardShadowFocus.withValues(alpha: .45),
+    blurRadius: MemoriaGeometry.modalPadding * .5,
+    offset: const Offset(0, 2),
+  );
 
   Widget _pdfStatusBanner(ThemeTokens t, String message) {
-    final bool error =
-        _pdfBusy ? false : (widget.pdfError ?? _pdfError) != null;
+    final bool error = _pdfBusy
+        ? false
+        : (widget.pdfError ?? _pdfError) != null;
     return Semantics(
       container: true,
       liveRegion: true,
@@ -367,12 +371,13 @@ class _CalendarModalState extends State<CalendarModal>
           key: const Key('calendar_pdf_status'),
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
           decoration: BoxDecoration(
-            color: error ? t.highlight.withOpacity(.12) : t.entryBg,
-            borderRadius:
-                BorderRadius.circular(MemoriaGeometry.modalRadiusCompact * .5),
+            color: error ? t.highlight.withValues(alpha: .12) : t.entryBg,
+            borderRadius: BorderRadius.circular(
+              MemoriaGeometry.modalRadiusCompact * .5,
+            ),
             border: Border.all(
               color: error
-                  ? t.highlight.withOpacity(.35)
+                  ? t.highlight.withValues(alpha: .35)
                   : t.extras.modalInputBorder,
             ),
             boxShadow: <BoxShadow>[_softShadow(t)],
@@ -411,18 +416,18 @@ class _CalendarModalState extends State<CalendarModal>
   Widget _header(BuildContext context, ThemeTokens t) {
     final TextStyle titleStyle =
         Theme.of(context).textTheme.titleLarge?.copyWith(
-                  color: t.extras.modalText,
-                  fontSize: 17,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.2,
-                ) ??
-            const TextStyle(
-              color: Colors.white,
-              fontFamily: 'Outfit',
-              fontSize: 17,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.2,
-            );
+          color: t.extras.modalText,
+          fontSize: 17,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.2,
+        ) ??
+        const TextStyle(
+          color: Colors.white,
+          fontFamily: 'Outfit',
+          fontSize: 17,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.2,
+        );
     return Container(
       padding: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(
@@ -491,16 +496,16 @@ class _CalendarModalState extends State<CalendarModal>
     final MaterialLocalizations loc = MaterialLocalizations.of(context);
     final TextStyle monthStyle =
         Theme.of(context).textTheme.titleLarge?.copyWith(
-                  color: t.dateText,
-                  fontSize: 18,
-                  fontWeight: FontWeight.w700,
-                ) ??
-            const TextStyle(
-              color: Colors.white,
-              fontFamily: 'Outfit',
-              fontSize: 18,
-              fontWeight: FontWeight.w700,
-            );
+          color: t.dateText,
+          fontSize: 18,
+          fontWeight: FontWeight.w700,
+        ) ??
+        const TextStyle(
+          color: Colors.white,
+          fontFamily: 'Outfit',
+          fontSize: 18,
+          fontWeight: FontWeight.w700,
+        );
 
     return <Widget>[
       Row(
@@ -520,7 +525,8 @@ class _CalendarModalState extends State<CalendarModal>
               child: InkWell(
                 key: const Key('calendar_month_title'),
                 borderRadius: BorderRadius.circular(
-                    MemoriaGeometry.modalRadiusCompact * .5),
+                  MemoriaGeometry.modalRadiusCompact * .5,
+                ),
                 onTap: _openYearPicker,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 6),
@@ -602,12 +608,14 @@ class _CalendarModalState extends State<CalendarModal>
                 widget.entries[key] ?? const <JournalEntry>[];
             final int count = dayEntries.length;
             final bool hasNotes = count > 0;
-            final bool hasPhoto =
-                dayEntries.any((JournalEntry e) => e.image != null);
+            final bool hasPhoto = dayEntries.any(
+              (JournalEntry e) => e.image != null,
+            );
             final bool selected = key == widget.selectedDateKey;
             final bool isToday = date.isAtSameMomentAs(todayMidnight);
             final bool isWeekend = date.weekday >= DateTime.saturday;
-            final bool isFuture = currentMonth &&
+            final bool isFuture =
+                currentMonth &&
                 date.isAfter(todayMidnight) &&
                 !hasNotes &&
                 !isToday;
@@ -658,8 +666,9 @@ class _CalendarModalState extends State<CalendarModal>
     required bool isFuture,
   }) {
     final Color accent = t.highlight;
-    final Color indicatorColor =
-        selected ? _selectedTextColor(t) : t.accentEdge;
+    final Color indicatorColor = selected
+        ? _selectedTextColor(t)
+        : t.accentEdge;
 
     Color background = Colors.transparent;
     Color? borderColor;
@@ -667,38 +676,41 @@ class _CalendarModalState extends State<CalendarModal>
     List<BoxShadow>? shadows;
 
     if (selected) {
-      background = accent.withOpacity(t.id == 'dim' ? .25 : .18);
-      borderColor = t.accentStrong.withOpacity(.9);
+      background = accent.withValues(alpha: t.id == 'dim' ? .25 : .18);
+      borderColor = t.accentStrong.withValues(alpha: .9);
       borderWidth = 1.5;
       shadows = <BoxShadow>[
         _softShadow(t),
         BoxShadow(
-            color: accent.withOpacity(.12), blurRadius: 8, spreadRadius: 2),
+          color: accent.withValues(alpha: .12),
+          blurRadius: 8,
+          spreadRadius: 2,
+        ),
       ];
     } else if (count >= 4) {
-      background = accent.withOpacity(.14);
-      borderColor = accent.withOpacity(.55);
+      background = accent.withValues(alpha: .14);
+      borderColor = accent.withValues(alpha: .55);
       borderWidth = 1.5;
       shadows = <BoxShadow>[
         _softShadow(t),
-        BoxShadow(color: accent.withOpacity(.16), blurRadius: 10),
+        BoxShadow(color: accent.withValues(alpha: .16), blurRadius: 10),
       ];
     } else if (count >= 2) {
-      background = accent.withOpacity(.10);
-      borderColor = accent.withOpacity(.42);
+      background = accent.withValues(alpha: .10);
+      borderColor = accent.withValues(alpha: .42);
       shadows = <BoxShadow>[
         _softShadow(t),
-        BoxShadow(color: accent.withOpacity(.14), blurRadius: 6),
+        BoxShadow(color: accent.withValues(alpha: .14), blurRadius: 6),
       ];
     } else if (hasNotes) {
-      background = accent.withOpacity(.07);
-      borderColor = accent.withOpacity(.30);
+      background = accent.withValues(alpha: .07);
+      borderColor = accent.withValues(alpha: .30);
     } else if (isToday) {
-      background = accent.withOpacity(.06);
-      borderColor = accent.withOpacity(.45);
+      background = accent.withValues(alpha: .06);
+      borderColor = accent.withValues(alpha: .45);
     } else if (isWeekend) {
-      background = accent.withOpacity(.04);
-      borderColor = accent.withOpacity(.16);
+      background = accent.withValues(alpha: .04);
+      borderColor = accent.withValues(alpha: .16);
     }
 
     Color textColor = t.dateText;
@@ -833,14 +845,14 @@ class _CalendarModalState extends State<CalendarModal>
   }
 
   Widget _dot(Key key, double size, Color color, double opacity) => Container(
-        key: key,
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          color: color.withOpacity(opacity),
-          shape: BoxShape.circle,
-        ),
-      );
+    key: key,
+    width: size,
+    height: size,
+    decoration: BoxDecoration(
+      color: color.withValues(alpha: opacity),
+      shape: BoxShape.circle,
+    ),
+  );
 
   /// Seçili gün / gösterge dolgusunun üzerinde kontrastı garanti edilen yazı.
   Color _selectedTextColor(ThemeTokens t) =>
@@ -885,21 +897,24 @@ class _CalendarModalState extends State<CalendarModal>
   }
 
   Widget _pdfFooterButton(ThemeTokens t) {
-    final String label =
-        _pdfBusy ? _s.pdfPreparing : _s.calendarPdfLabel(_shortMonthName);
+    final String label = _pdfBusy
+        ? _s.pdfPreparing
+        : _s.calendarPdfLabel(_shortMonthName);
     return Semantics(
       button: true,
       enabled: !_pdfBusy,
       label: label,
       child: Material(
-        color: t.entryBg.withOpacity(_pdfBusy ? .7 : 1),
-        borderRadius:
-            BorderRadius.circular(MemoriaGeometry.modalRadiusCompact * .6),
+        color: t.entryBg.withValues(alpha: _pdfBusy ? .7 : 1),
+        borderRadius: BorderRadius.circular(
+          MemoriaGeometry.modalRadiusCompact * .6,
+        ),
         elevation: 0,
         child: InkWell(
           key: const Key('calendar_pdf_export'),
-          borderRadius:
-              BorderRadius.circular(MemoriaGeometry.modalRadiusCompact * .6),
+          borderRadius: BorderRadius.circular(
+            MemoriaGeometry.modalRadiusCompact * .6,
+          ),
           onTap: _pdfBusy ? null : _handleExportPdf,
           child: Container(
             constraints: const BoxConstraints(
@@ -908,7 +923,8 @@ class _CalendarModalState extends State<CalendarModal>
             padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(
-                  MemoriaGeometry.modalRadiusCompact * .6),
+                MemoriaGeometry.modalRadiusCompact * .6,
+              ),
               border: Border.all(color: t.extras.cardHeaderBorder),
             ),
             child: Row(
@@ -1021,7 +1037,8 @@ class _CalendarModalState extends State<CalendarModal>
               final Color background = selected
                   ? t.accentSoft
                   : (current ? t.entryBg : Colors.transparent);
-              final String label = '$year'
+              final String label =
+                  '$year'
                   '${current ? ', ${_s.calendarCurrentYear}' : ''}'
                   '${selected ? ', ${_s.calendarSelected}' : ''}';
               return Semantics(
@@ -1046,7 +1063,7 @@ class _CalendarModalState extends State<CalendarModal>
                       boxShadow: selected
                           ? <BoxShadow>[
                               BoxShadow(
-                                color: t.highlight.withOpacity(.12),
+                                color: t.highlight.withValues(alpha: .12),
                                 blurRadius: 6,
                                 spreadRadius: 2,
                               ),
@@ -1064,8 +1081,9 @@ class _CalendarModalState extends State<CalendarModal>
                         child: Text(
                           '$year',
                           style: TextStyle(
-                            color:
-                                selected ? t.accentStrong : t.extras.modalText,
+                            color: selected
+                                ? t.accentStrong
+                                : t.extras.modalText,
                             fontFamily: 'Outfit',
                             fontSize: 14,
                             fontWeight: selected
@@ -1109,7 +1127,8 @@ class _CalendarModalState extends State<CalendarModal>
     required VoidCallback onPressed,
     String? label,
   }) {
-    final String tooltip = label ??
+    final String tooltip =
+        label ??
         (key == const Key('calendar_prev_month') ||
                 key == const Key('calendar_prev_decade')
             ? MaterialLocalizations.of(context).previousPageTooltip
@@ -1145,12 +1164,14 @@ class _CalendarModalState extends State<CalendarModal>
       label: label,
       child: Material(
         color: t.entryBg,
-        borderRadius:
-            BorderRadius.circular(MemoriaGeometry.modalRadiusCompact * .6),
+        borderRadius: BorderRadius.circular(
+          MemoriaGeometry.modalRadiusCompact * .6,
+        ),
         child: InkWell(
           key: key,
-          borderRadius:
-              BorderRadius.circular(MemoriaGeometry.modalRadiusCompact * .6),
+          borderRadius: BorderRadius.circular(
+            MemoriaGeometry.modalRadiusCompact * .6,
+          ),
           onTap: onPressed,
           child: Container(
             constraints: const BoxConstraints(
@@ -1159,7 +1180,8 @@ class _CalendarModalState extends State<CalendarModal>
             padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(
-                  MemoriaGeometry.modalRadiusCompact * .6),
+                MemoriaGeometry.modalRadiusCompact * .6,
+              ),
               border: Border.all(color: t.extras.cardHeaderBorder),
             ),
             child: Row(

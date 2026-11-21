@@ -20,11 +20,11 @@ class DayRecord {
   });
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-        'version': version,
-        'provider': provider,
-        'iv': iv,
-        'data': data,
-      };
+    'version': version,
+    'provider': provider,
+    'iv': iv,
+    'data': data,
+  };
 
   factory DayRecord.fromJson(String dateKey, Map<String, dynamic> json) {
     return DayRecord(
@@ -36,12 +36,8 @@ class DayRecord {
     );
   }
 
-  SealedDay get sealed => SealedDay(
-        version: version,
-        provider: provider,
-        iv: iv,
-        data: data,
-      );
+  SealedDay get sealed =>
+      SealedDay(version: version, provider: provider, iv: iv, data: data);
 
   static DayRecord fromSealed(String dateKey, SealedDay sealed) {
     return DayRecord(

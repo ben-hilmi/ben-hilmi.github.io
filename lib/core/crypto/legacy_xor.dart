@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import '../constants/crypto_constants.dart';
 
-// Legacy v120 compatibility fixture — no production callers.
+// Read-only legacy migration compatibility; never used for new journal writes.
 
 /// v120'den önceki `diary_local_entries` katmanı: XOR + base64.
 /// Anahtar sabittir: `local_diary_user` (`cryptoUtils.js`).

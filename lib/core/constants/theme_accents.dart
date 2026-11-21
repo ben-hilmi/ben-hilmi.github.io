@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Vite `themeAccents.js` + `colorMath.js` birebir Dart portu.
 ///
@@ -39,10 +39,13 @@ class ThemeAccents {
   }
 
   /// Vite `accentAlpha(theme, alpha, role)`.
-  static Color accentAlpha(String theme, double alpha,
-      {String role = 'color'}) {
+  static Color accentAlpha(
+    String theme,
+    double alpha, {
+    String role = 'color',
+  }) {
     final Color base = accentColor(theme, role: role);
-    return base.withOpacity(alpha.clamp(0, 1));
+    return base.withValues(alpha: alpha.clamp(0, 1));
   }
 
   /// Vite `accentForeground(theme)`.
@@ -94,8 +97,9 @@ class ThemeAccents {
       return best;
     }
 
-    final Color color =
-        minimum(white, start, end) >= minimum(dark, start, end) ? white : dark;
+    final Color color = minimum(white, start, end) >= minimum(dark, start, end)
+        ? white
+        : dark;
     final Color target = color == white ? const Color(0xFF000000) : white;
 
     Color first = start;
@@ -105,8 +109,11 @@ class ThemeAccents {
       last = mixColors(end, target, 1 - step / 100);
       if (minimum(color, first, last) >= 4.5) break;
     }
-    final AccessibleAccentFill result =
-        AccessibleAccentFill(color: color, start: first, end: last);
+    final AccessibleAccentFill result = AccessibleAccentFill(
+      color: color,
+      start: first,
+      end: last,
+    );
     _accessibleFillCache[key] = result;
     return result;
   }
@@ -140,8 +147,10 @@ class AccessibleAccentFill {
   final Color end;
 }
 
-final RegExp _hexColorPattern =
-    RegExp(r'^#([\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$', caseSensitive: false);
+final RegExp _hexColorPattern = RegExp(
+  r'^#([\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$',
+  caseSensitive: false,
+);
 
 final RegExp _rgbColorPattern = RegExp(
   r'^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)$',
@@ -188,16 +197,16 @@ double _clamp01(double value) => value.clamp(0, 1);
 /// Vite `mixColors(first, second, weight)`.
 Color mixColors(Color first, Color second, double weight) {
   final List<double> a = <double>[
-    first.red.toDouble(),
-    first.green.toDouble(),
-    first.blue.toDouble(),
-    first.alpha / 255,
+    (first.r * 255.0).round().clamp(0, 255).toDouble(),
+    (first.g * 255.0).round().clamp(0, 255).toDouble(),
+    (first.b * 255.0).round().clamp(0, 255).toDouble(),
+    (first.a * 255.0).round().clamp(0, 255) / 255,
   ];
   final List<double> b = <double>[
-    second.red.toDouble(),
-    second.green.toDouble(),
-    second.blue.toDouble(),
-    second.alpha / 255,
+    (second.r * 255.0).round().clamp(0, 255).toDouble(),
+    (second.g * 255.0).round().clamp(0, 255).toDouble(),
+    (second.b * 255.0).round().clamp(0, 255).toDouble(),
+    (second.a * 255.0).round().clamp(0, 255) / 255,
   ];
   final double w = _clamp01(weight);
   final double alpha = a[3] * w + b[3] * (1 - w);
@@ -216,15 +225,16 @@ Color mixColors(Color first, Color second, double weight) {
 /// Vite `contrastRatio(first, second)`.
 double contrastRatio(Color first, Color second) {
   double lum(Color c) {
-    final List<double> parts = <double>[
-      c.red / 255,
-      c.green / 255,
-      c.blue / 255,
-    ].map((double x) {
-      return x <= .04045
-          ? x / 12.92
-          : math.pow((x + .055) / 1.055, 2.4).toDouble();
-    }).toList();
+    final List<double> parts =
+        <double>[
+          (c.r * 255.0).round().clamp(0, 255) / 255,
+          (c.g * 255.0).round().clamp(0, 255) / 255,
+          (c.b * 255.0).round().clamp(0, 255) / 255,
+        ].map((double x) {
+          return x <= .04045
+              ? x / 12.92
+              : math.pow((x + .055) / 1.055, 2.4).toDouble();
+        }).toList();
     return parts[0] * .2126 + parts[1] * .7152 + parts[2] * .0722;
   }
 

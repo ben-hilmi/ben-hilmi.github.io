@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/constants/theme_extras.dart';
 import '../../core/constants/theme_tokens.dart';
@@ -55,7 +55,8 @@ class _MemoriaBlobsState extends State<MemoriaBlobs>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final bool enabled = MemoriaBlobs.animationsEnabled &&
+    final bool enabled =
+        MemoriaBlobs.animationsEnabled &&
         !(MediaQuery.maybeDisableAnimationsOf(context) ?? false);
     _syncAnimations(enabled);
   }
@@ -64,8 +65,9 @@ class _MemoriaBlobsState extends State<MemoriaBlobs>
     _animating = enabled;
     // Yalnızca gerçekten bir `_BlobLayer` kullanan kontrolcüler döner;
     // `extras.blobN == null` olan temalarda boş kontrolcüler çalışmaz.
-    final Set<AnimationController> active =
-        _layers().map((_BlobLayer layer) => layer.controller).toSet();
+    final Set<AnimationController> active = _layers()
+        .map((_BlobLayer layer) => layer.controller)
+        .toSet();
     for (final AnimationController controller in <AnimationController>[
       _c1,
       _c2,
@@ -193,11 +195,11 @@ _BlobColors _midnightColors(int hour) {
     ];
   }
   Color to(double r, double g, double b, double a) => Color.fromRGBO(
-        r.round(),
-        g.round(),
-        b.round(),
-        double.parse((a * 0.6).toStringAsFixed(3)),
-      );
+    r.round(),
+    g.round(),
+    b.round(),
+    double.parse((a * 0.6).toStringAsFixed(3)),
+  );
   return _BlobColors(
     to(base[0][0], base[0][1], base[0][2], base[0][3]),
     to(base[1][0], base[1][1], base[1][2], base[1][3]),
@@ -259,9 +261,9 @@ class _BlobLayer extends StatelessWidget {
     required this.controller,
     required BlobSpec spec,
     required this.keyframes,
-  })  : center = Alignment(spec.center.dx * 2 - 1, spec.center.dy * 2 - 1),
-        radius = spec.radiusFraction,
-        color = spec.color;
+  }) : center = Alignment(spec.center.dx * 2 - 1, spec.center.dy * 2 - 1),
+       radius = spec.radiusFraction,
+       color = spec.color;
 
   final AnimationController controller;
   final Alignment center;
@@ -276,8 +278,8 @@ class _BlobLayer extends StatelessWidget {
       builder: (BuildContext context, _) {
         final _KeyStop s = _sample(controller.value);
         final Matrix4 matrix = Matrix4.identity()
-          ..translate(s.dx, s.dy)
-          ..scale(s.scale, s.scale)
+          ..translateByDouble(s.dx, s.dy, 0, 1)
+          ..scaleByDouble(s.scale, s.scale, 1.0, 1.0)
           ..rotateZ(s.rotateDeg * math.pi / 180);
         return Transform(
           alignment: Alignment.center,

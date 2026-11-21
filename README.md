@@ -12,45 +12,40 @@ React 19 + Capacitor 8 + Vite 8 (v120) uygulamasının Flutter karşılığı.
 | Yedek biçimi | Düz JSON — `memoria-full v1`, `memoria v2` (şifreli değil) |
 | PIN | PBKDF2-HMAC-SHA256, 210.000 iterasyon, 16 bayt salt, 256-bit |
 | Gün şifresi | AES-256-GCM, AAD = UTF8(`dateKey`) |
-| Tema / dil | 6 tema (2 premium) / 6 dil (tr, en, de, ja, ko, zh) |
+| Tema / dil | 6 tema (2 premium) / 7 dil (tr, en, de, ja, ko, zh, pt) |
 
 ## Legacy migrasyon (v120 → Flutter)
 
-İlk açılışta `LegacyMigrationScreen`, eski Capacitor uygulamasının
-`http://localhost` origin'indeki `MemoriaJournalDB` v2 verisini tek seferlik
-okur ve mevcut `LegacyMigrationService` üzerinden SQLite `days` tablosuna
-aktarır. `web` günleri JS `browser_key` ile, `android` günleri eski Keystore
-alias'ı `memoria_journal_v2` ile çözülür; XOR günleri ve PIN hash'i de taşınır.
-Eski veri silinmez. Erişim hatasında bayrak yazılmaz; kullanıcıya JSON yedeği
-içe aktarma yolu sunulur.
+İlk açılışta HTTPS ve HTTP localhost kaynakları okunur; notlar, PIN,
+tercihler, ödül süreleri ve satın alma önbelleği aktarılır. Kaynak depolar
+silinmez; yarım aktarım şifreli commit günlüğüyle devam eder. Geçiş hatasında
+uygulama boş defterle açılmaz. Ayrıntılar docs/PARITY_CONTRACT.md §12'dedir.
 
-> Gerçek v120 cihazında internal testing ile doğrulanmadan Play'e yayınlama.
+## Geliştirme ortamı — yeni kaynak gereksinimi
 
-## Geliştirme ortamı
+Yerel ve CI sürümü Flutter 3.38.9 / Dart 3.10.8 / JDK 17.
+AGP 8.13.2, Gradle 8.13, Kotlin 2.3.20, compile/target API36, min API24.
+in_app_purchase 3.3.0 + Android uygulaması 0.5.0, Billing 8.0.0 kullanır.
+Android sürümü pubspec.yaml içindeki 12.1.0+121 değerinden gelir.
 
-Flutter 3.24.5 / Dart 3.5.4. Android derlemesi **JDK 17** gerektirir
-(sistemde yalnızca JDK 25 varsa Gradle 8.3 `Unsupported class file major
-version 69` hatası verir):
-
-```powershell
-flutter config --jdk-dir="C:\Users\benhi\AppData\Local\Temp\opencode\jdk17\jdk-17.0.21+9"
-$env:JAVA_HOME = "C:\Users\benhi\AppData\Local\Temp\opencode\jdk17\jdk-17.0.21+9"
-flutter build apk --release
-```
-
-> Geçici JDK yolu kalıcı bir JDK 17 kurulumuyla değiştirilmelidir (bkz.
-> `RELEASE_CHECKLIST.md`).
+Bağımlılıklar yeni SDK ile çözüldü ve pubspec.lock güncellendi. Android Studio
+için yerel SDK yolu android/local.properties içindedir. Android hazırlığı
+sırasında Windows eklenti symlink adımını atlamak için PowerShell oturumunda
+`$env:FLUTTER_WINDOWS = 'false'` kullanılabilir. Windows masaüstü hedefi
+Windows Geliştirici Modu gerektirir. Android derlemesi için Android API 36,
+NDK 28.2.13676358 ve CMake 3.22.1 kullanılır.
 
 ## Doğrulama
 
 ```powershell
-flutter analyze
-flutter test                      # 304 test
+flutter analyze --no-fatal-infos
+flutter test
 flutter test test/golden          # 6 tema + kart + composer + çöküş ekranı
 ```
 
-Golden PNG'ler Flutter 3.24.5 / Windows ortamında üretilmiştir. Farklı
-platformda `flutter test --update-goldens test/golden` ile yenileyin.
+Golden PNG'ler Flutter 3.38.9 ile doğrulanan Flutter ekranlarını izler.
+Cihazda görünüm veya font değişirse golden dosyalarını güncellemeden önce
+v120 referansıyla karşılaştırın.
 
 ## Yayın
 

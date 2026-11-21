@@ -5,6 +5,7 @@ import android.util.Base64
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import io.flutter.plugin.common.StandardMethodCodec
 import java.io.File
 import java.nio.charset.StandardCharsets
 import java.security.KeyStore
@@ -25,7 +26,8 @@ object LegacyKeystoreChannel {
     private const val METHOD_HAS_WEBVIEW_DATA = "hasLegacyWebViewData"
 
     fun register(engine: FlutterEngine, context: Context) {
-        MethodChannel(engine.dartExecutor.binaryMessenger, CHANNEL)
+        val messenger = engine.dartExecutor.binaryMessenger
+        MethodChannel(messenger, CHANNEL, StandardMethodCodec.INSTANCE, messenger.makeBackgroundTaskQueue())
             .setMethodCallHandler { call, result -> handle(call, result, context) }
     }
 

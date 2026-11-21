@@ -31,8 +31,9 @@ void main() {
     expect(await repository.verifyPin('1234'), isTrue);
     expect(await repository.verifyPin('4321'), isFalse);
 
-    final String? stored =
-        await preferences.read(CryptoConstants.pinHashStorageKey);
+    final String? stored = await preferences.read(
+      CryptoConstants.pinHashStorageKey,
+    );
     expect(stored, startsWith('pbkdf2:'));
   });
 
@@ -53,8 +54,9 @@ void main() {
   test('eski düz metin PIN ilk doğrulamada PBKDF2 ye yükseltilir', () async {
     await preferences.write(CryptoConstants.pinHashStorageKey, '1234');
     expect(await repository.verifyPin('1234'), isTrue);
-    final String? stored =
-        await preferences.read(CryptoConstants.pinHashStorageKey);
+    final String? stored = await preferences.read(
+      CryptoConstants.pinHashStorageKey,
+    );
     expect(stored, startsWith('pbkdf2:'));
   });
 
@@ -71,33 +73,21 @@ void main() {
     await repository.initialize();
 
     repository.markBackgrounded();
-    expect(
-      await repository.shouldLockOnResume(lockEnabled: true),
-      isFalse,
-    );
+    expect(await repository.shouldLockOnResume(lockEnabled: true), isFalse);
     now = now.add(const Duration(minutes: 2));
-    expect(
-      await repository.shouldLockOnResume(lockEnabled: true),
-      isTrue,
-    );
+    expect(await repository.shouldLockOnResume(lockEnabled: true), isTrue);
   });
 
   test('kilit kapalıyken arka plandan dönüş kilit açmaz', () async {
     await repository.initialize();
     repository.markBackgrounded();
-    expect(
-      await repository.shouldLockOnResume(lockEnabled: false),
-      isFalse,
-    );
+    expect(await repository.shouldLockOnResume(lockEnabled: false), isFalse);
   });
 
   test('PIN olmadan device modu arka plandan dönüşte kilitlenir', () async {
     await repository.initialize();
     repository.markBackgrounded();
-    expect(
-      await repository.shouldLockOnResume(lockEnabled: true),
-      isTrue,
-    );
+    expect(await repository.shouldLockOnResume(lockEnabled: true), isTrue);
   });
 
   test('PIN kaldırılınca kilit kayıtları temizlenir', () async {

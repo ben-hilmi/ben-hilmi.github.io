@@ -8,17 +8,15 @@ abstract interface class BiometricAuthenticator {
 
 class LocalAuthBiometricAuthenticator implements BiometricAuthenticator {
   LocalAuthBiometricAuthenticator({LocalAuthentication? auth})
-      : _auth = auth ?? LocalAuthentication();
+    : _auth = auth ?? LocalAuthentication();
 
   final LocalAuthentication _auth;
 
   @override
   Future<bool> isAvailable() async {
     try {
-      if (!await _auth.canCheckBiometrics || !await _auth.isDeviceSupported()) {
-        return false;
-      }
-      return (await _auth.getAvailableBiometrics()).isNotEmpty;
+      // Match v120: Android verifies its PIN/pattern/password as well as biometrics.
+      return await _auth.isDeviceSupported();
     } on Exception {
       return false;
     }
@@ -29,10 +27,8 @@ class LocalAuthBiometricAuthenticator implements BiometricAuthenticator {
     try {
       return await _auth.authenticate(
         localizedReason: localizedReason,
-        options: const AuthenticationOptions(
-          biometricOnly: true,
-          stickyAuth: true,
-        ),
+        biometricOnly: false,
+        persistAcrossBackgrounding: true,
       );
     } on Exception {
       return false;

@@ -57,7 +57,7 @@ class LegacyMigrationStep implements MigrationStep {
   /// Mevcut servis kendi bayrağını (`prefMigratedV3`) yönetir; registry
   /// bayrağı yalnızca gözlemlenebilirlik içindir.
   @override
-  String get flagKey => AppConstants.prefMigratedV3;
+  String get flagKey => AppConstants.prefLegacyMigrationComplete;
 
   @override
   Future<MigrationResult> run() => service.run();
@@ -70,17 +70,14 @@ MigrationRegistry createDefaultMigrationRegistry({
   required DayStore dayStore,
   required KeyManager keyManager,
 }) {
-  return MigrationRegistry(
-    preferences,
-    <MigrationStep>[
-      LegacyMigrationStep(
-        LegacyMigrationService(
-          bridge: bridge,
-          preferences: preferences,
-          dayStore: dayStore,
-          keyManager: keyManager,
-        ),
+  return MigrationRegistry(preferences, <MigrationStep>[
+    LegacyMigrationStep(
+      LegacyMigrationService(
+        bridge: bridge,
+        preferences: preferences,
+        dayStore: dayStore,
+        keyManager: keyManager,
       ),
-    ],
-  );
+    ),
+  ]);
 }

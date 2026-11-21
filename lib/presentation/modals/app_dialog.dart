@@ -1,11 +1,12 @@
 import 'dart:ui' show ImageFilter;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/constants/memoria_geometry.dart';
 import '../../core/constants/theme_extras.dart';
 import '../../core/constants/theme_tokens.dart';
 import '../../core/utils/motion.dart';
+import '../../core/utils/presentation_preferences.dart';
 
 /// Vite `useDialog()` + ortak modal panelinin Flutter karşılığı.
 ///
@@ -24,7 +25,8 @@ Future<T?> showMemoriaDialog<T>({
   AlignmentGeometry alignment = Alignment.topCenter,
 }) {
   final ThemeExtras extras = tokens.extras;
-  final String label = semanticLabel ??
+  final String label =
+      semanticLabel ??
       MaterialLocalizations.of(context).modalBarrierDismissLabel;
 
   return showGeneralDialog<T>(
@@ -33,53 +35,71 @@ Future<T?> showMemoriaDialog<T>({
     barrierLabel: label,
     barrierColor: extras.modalOverlay,
     transitionDuration: motionDuration(context, MemoriaGeometry.modalIn),
-    pageBuilder: (BuildContext context, Animation<double> animation,
-        Animation<double> secondaryAnimation) {
-      final Animation<double> curved = CurvedAnimation(
-        parent: animation,
-        curve: motionCurve(context, smoothOutCurve),
-        reverseCurve: motionCurve(context, Curves.easeIn),
-      );
-      final double horizontalInset = MediaQuery.paddingOf(context).horizontal +
-          MemoriaGeometry.modalPadding;
+    pageBuilder:
+        (
+          BuildContext context,
+          Animation<double> animation,
+          Animation<double> secondaryAnimation,
+        ) {
+          final Animation<double> curved = CurvedAnimation(
+            parent: animation,
+            curve: motionCurve(context, smoothOutCurve),
+            reverseCurve: motionCurve(context, Curves.easeIn),
+          );
+          final double horizontalInset =
+              MediaQuery.paddingOf(context).horizontal +
+              MemoriaGeometry.modalPadding;
 
-      return BackdropFilter(
-        filter: ImageFilter.blur(
-            sigmaX: MemoriaGeometry.modalScrimBlur,
-            sigmaY: MemoriaGeometry.modalScrimBlur),
-        child: Material(
-          color: Colors.transparent,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            // Vite modalOverlayLayout: arka plana dokunmak diyaloğu kapatır.
-            // Şeffaf Material, ModalBarrier üzerine dokunmayı engellediği için
-            // açıkça yakalanır.
-            onTap:
-                barrierDismissible ? () => Navigator.of(context).pop() : null,
-            child: FadeTransition(
-              opacity: curved,
-              child: _ModalEntrance(
-                animation: curved,
-                child: Semantics(
-                  container: true,
-                  label: label,
-                  child: Align(
-                    alignment: alignment,
-                    child: SingleChildScrollView(
-                      padding: EdgeInsets.fromLTRB(
-                        horizontalInset,
-                        MediaQuery.paddingOf(context).top + 20,
-                        horizontalInset,
-                        MediaQuery.viewInsetsOf(context).bottom +
-                            MemoriaGeometry.modalPadding,
-                      ),
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(maxWidth: maxWidth),
-                        child: GestureDetector(
-                          onTap: () {}, // panel içi dokunuşlar kapatmaz
-                          child: _MemoriaPanel(
-                            tokens: tokens,
-                            child: Builder(builder: builder),
+          return BackdropFilter(
+            filter: ImageFilter.blur(
+              sigmaX: MemoriaGeometry.modalScrimBlur,
+              sigmaY: MemoriaGeometry.modalScrimBlur,
+            ),
+            child: Material(
+              color: Colors.transparent,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                // Vite modalOverlayLayout: arka plana dokunmak diyaloğu kapatır.
+                // Şeffaf Material, ModalBarrier üzerine dokunmayı engellediği için
+                // açıkça yakalanır.
+                onTap: barrierDismissible
+                    ? () => Navigator.of(context).pop()
+                    : null,
+                child: FadeTransition(
+                  opacity: curved,
+                  child: _ModalEntrance(
+                    animation: curved,
+                    child: Semantics(
+                      container: true,
+                      label: label,
+                      child: Align(
+                        alignment: alignment,
+                        child: SingleChildScrollView(
+                          padding: EdgeInsets.fromLTRB(
+                            horizontalInset,
+                            MediaQuery.paddingOf(context).top + 20,
+                            horizontalInset,
+                            MediaQuery.viewInsetsOf(context).bottom +
+                                MemoriaGeometry.modalPadding,
+                          ),
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(maxWidth: maxWidth),
+                            child: GestureDetector(
+                              onTap: () {}, // panel içi dokunuşlar kapatmaz
+                              child: ValueListenableBuilder<ThemeTokens?>(
+                                valueListenable:
+                                    PresentationPreferences.themePreview,
+                                builder:
+                                    (
+                                      BuildContext context,
+                                      ThemeTokens? preview,
+                                      Widget? child,
+                                    ) => _MemoriaPanel(
+                                      tokens: preview ?? tokens,
+                                      child: Builder(builder: builder),
+                                    ),
+                              ),
+                            ),
                           ),
                         ),
                       ),
@@ -88,10 +108,8 @@ Future<T?> showMemoriaDialog<T>({
                 ),
               ),
             ),
-          ),
-        ),
-      );
-    },
+          );
+        },
   );
 }
 
@@ -116,20 +134,16 @@ Future<T?> showMemoriaBottomSheet<T>({
     backgroundColor: tokens.modalBg,
     barrierColor: tokens.extras.modalOverlay,
     constraints: BoxConstraints(
-      maxHeight: MediaQuery.sizeOf(context).height *
+      maxHeight:
+          MediaQuery.sizeOf(context).height *
           MemoriaGeometry.sheetMaxHeightFraction,
     ),
     builder: (BuildContext context) => Padding(
-      padding: EdgeInsets.only(
-        bottom: MediaQuery.viewInsetsOf(context).bottom,
-      ),
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: Semantics(
         container: true,
         label: semanticLabel,
-        child: SafeArea(
-          top: false,
-          child: Builder(builder: builder),
-        ),
+        child: SafeArea(top: false, child: Builder(builder: builder)),
       ),
     ),
   );
@@ -186,25 +200,12 @@ class _MemoriaPanel extends StatelessWidget {
       ),
       child: DefaultTextStyle(
         style: Theme.of(context).textTheme.bodyMedium!.copyWith(
-              color: extras.modalText,
-              fontFamily: 'Outfit',
-            ),
+          color: extras.modalText,
+          fontFamily: 'Outfit',
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Center(
-              child: Container(
-                width: 36,
-                height: 4,
-                margin: const EdgeInsets.only(bottom: 10),
-                decoration: BoxDecoration(
-                  color: extras.modalHandle,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ),
-            child,
-          ],
+          children: <Widget>[child],
         ),
       ),
     );

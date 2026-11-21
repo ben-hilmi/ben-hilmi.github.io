@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/constants/memoria_geometry.dart';
 import '../../core/constants/theme_tokens.dart';
@@ -49,7 +49,7 @@ class TimelineView extends StatelessWidget {
     return ListView.separated(
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
       itemCount: keys.length,
-      separatorBuilder: (_, __) => const SizedBox(height: 12),
+      separatorBuilder: (_, _) => const SizedBox(height: 12),
       itemBuilder: (BuildContext context, int index) {
         final String key = descending.elementAt(index);
         final List<JournalEntry> list = entries[key] ?? <JournalEntry>[];
@@ -87,7 +87,7 @@ class TimelineView extends StatelessWidget {
                   ),
                   boxShadow: <BoxShadow>[
                     BoxShadow(
-                      color: tokens.cardShadow.withOpacity(.35),
+                      color: tokens.cardShadow.withValues(alpha: .35),
                       blurRadius: 10,
                       offset: const Offset(0, 3),
                     ),
@@ -119,7 +119,9 @@ class TimelineView extends StatelessWidget {
                       ],
                     ),
                     const SizedBox(height: 8),
-                    ...list.take(3).map(
+                    ...list
+                        .take(3)
+                        .map(
                           (JournalEntry entry) => Padding(
                             padding: const EdgeInsets.only(top: 4),
                             child: Text(
@@ -144,3 +146,4 @@ class TimelineView extends StatelessWidget {
     );
   }
 }
+

@@ -11,12 +11,23 @@ import 'package:memoria_flutter/domain/services/pdf_export_service.dart';
 
 void main() {
   test('çeviri satırı sırası sabit ve AppStrings ile uyumlu', () {
-    expect(AppLocale.languages,
-        <String>['tr', 'en', 'de', 'ja', 'ko', 'zh', 'pt']);
+    expect(AppLocale.languages, <String>[
+      'tr',
+      'en',
+      'de',
+      'ja',
+      'ko',
+      'zh',
+      'pt',
+    ]);
     expect(
-        AppLocale.languages.toSet(), AppConstants.supportedLanguages.toSet());
-    expect(const LocaleRow('k', 'a', 'b', 'c', 'd', 'e', 'f', 'g').values,
-        <String>['a', 'b', 'c', 'd', 'e', 'f', 'g']);
+      AppLocale.languages.toSet(),
+      AppConstants.supportedLanguages.toSet(),
+    );
+    expect(
+      const LocaleRow('k', 'a', 'b', 'c', 'd', 'e', 'f', 'g').values,
+      <String>['a', 'b', 'c', 'd', 'e', 'f', 'g'],
+    );
 
     // pt/ja/ko/zh kayması, AppConstants.supportedLanguages sırası yanlış
     // kullanıldığında ortaya çıkar; bu yüzden satır indisi ayrıdır.

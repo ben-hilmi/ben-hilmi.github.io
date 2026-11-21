@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:memoria_flutter/core/constants/theme_tokens.dart';
@@ -35,8 +35,10 @@ void main() {
     return entries;
   }
 
-  Widget buildTimeline(JournalEntries entries,
-      {required ValueChanged<String> onSelected}) {
+  Widget buildTimeline(
+    JournalEntries entries, {
+    required ValueChanged<String> onSelected,
+  }) {
     return MaterialApp(
       home: Scaffold(
         body: TimelineView(
@@ -50,8 +52,9 @@ void main() {
     );
   }
 
-  testWidgets('500 günlük veride yalnızca görünür günler widget ağacında',
-      (WidgetTester tester) async {
+  testWidgets('500 günlük veride yalnızca görünür günler widget ağacında', (
+    WidgetTester tester,
+  ) async {
     tester.view.physicalSize = const Size(400, 800);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(() {
@@ -59,22 +62,25 @@ void main() {
       tester.view.resetDevicePixelRatio();
     });
 
-    await tester.pumpWidget(buildTimeline(
-      buildLargeJournal(),
-      onSelected: (_) {},
-    ));
+    await tester.pumpWidget(
+      buildTimeline(buildLargeJournal(), onSelected: (_) {}),
+    );
     await tester.pumpAndSettle();
 
     final int builtDays = _timelineDayCount(tester);
 
     // Tembel kurulum: 500 günün tamamı değil, ekrana sığan ~10-20 gün.
-    expect(builtDays, lessThan(60),
-        reason: 'Tüm günler tek seferde kuruluyor — kaydırmada jank riski');
+    expect(
+      builtDays,
+      lessThan(60),
+      reason: 'Tüm günler tek seferde kuruluyor — kaydırmada jank riski',
+    );
     expect(builtDays, greaterThan(0));
   });
 
-  testWidgets('kaydırmada widget sayısı sınırlı kalır (birikim yok)',
-      (WidgetTester tester) async {
+  testWidgets('kaydırmada widget sayısı sınırlı kalır (birikim yok)', (
+    WidgetTester tester,
+  ) async {
     tester.view.physicalSize = const Size(400, 800);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(() {
@@ -82,32 +88,35 @@ void main() {
       tester.view.resetDevicePixelRatio();
     });
 
-    await tester.pumpWidget(buildTimeline(
-      buildLargeJournal(),
-      onSelected: (_) {},
-    ));
+    await tester.pumpWidget(
+      buildTimeline(buildLargeJournal(), onSelected: (_) {}),
+    );
     await tester.pumpAndSettle();
 
     final int initial = _timelineDayCount(tester);
 
     // Birkaç sayfa aşağı kaydır.
     for (int page = 0; page < 8; page++) {
-      await tester.drag(
-        find.byType(ListView),
-        const Offset(0, -1200),
-      );
+      await tester.drag(find.byType(ListView), const Offset(0, -1200));
       await tester.pumpAndSettle();
     }
 
     final int afterScroll = _timelineDayCount(tester);
-    expect(afterScroll, lessThan(60),
-        reason: 'Kaydırma sonrası widget ağacı şişti');
-    expect(afterScroll, lessThan(initial * 3 + 20),
-        reason: 'Kaydırmada eski günler disposed edilmiyor');
+    expect(
+      afterScroll,
+      lessThan(60),
+      reason: 'Kaydırma sonrası widget ağacı şişti',
+    );
+    expect(
+      afterScroll,
+      lessThan(initial * 3 + 20),
+      reason: 'Kaydırmada eski günler disposed edilmiyor',
+    );
   });
 
-  testWidgets('gün başına en fazla 3 not önizlemesi (sınırlı iş yükü)',
-      (WidgetTester tester) async {
+  testWidgets('gün başına en fazla 3 not önizlemesi (sınırlı iş yükü)', (
+    WidgetTester tester,
+  ) async {
     tester.view.physicalSize = const Size(400, 800);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(() {
@@ -115,10 +124,9 @@ void main() {
       tester.view.resetDevicePixelRatio();
     });
 
-    await tester.pumpWidget(buildTimeline(
-      buildLargeJournal(),
-      onSelected: (_) {},
-    ));
+    await tester.pumpWidget(
+      buildTimeline(buildLargeJournal(), onSelected: (_) {}),
+    );
     await tester.pumpAndSettle();
 
     final Finder dayFinder = find.byKey(

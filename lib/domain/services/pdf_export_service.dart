@@ -1,7 +1,7 @@
 import 'dart:convert';
-import 'dart:typed_data';
 
-import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show MethodChannel, rootBundle;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
@@ -66,7 +66,8 @@ class PdfExportRequest {
   String get _code => AppLocale.canonical(language);
 
   /// Vite `_(new Date)` dosya damgası: `yyyyMMdd`.
-  String get dateStamp => '${today.year.toString().padLeft(4, '0')}'
+  String get dateStamp =>
+      '${today.year.toString().padLeft(4, '0')}'
       '${today.month.toString().padLeft(2, '0')}'
       '${today.day.toString().padLeft(2, '0')}';
 
@@ -75,14 +76,14 @@ class PdfExportRequest {
 
   /// Yayımlanan uygulamadaki `Backup Notes · <locale date>` başlığı.
   String get backupNotesLabel => switch (_code) {
-        'tr' => 'Yedek Notlar · $_localeDate',
-        'de' => 'Notizen sichern · $_localeDate',
-        'ja' => 'バックアップノート · $_localeDate',
-        'ko' => '백업 노트 · $_localeDate',
-        'zh' => '备份笔记 · $_localeDate',
-        'pt' => 'Notas de backup · $_localeDate',
-        _ => 'Backup Notes · $_localeDate',
-      };
+    'tr' => 'Yedek Notlar · $_localeDate',
+    'de' => 'Notizen sichern · $_localeDate',
+    'ja' => 'バックアップノート · $_localeDate',
+    'ko' => '백업 노트 · $_localeDate',
+    'zh' => '备份笔记 · $_localeDate',
+    'pt' => 'Notas de backup · $_localeDate',
+    _ => 'Backup Notes · $_localeDate',
+  };
 
   String get _localeDate {
     final String day = today.day.toString().padLeft(2, '0');
@@ -96,19 +97,19 @@ class PdfExportRequest {
   }
 
   String get _monthName => const <String>[
-        'Jan',
-        'Feb',
-        'Mar',
-        'Apr',
-        'May',
-        'Jun',
-        'Jul',
-        'Aug',
-        'Sep',
-        'Oct',
-        'Nov',
-        'Dec',
-      ][today.month - 1];
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ][today.month - 1];
 
   /// PDF gün başlığı — Vite `formatEntryDate` ile aynı dil kuralları.
   String dayHeading(String dateKey) {
@@ -137,8 +138,18 @@ class PrintingPdfSharing implements PdfSharing {
   const PrintingPdfSharing();
 
   @override
-  Future<bool> share(Uint8List bytes, String fileName) =>
-      Printing.sharePdf(bytes: bytes, filename: fileName);
+  Future<bool> share(Uint8List bytes, String fileName) async {
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      return await const MethodChannel(
+            'com.memoriacards.app/platform',
+          ).invokeMethod<bool>('document.savePdf', <String, Object>{
+            'bytes': bytes,
+            'name': fileName,
+          }) ??
+          false;
+    }
+    return Printing.sharePdf(bytes: bytes, filename: fileName);
+  }
 }
 
 /// Koyu tema + altın vurgulu, A4 dikey PDF üretir.
@@ -147,8 +158,8 @@ class PrintingPdfExportService implements PdfExportService {
     PdfSharing? sharing,
     this.fontAsset = 'assets/fonts/Outfit-Variable.ttf',
     PdfFontLoader? fontLoader,
-  })  : _sharing = sharing ?? const PrintingPdfSharing(),
-        _fontLoader = fontLoader ?? rootBundle.load;
+  }) : _sharing = sharing ?? const PrintingPdfSharing(),
+       _fontLoader = fontLoader ?? rootBundle.load;
 
   final PdfSharing _sharing;
   final PdfFontLoader _fontLoader;
@@ -186,10 +197,8 @@ class PrintingPdfExportService implements PdfExportService {
           pageFormat: PdfPageFormat.a4,
           theme: pw.ThemeData.withFont(base: body, bold: bold),
           margin: const pw.EdgeInsets.all(10 * PdfPageFormat.mm),
-          buildBackground: (pw.Context context) => pw.FullPage(
-            ignoreMargins: true,
-            child: pw.Container(color: _bg),
-          ),
+          buildBackground: (pw.Context context) =>
+              pw.FullPage(ignoreMargins: true, child: pw.Container(color: _bg)),
         ),
         build: (pw.Context context) => <pw.Widget>[
           pw.Container(
@@ -206,11 +215,7 @@ class PrintingPdfExportService implements PdfExportService {
               children: <pw.Widget>[
                 pw.Text(
                   'Memoria Journal',
-                  style: pw.TextStyle(
-                    font: bold,
-                    fontSize: 24,
-                    color: _gold,
-                  ),
+                  style: pw.TextStyle(font: bold, fontSize: 24, color: _gold),
                 ),
                 pw.Text(
                   request.backupNotesLabel,
@@ -227,11 +232,7 @@ class PrintingPdfExportService implements PdfExportService {
                 children: <pw.Widget>[
                   pw.Text(
                     request.dayHeading(key),
-                    style: pw.TextStyle(
-                      font: bold,
-                      fontSize: 15,
-                      color: _gold,
-                    ),
+                    style: pw.TextStyle(font: bold, fontSize: 15, color: _gold),
                   ),
                   pw.SizedBox(height: 12),
                   ...request.entries[key]!.map(

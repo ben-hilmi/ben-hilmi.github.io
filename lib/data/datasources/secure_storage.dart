@@ -14,7 +14,11 @@ abstract interface class SecureKeyValueStore {
 /// Android Keystore / iOS Keychain uygulaması.
 class FlutterSecureKeyValueStore implements SecureKeyValueStore {
   FlutterSecureKeyValueStore({FlutterSecureStorage? storage})
-      : _storage = storage ?? const FlutterSecureStorage();
+    : _storage =
+          storage ??
+          const FlutterSecureStorage(
+            aOptions: AndroidOptions(resetOnError: false),
+          );
 
   final FlutterSecureStorage _storage;
 
@@ -45,10 +49,7 @@ class InMemorySecureKeyValueStore implements SecureKeyValueStore {
 
 /// [KeyStore] için güvenli depolama adaptörü.
 class SecureStorageKeyStore implements KeyStore {
-  SecureStorageKeyStore(
-    this._store, {
-    this.prefix = 'memoria_crypto_',
-  });
+  SecureStorageKeyStore(this._store, {this.prefix = 'memoria_crypto_'});
 
   final SecureKeyValueStore _store;
   final String prefix;

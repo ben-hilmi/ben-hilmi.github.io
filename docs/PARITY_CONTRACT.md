@@ -1,5 +1,16 @@
 # Memoria v120 → Flutter parity sözleşmesi
 
+> 21.11.2026 referans doğrulaması: `published_v120_reference.json` içindeki
+> AAB manifesti **120 / 12.0.0 / API 36** olarak doğrudan okundu. Aynı
+> klasördeki APK **105**'tir ve yayın referansı olarak kullanılmaz. Verilen
+> Android web çıktısının 24 dosyası AAB ile hash bazında eşleşti.
+>
+> Bu belge hedef sözleşmedir. 21.11.2026 kod düzenlemesinde iki origin,
+> tekrar güvenli geçiş, PIN/tercih/hak aktarımı, sade not, canlı önizleme,
+> ses, yerel bildirim ve Android PDF kaydetme karşılıkları eklendi.
+> Kullanıcı talebiyle bu düzenlemeler test/analyze/build/Run edilmedi.
+> Piksel eşitliği ve gerçek Play güncellemesi henüz doğrulanmış değildir.
+
 Bu dosya, Flutter yeniden yazımının **değiştirilemez davranış sözleşmesidir**.
 Kaynak kodu yeniden düzenlerken bu maddeler korunur; PRD/eskiden kalmış
  dokümanlar çeliştiğinde yayımlanmış uygulama çıktısı kazanır.
@@ -31,7 +42,7 @@ olarak okunur.
 
 `domain/services/interaction_policy.dart` tek karar kaynağıdır:
 
-- **Tam kart reklam engeli** = nudge aktif || kilitli || açık modal.
+- **Tam kart reklam engeli** = nudge aktif || kilitli || açık modal || kayıt sürüyor || fotoğraf seçiliyor.
   Besteci odağı, bekleyen görsel, düzenleme ve metin **reklamı engellemez**;
   bunlar yalnızca değerlendirme isteğini engeller.
 - **Yerel reklam ön yüklemesi** `blocked` bayrağına bakmaz (Vite
@@ -104,9 +115,10 @@ hatasına karşı unit test ile korunur.
 - Başarıda modal kapanır ve `onInterstitialAction()` çağrılır.
 - `pdf` + `printing` bağımlılıkları bu yüzden korunur; `NoOpPdfExportService`
   test/safe-mode varsayılanıdır, üretimde `PrintingPdfExportService` kullanılır.
-- Android’de çıktı paylaşım sheet’i üzerinden kaydedilir; Vite’ın Capacitor
-  `Filesystem` + native `savePdf` doğrudan Downloads yazımı Flutter tarafında
-  platform paylaşımıyla temsil edilir (bilinçli, belgelenmiş sapma).
+- Android API 29+ PDF doğrudan Downloads/Memoria içine MediaStore pending
+  kaydıyla yazılır; hata olursa yarım dosya silinir. API 24–28 sistem dosya
+  kaydetme penceresini kullanır; iptal false döner. Diğer platformlarda
+  Printing paylaşımı sürer. Android davranışı cihazda doğrulanmayı bekler.
 
 ## 8. Saf sunum yardımcıları
 
@@ -193,3 +205,46 @@ hatasına karşı unit test ile korunur.
 3. Gerekirse widget/golden testi.
 4. `dart format lib test`, `flutter analyze`, `flutter test`.
 5. Emülatörde ilgili akışı doğrula; tanılama logları geçiciyse kaldır.
+
+
+## 12. Veri geçişi ve kurtarma — 21.11.2026 kod durumu
+
+- Yeni tamamlanma anahtarı: memoria_legacy_migration_v2. Eski geliştirme
+  sürümündeki migrated_v3 tek başına başarılı aktarım kanıtı değildir.
+- Reklam/mağaza servisi başlamadan HTTPS ardından HTTP localhost okunur.
+  MemoriaJournalDB v2, web CryptoKey ve Android memoria_journal_v2 alias'ı
+  korunur. Eski IndexedDB/localStorage/Keystore kaynakları silinmez.
+- Aynı kimlikte farklı notlar deterministik kimlikle korunur. İki origin'de
+  farklı PIN, okunamayan gün/fotoğraf veya arşivlenmiş bozuk kayıt varsa geçiş
+  tamamlanmaz. Otomatik atlama ve başarı bayrağı yazma yoktur.
+- SQLite günleri ve şifreli yeniden oynatma günlüğü tek transaction'dadır.
+  Satır hash'leri doğrulanır; tercihler/PIN/ödül/haklar tekrar güvenli yazılır;
+  tamamlandı bayrağı en son yazılır. Eski geçiş günlüğü şifreli korunur.
+- PIN formatı doğrulanır; eski dört haneli düz PIN PBKDF2'ye yükseltilir.
+  Mevcut Flutter PIN'i/tercihi silinmez; ödüllerde en uzun süre, haklarda birleşim.
+- Üretim yedek içe aktarımı gün+extras tek SQLite transaction'ıdır. Okunamayan
+  günlere yazma/silme/import, okunamayan extras'ın üstüne import ve eksik
+  defteri tam yedek olarak dışa aktarma engellenir.
+- Kurtarma kopyası memoria-device-recovery biçimindedir; günlük anahtarı
+  dosyaya konmaz. Aynı cihazdaki anahtara bağlıdır, normal taşınabilir yedek
+  değildir. Bunun için otomatik içe aktarma/kayıp anahtar kurtarma vaadi yoktur.
+- Android güvenli depolama resetOnError:false kullanır; anahtar hatasında
+  otomatik silme yapılmaz. Kayıt başarısızsa editör metni/fotoğrafı tutulur.
+- Bildirim planı ayrı Keystore anahtarıyla şifrelidir. 18:00 günlük ve 30
+  günlük 11:00 anı planı vardır. Alarm inexact olduğundan Android teslim
+  saatini erteleyebilir. Kilit modunda içerik gizlenir; reboot/saat değişimi
+  receiver planı yeniden kurar. İlk başarılı not sonrası izin istenir.
+- Kaynak araç zinciri: Flutter 3.38.9 / Dart 3.10.8 / JDK17,
+  AGP8.13.2 / Gradle8.13 / Kotlin2.3.20 / API36 / min24.
+  in_app_purchase3.3.0 + android0.5.0 Billing8.0.0 kullanır.
+  SDK ayrı klasöre kuruldu ve pubspec.lock yeni SDK ile çözüldü.
+- SQLite v2 fotoğrafları bağımsız şifreli satırlarda saklar. Arayüz gerektiğinde
+  fotoğrafı okur ve küçük önizlemeler kullanır. Eski SQLite satırları, resim
+  ve referans aynı işlemde yazılarak gün gün dönüştürülür. Yedekler fotoğrafı
+  yine data URL olarak içerir. Cihaza bağlı kurtarma kopyası şifreli ekleri içerir.
+- WebView, her günün şifreli geçici SQLite kaydı tamamlanınca sıradaki günü
+  gönderir. Bütün kaynaklar ve PIN/tercihler doğrulandığında geçici günler
+  tek işlemde görünür olur. Önceki IndexedDB v1 ve localStorage biçimleri bir
+  değerde tüm defteri sakladığından bu eski kaynakların ilk okuması hâlâ
+  bellekte açılır. Taşınabilir yedeklerde mevcut 100 MiB sınırı geçerlidir.
+- Yeni kod için uygulama testi, analiz, derleme ve Run ertelendi.

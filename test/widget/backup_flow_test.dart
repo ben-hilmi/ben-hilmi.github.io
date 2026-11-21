@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:memoria_flutter/core/constants/theme_tokens.dart';
@@ -19,9 +19,9 @@ void main() {
   const BackupStrings backup = BackupStrings('tr');
 
   JournalRepository repository() => JournalRepositoryImpl(
-        dayStore: InMemoryDayStore(),
-        keyManager: KeyManager(InMemoryKeyStore()),
-      );
+    dayStore: InMemoryDayStore(),
+    keyManager: KeyManager(InMemoryKeyStore()),
+  );
 
   Widget harness({
     required JournalRepository repository,
@@ -58,18 +58,21 @@ void main() {
     );
   }
 
-  testWidgets('normal yedek dosyayı kaydeder ve hazır mesajı döner',
-      (WidgetTester tester) async {
+  testWidgets('normal yedek dosyayı kaydeder ve hazır mesajı döner', (
+    WidgetTester tester,
+  ) async {
     final InMemoryPreferencesStore prefs = InMemoryPreferencesStore();
     final InMemoryBackupFileService files = InMemoryBackupFileService();
     String? message;
-    await tester.pumpWidget(harness(
-      repository: repository(),
-      prefs: prefs,
-      files: files,
-      mode: BackupMode.normal,
-      onResult: (String? value) => message = value,
-    ));
+    await tester.pumpWidget(
+      harness(
+        repository: repository(),
+        prefs: prefs,
+        files: files,
+        mode: BackupMode.normal,
+        onResult: (String? value) => message = value,
+      ),
+    );
     await tester.tap(find.byKey(const Key('open_backup')));
     await tester.pumpAndSettle();
     expect(find.text(backup.plainWarning), findsOneWidget);
@@ -82,15 +85,18 @@ void main() {
     expect(await prefs.read('memoria_last_backup_at'), isNotNull);
   });
 
-  testWidgets('şifreli yedek parola kuralını zorunlu kılar',
-      (WidgetTester tester) async {
+  testWidgets('şifreli yedek parola kuralını zorunlu kılar', (
+    WidgetTester tester,
+  ) async {
     final InMemoryBackupFileService files = InMemoryBackupFileService();
-    await tester.pumpWidget(harness(
-      repository: repository(),
-      prefs: InMemoryPreferencesStore(),
-      files: files,
-      mode: BackupMode.encrypted,
-    ));
+    await tester.pumpWidget(
+      harness(
+        repository: repository(),
+        prefs: InMemoryPreferencesStore(),
+        files: files,
+        mode: BackupMode.encrypted,
+      ),
+    );
     await tester.tap(find.byKey(const Key('open_backup')));
     await tester.pumpAndSettle();
     expect(find.text(backup.passwordHelp), findsOneWidget);
@@ -104,8 +110,9 @@ void main() {
     expect(files.savedNames, isEmpty);
   });
 
-  testWidgets('geçersiz yedek dosyası özel hata mesajı gösterir',
-      (WidgetTester tester) async {
+  testWidgets('geçersiz yedek dosyası özel hata mesajı gösterir', (
+    WidgetTester tester,
+  ) async {
     final InMemoryBackupFileService files = InMemoryBackupFileService(
       picked: const BackupPickedFile(
         name: 'bozuk.json',
@@ -113,13 +120,15 @@ void main() {
         content: 'bu-json-değil',
       ),
     );
-    await tester.pumpWidget(harness(
-      repository: repository(),
-      prefs: InMemoryPreferencesStore(),
-      files: files,
-      mode: BackupMode.review,
-      picked: files.picked,
-    ));
+    await tester.pumpWidget(
+      harness(
+        repository: repository(),
+        prefs: InMemoryPreferencesStore(),
+        files: files,
+        mode: BackupMode.review,
+        picked: files.picked,
+      ),
+    );
     await tester.tap(find.byKey(const Key('open_backup')));
     await tester.pumpAndSettle();
 

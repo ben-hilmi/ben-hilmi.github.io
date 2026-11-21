@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'theme_extras.dart';
 import 'theme_tokens.dart';
@@ -71,8 +71,8 @@ class EntryAccent {
   /// Web `getEntryBg`: açık temalarda %22, koyu temalarda %12, sonra 1/3 azaltma.
   static Color background(String? id, ThemeTokens tokens) {
     final EntryAccent? accent = of(id);
-    if (accent == null) return tokens.accentStrong.withOpacity(_alpha(tokens));
-    return accent.surface.withOpacity(_alpha(tokens));
+    if (accent == null) return tokens.accentStrong.withValues(alpha: _alpha(tokens));
+    return accent.surface.withValues(alpha: _alpha(tokens));
   }
 
   static double _alpha(ThemeTokens tokens) {

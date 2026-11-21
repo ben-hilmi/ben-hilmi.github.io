@@ -18,8 +18,8 @@ class ThemeRepositoryImpl implements ThemeRepository {
     required this.rewards,
     Set<String> purchasedThemeIds = const <String>{},
     DateTime Function()? now,
-  })  : _purchased = Set<String>.from(purchasedThemeIds),
-        _now = now ?? DateTime.now {
+  }) : _purchased = Set<String>.from(purchasedThemeIds),
+       _now = now ?? DateTime.now {
     _initFuture = _load();
     _controller = StreamController<ThemeTokens>.broadcast(
       onListen: () async {
@@ -40,6 +40,9 @@ class ThemeRepositoryImpl implements ThemeRepository {
   ThemeTokens _current = AppThemes.midnight;
   final Map<String, DateTime> _rewardUntilByTheme = <String, DateTime>{};
   bool _initialized = false;
+  String? _pendingSelectedThemeId;
+  Timer? _rewardTimer;
+  bool _closed = false;
 
   @override
   ThemeTokens get current => _current;
@@ -79,26 +82,34 @@ class ThemeRepositoryImpl implements ThemeRepository {
       if (themeId == null) {
         // Eski tek anahtar: tüm premium temalara uygulanır.
         for (final String id in AppConstants.premiumThemeIds) {
-          _rewardUntilByTheme[id] = until;
+          final DateTime? current = _rewardUntilByTheme[id];
+          if (current == null || until.isAfter(current)) {
+            _rewardUntilByTheme[id] = until;
+          }
         }
       } else {
-        _rewardUntilByTheme[themeId] = until;
+        final DateTime? current = _rewardUntilByTheme[themeId];
+        if (current == null || until.isAfter(current)) {
+          _rewardUntilByTheme[themeId] = until;
+        }
       }
     }
 
     final String? storedTheme = await preferences.read(AppConstants.prefTheme);
     final ThemeTokens resolved = AppThemes.byId(_migrateThemeId(storedTheme));
     _current = isUnlocked(resolved.id) ? resolved : AppThemes.midnight;
+    if (_current.id != resolved.id) _pendingSelectedThemeId = resolved.id;
     _initialized = true;
+    _scheduleExpiry();
   }
 
   /// Flutter'ın ilk sürümlerindeki yanlış tema kimliklerini AAB kimliklerine çevirir.
   static String _migrateThemeId(String? id) => switch (id) {
-        'pistachio' => 'sage',
-        'rose' => 'blossom',
-        null => AppConstants.defaultThemeId,
-        _ => id,
-      };
+    'pistachio' => 'sage',
+    'rose' => 'blossom',
+    null => AppConstants.defaultThemeId,
+    _ => id,
+  };
 
   @override
   Future<void> select(String id) async {
@@ -107,10 +118,12 @@ class ThemeRepositoryImpl implements ThemeRepository {
     if (!isUnlocked(theme.id)) {
       throw StateError('Theme ${theme.id} is locked');
     }
+    _pendingSelectedThemeId = null;
     if (_current.id == theme.id) return;
-    _current = theme;
     await preferences.write(AppConstants.prefTheme, theme.id);
+    _current = theme;
     _emit();
+    _scheduleExpiry();
   }
 
   @override
@@ -130,6 +143,11 @@ class ThemeRepositoryImpl implements ThemeRepository {
     _purchased
       ..clear()
       ..addAll(ids);
+    final String? pending = _pendingSelectedThemeId;
+    if (pending != null && isUnlocked(pending)) {
+      _current = AppThemes.byId(pending);
+      _pendingSelectedThemeId = null;
+    }
     if (isPremium(_current.id) && !isUnlocked(_current.id)) {
       _current = AppThemes.midnight;
       await preferences.write(AppConstants.prefTheme, _current.id);
@@ -145,20 +163,45 @@ class ThemeRepositoryImpl implements ThemeRepository {
     // yeni ödül mevcut sürenin üzerine eklenir (stacking), sıfırlamaz.
     final DateTime current = now ?? _now();
     final DateTime? existing = _rewardUntilByTheme[themeId];
-    final DateTime base =
-        existing != null && existing.isAfter(current) ? existing : current;
+    final DateTime base = existing != null && existing.isAfter(current)
+        ? existing
+        : current;
     final DateTime until = base.add(AppConstants.rewardedThemeDuration);
-    _rewardUntilByTheme[themeId] = until;
     await rewards.write(
       AppConstants.rewardKeyForTheme(themeId),
       until.millisecondsSinceEpoch.toString(),
     );
+    _rewardUntilByTheme[themeId] = until;
+    _scheduleExpiry();
     _emit();
   }
 
   @override
   Future<void> close() async {
+    _closed = true;
+    _rewardTimer?.cancel();
     if (!_controller.isClosed) await _controller.close();
+  }
+
+  void _scheduleExpiry() {
+    _rewardTimer?.cancel();
+    if (_closed) return;
+    final DateTime now = _now();
+    final List<DateTime> pending =
+        _rewardUntilByTheme.values
+            .where((DateTime value) => value.isAfter(now))
+            .toList()
+          ..sort();
+    if (pending.isEmpty) return;
+    _rewardTimer = Timer(pending.first.difference(now), () {
+      if (_closed) return;
+      if (isPremium(_current.id) && !isUnlocked(_current.id)) {
+        _pendingSelectedThemeId = _current.id;
+        _current = AppThemes.midnight;
+      }
+      _emit();
+      _scheduleExpiry();
+    });
   }
 
   void _emit() {

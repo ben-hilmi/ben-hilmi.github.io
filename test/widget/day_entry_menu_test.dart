@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -9,8 +9,9 @@ import 'package:memoria_flutter/presentation/widgets/day_entry_menu.dart';
 
 /// Not menüsünün klavye/erişilebilirlik kabuğu testi.
 void main() {
-  testWidgets('menü route semantiği taşır ve Escape ile kapanır',
-      (WidgetTester tester) async {
+  testWidgets('menü route semantiği taşır ve Escape ile kapanır', (
+    WidgetTester tester,
+  ) async {
     const AppStrings strings = AppStrings('tr');
     final SemanticsHandle handle = tester.ensureSemantics();
     int edits = 0;

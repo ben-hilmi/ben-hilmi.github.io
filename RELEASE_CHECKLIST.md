@@ -1,47 +1,21 @@
-# Faz 7 — Yayın Kontrol Listesi
+# Memoria 12.1.0 (121) Android yayın kontrol listesi
 
-> PRD v3.0 §18 / §20. Durum: **kısmî tamamlandı** — yerel yapılandırma ve
-> derleme doğrulandı; Play Console / gerçek anahtar / cihaz adımları bekliyor.
+## 1. Yerel doğrulama
 
-## 1. Tamamlanan yerel doğrulama ✓
-
-| Adım | Sonuç |
+| Kontrol | Sonuç |
 |---|---|
-| `flutter analyze` | ✅ 0 issue (Flutter 3.24.5 / Dart 3.5.4) |
-| `dart format --set-exit-if-changed lib test` | ✅ 160 dosya, 0 değişiklik |
-| `flutter test` | ✅ 304/304 test geçti |
-| Golden testler | 6 tema + kart (boş/dolu) + composer + çöküş ekranı |
-| Performans korumaları | 500 günlük veride tembel liste, kaydırmada widget birikimi yok |
-| `flutter build apk --release -PallowDebugSigning=true` | ✅ 48.4 MB APK üretildi (yalnızca yerel doğrulama) |
-| `flutter build appbundle --release -PallowDebugSigning=true` | ✅ 28.1 MB AAB üretildi (yalnızca yerel doğrulama) |
-| APK kimliği | `com.memoriacards.app`, versionCode `121`, minSdk 23, targetSdk 35 |
-| İmza mekanizması | Release derlemesinde `key.properties` zorunlu; yoksa `GradleException` (debug fallback kaldırıldı) |
-| Android/iOS config | PRD §4.4 ile uyumlu; Face ID + encryption anahtarları mevcut, `allowBackup=false`, iOS AdMob App ID eklendi |
-
-### Derleme ortamı notu
-
-Flutter 3.24.5'in Gradle 8.3'ü JDK 25 ile çalışmaz. Geçici JDK 17 şurada:
-
-```
-C:\Users\benhi\AppData\Local\Temp\opencode\jdk17\jdk-17.0.21+9
-```
-
-**Yapılacak:** JDK 17'yi kalıcı bir dizine kur (örn.
-`C:\Program Files\Eclipse Adoptium\jdk-17`) ve Flutter config'i oraya yönlendir:
-
-```powershell
-flutter config --jdk-dir="C:\Program Files\Eclipse Adoptium\jdk-17"
-```
-
-Ayrıca `haptic_feedback` paketi kaldırıldı: uygulama Flutter'ın yerleşik
-`HapticFeedback.selectionClick()` API'sini kullanıyor ve 0.6.x eklentisi
-Flutter 3.24 ile uyumsuzdu (AGP 8.7.2 / Gradle 8.9 istiyor). `compileSdk`
-36'ya çıkarıldı (`flutter_secure_storage 10.x` gereksinimi); `targetSdk`
-PRD gereği 35'te kaldı.
+| Araç zinciri | Flutter 3.38.9, Dart 3.10.8, JDK 17, AGP 8.13.2, Gradle 8.13, Kotlin 2.3.20, NDK 28.2.13676358, CMake 3.22.1 |
+| Bağımlılıklar | Kilit dosyasıyla çözüldü. Google Play Billing 8.0.0 |
+| Statik analiz | Hata ve uyarı yok. Bilgi düzeyinde lint ve eski API bildirimleri var |
+| Otomatik test | 311 test geçti. Birim, widget, golden ve büyük defter senaryoları dahil |
+| Debug APK | Derlendi. Paket kimliği ile APK 16 KB ZIP hizalaması doğrulandı |
+| Yerel release AAB | Derlendi. Android Debug sertifikası, AAB manifesti ve 9 yerel ELF dosyasının 16 KB LOAD hizalaması doğrulandı |
+| Android paket kimliği | com.memoriacards.app, versionCode 121, versionName 12.1.0, minSdk 24, targetSdk 36 |
+| Android Studio Run | Emülatör ADB'de çevrimdışı kaldı. Uygulamanın Android cihazdaki açılışı doğrulanamadı |
 
 ## 2. İmza anahtarı — ZORUNLU ⚠️
 
-Mevcut APK **debug sertifikasıyla** imzalı (`CN=Android Debug`). Play Store'a
+Yerel APK ve AAB **debug sertifikasıyla** imzalı (`CN=Android Debug`). Play Store'a
 yüklenemez ve v120 güncellemesi olarak kabul edilmez.
 
 1. `android/key.properties.example` dosyasını `android/key.properties` olarak kopyala.
@@ -52,9 +26,7 @@ yüklenemez ve v120 güncellemesi olarak kabul edilmez.
 4. `key.properties` ve `*.jks` / `*.keystore` dosyaları `.gitignore` içinde —
    **asla commit etme**.
 5. Yeniden derle: `flutter build appbundle --release`.
-6. **Yalnızca yerel debug doğrulaması** için anahtar olmadan derleme gerekiyorsa
-   `flutter build apk --release -PallowDebugSigning=true` kullan; bu AAB/APK
-   Play Store'a asla yüklenmez. Anahtar varken bu flag gerekmez.
+6. SDK yolları `android/local.properties` içinde hazırsa yerel AAB doğrulaması için Android dizininde `.\gradlew.bat :app:bundleRelease -PallowDebugSigning=true '-Ptarget-platform=android-arm,android-arm64,android-x64'` çalıştırılabilir. Bu seçenek debug sertifikasıyla yerel derlemeye izin verir.
 
 ## 3. Play Console / External servis kimlikleri — ZORUNLU ⚠️
 
@@ -76,15 +48,13 @@ Test ID'leri yalnızca geliştirme derlemesinde açılır:
 flutter build apk --debug --dart-define=MEMORIA_AD_TEST=true
 ```
 
-Üretim derlemesi (upload key mevcutken; CI bu bayrağı açıkça geçirir):
+Üretim derlemesi (Play Console sisteminde kayıtlı upload key ile):
 
 ```powershell
 flutter build appbundle --release --dart-define=MEMORIA_AD_TEST=false
 ```
 
-CI'da `android/key.properties` olmadığı için derleme kapısı ayrıca
-`-PallowDebugSigning=true` kullanır; bu çıktı yalnızca derleme doğrulamasıdır,
-Play Store'a yüklenmez.
+CI, yerel derleme doğrulaması için android/gradle.properties dosyasına geçici olarak allowDebugSigning=true yazar.
 
 **Kural:** UMP onayı alınmadan hiçbir reklam isteği gönderilmez; onay formunda
 izin geri çekilirse önbellekteki reklamlar anında silinir. Safe Mode, migrasyon
@@ -97,12 +67,7 @@ ve PIN ekranlarında reklam gösterilmez.
 
 ## 4. Legacy migrasyon — KOD TAMAMLANDI, CİHAZ DOĞRULAMASI BEKLİYOR ⚠️
 
-Uygulama ilk açılışta tek seferlik görünmez WebView köprüsüyle eski Capacitor
-IndexedDB verisini okuyup mevcut `LegacyMigrationService` üzerinden SQLite'a
-aktarıyor. `browser_key` JS içinde, android günleri Keystore alias
-`memoria_journal_v2` ile native çözülüyor; XOR katmanı ve PIN hash'i de taşınıyor.
-WebView oluşturulmadan önce yapılan native dizin kontrolü, erişim hatasında
-"veri yok" bayrağı yazılmasını engelliyor.
+Uygulama ilk açılışta eski Capacitor HTTPS ve HTTP localhost depolarını okur. Şifreli SQLite hazırlık alanı yarım aktarımı sürdürür. Android Keystore anahtarı ve şifreli eski kayıtlar mevcut biçimleriyle desteklenir. PIN, tercihler ve satın alma önbelleği geçişe dahildir. Hatalı kayıtlar aktarım tamamlandı işaretini engeller. Kaynak depolar korunur.
 
 - [ ] gerçek v120 cihazında WebView IndexedDB erişimi doğrulandı
 - [ ] android provider günleri Keystore köprüsüyle çözüldü
@@ -126,7 +91,7 @@ WebView oluşturulmadan önce yapılan native dizin kontrolü, erişim hatasınd
 
 ### 5.1 Bilinen güvenlik sınırı — H10 ⚠️
 
-`StoreIapRepository` yalnızca istemci tarafındaki SKU durumunu saklar/gerer.
+`StoreIapRepository` yalnızca istemci tarafındaki SKU durumunu saklar.
 Mağaza faturası kriptografik olarak doğrulanmaz ve yetki (entitlement) sunucu
 tarafından sağlanmaz; jailbroken/root cihazlarda yerel durum değiştirilebilir.
 **Gelir lansmanından önce** güvenli bir backend receipt-validation ve yetki

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:memoria_flutter/core/constants/theme_tokens.dart';
@@ -42,16 +42,12 @@ Future<void> pumpGolden(
       debugShowCheckedModeBanner: false,
       theme: themed,
       builder: (BuildContext context, Widget? widget) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(
-          textScaler: TextScaler.noScaling,
-          disableAnimations: true,
-        ),
+        data: MediaQuery.of(
+          context,
+        ).copyWith(textScaler: TextScaler.noScaling, disableAnimations: true),
         child: widget ?? const SizedBox.shrink(),
       ),
-      home: Scaffold(
-        backgroundColor: tokens?.appBg,
-        body: child,
-      ),
+      home: Scaffold(backgroundColor: tokens?.appBg, body: child),
     ),
   );
   await tester.pumpAndSettle();
@@ -69,6 +65,10 @@ Widget themedShowcase(ThemeTokens tokens) {
           SizedBox(
             height: 360,
             child: DayCard(
+              isFocused: true,
+              onCalendar: () {},
+              onSearch: () {},
+              onSettings: () {},
               dateKey: '2026-11-19',
               entries: const <JournalEntry>[
                 JournalEntry(
@@ -102,7 +102,7 @@ Widget themedShowcase(ThemeTokens tokens) {
 
 /// Çöküş ekranı golden'i için sabit rapor.
 CrashReport goldenCrashReport() => CrashReport(
-      message: 'StateError: golden test',
-      stack: 'at day_card.dart:42\nat home_deck.dart:118',
-      timestamp: DateTime(2026, 11, 19, 9, 30),
-    );
+  message: 'StateError: golden test',
+  stack: 'at day_card.dart:42\nat home_deck.dart:118',
+  timestamp: DateTime(2026, 11, 19, 9, 30),
+);

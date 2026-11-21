@@ -1,10 +1,12 @@
 package com.memoriacards.app
 
-import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
+import android.content.Intent
 import io.flutter.plugins.googlemobileads.GoogleMobileAdsPlugin
 
-class MainActivity : FlutterActivity() {
+class MainActivity : FlutterFragmentActivity() {
+    private var memoriaServices: MemoriaServices? = null
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         GoogleMobileAdsPlugin.registerNativeAdFactory(
@@ -15,13 +17,32 @@ class MainActivity : FlutterActivity() {
         // PRD v3 §8 — tek seferlik IndexedDB migrasyonu için eski Keystore
         // alias'ını kullanan decrypt köprüsü.
         LegacyKeystoreChannel.register(flutterEngine, this)
+        memoriaServices = MemoriaServices(this, flutterEngine)
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        memoriaServices?.detach()
+        memoriaServices = null
         GoogleMobileAdsPlugin.unregisterNativeAdFactory(
             flutterEngine,
             "memoria_native_ad",
         )
         super.cleanUpFlutterEngine(flutterEngine)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        memoriaServices?.onNewIntent(intent)
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        memoriaServices?.onPermissionResult(requestCode)
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        memoriaServices?.onDocumentResult(requestCode, resultCode, data)
     }
 }

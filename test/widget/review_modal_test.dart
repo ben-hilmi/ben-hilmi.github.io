@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:memoria_flutter/core/constants/theme_tokens.dart';
@@ -42,8 +42,9 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('başlık, açıklama ve iki buton gösterilir',
-      (WidgetTester tester) async {
+  testWidgets('başlık, açıklama ve iki buton gösterilir', (
+    WidgetTester tester,
+  ) async {
     final InMemoryPreferencesStore prefs = InMemoryPreferencesStore();
     final List<Uri> launched = <Uri>[];
     await pumpModal(tester, prefs: prefs, launched: launched);
@@ -55,8 +56,9 @@ void main() {
     expect(find.text('🕊️'), findsOneWidget);
   });
 
-  testWidgets('kabul durumu işaretler ve Play Store adresini açar',
-      (WidgetTester tester) async {
+  testWidgets('kabul durumu işaretler ve Play Store adresini açar', (
+    WidgetTester tester,
+  ) async {
     final InMemoryPreferencesStore prefs = InMemoryPreferencesStore();
     final List<Uri> launched = <Uri>[];
     await pumpModal(tester, prefs: prefs, launched: launched);
@@ -72,8 +74,9 @@ void main() {
     expect(find.text(tr.reviewTitle), findsNothing);
   });
 
-  testWidgets('ret durumu işaretler fakat mağaza adresini açmaz',
-      (WidgetTester tester) async {
+  testWidgets('ret durumu işaretler fakat mağaza adresini açmaz', (
+    WidgetTester tester,
+  ) async {
     final InMemoryPreferencesStore prefs = InMemoryPreferencesStore();
     final List<Uri> launched = <Uri>[];
     await pumpModal(tester, prefs: prefs, launched: launched);
@@ -88,8 +91,9 @@ void main() {
     expect(launched, isEmpty);
   });
 
-  testWidgets('arka plana dokunmak da durumu işaretler',
-      (WidgetTester tester) async {
+  testWidgets('arka plana dokunmak da durumu işaretler', (
+    WidgetTester tester,
+  ) async {
     final InMemoryPreferencesStore prefs = InMemoryPreferencesStore();
     final List<Uri> launched = <Uri>[];
     await pumpModal(tester, prefs: prefs, launched: launched);

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -22,8 +22,9 @@ class _StubPdfExport implements PdfExportService {
 }
 
 void main() {
-  testWidgets('composer ile eklenen not karta ve repository ye yazılır',
-      (WidgetTester tester) async {
+  testWidgets('composer ile eklenen not karta ve repository ye yazılır', (
+    WidgetTester tester,
+  ) async {
     final Faz3AppBundle bundle = buildFaz3App();
     await tester.pumpWidget(bundle.app);
     await tester.pumpAndSettle();
@@ -32,6 +33,7 @@ void main() {
       find.byKey(const Key('composer_input')),
       'Widget testi notu',
     );
+    await tester.pump();
     await tester.tap(find.byKey(const Key('composer_send')));
     await tester.pumpAndSettle();
 
@@ -42,8 +44,9 @@ void main() {
     expect(saved.single.text, 'Widget testi notu');
   });
 
-  testWidgets('takvimden seçilen tarih BLoC state ine yansır',
-      (WidgetTester tester) async {
+  testWidgets('takvimden seçilen tarih BLoC state ine yansır', (
+    WidgetTester tester,
+  ) async {
     final Faz3AppBundle bundle = buildFaz3App();
     await tester.pumpWidget(bundle.app);
     await tester.pumpAndSettle();
@@ -62,8 +65,9 @@ void main() {
     expect(bloc.state.selectedDateKey, target);
   });
 
-  testWidgets('ayarlar ekranından tema değiştirilir',
-      (WidgetTester tester) async {
+  testWidgets('ayarlar ekranından tema değiştirilir', (
+    WidgetTester tester,
+  ) async {
     final Faz3AppBundle bundle = buildFaz3App();
     await tester.pumpWidget(bundle.app);
     await tester.pumpAndSettle();
@@ -77,8 +81,9 @@ void main() {
     expect(await bundle.preferences.read('diary_theme'), 'light');
   });
 
-  testWidgets('premium tema kilitli, ödül sonrası açılır',
-      (WidgetTester tester) async {
+  testWidgets('premium tema kilitli, ödül sonrası açılır', (
+    WidgetTester tester,
+  ) async {
     final Faz3AppBundle bundle = buildFaz3App();
     await tester.pumpWidget(bundle.app);
     await tester.pumpAndSettle();
@@ -94,15 +99,13 @@ void main() {
     expect(bundle.theme.isUnlocked('blossom'), isTrue);
   });
 
-  testWidgets('zaman çizelgesi merkezî modal olarak açılır',
-      (WidgetTester tester) async {
+  testWidgets('zaman çizelgesi merkezî modal olarak açılır', (
+    WidgetTester tester,
+  ) async {
     final Faz3AppBundle bundle = buildFaz3App();
-    await bundle.journal.upsertDay(
-      JournalDateUtils.todayKey(),
-      <JournalEntry>[
-        const JournalEntry(id: 'a', time: '09:00', text: 'Zaman çizelgesi'),
-      ],
-    );
+    await bundle.journal.upsertDay(JournalDateUtils.todayKey(), <JournalEntry>[
+      const JournalEntry(id: 'a', time: '09:00', text: 'Zaman çizelgesi'),
+    ]);
     await tester.pumpWidget(bundle.app);
     await tester.pumpAndSettle();
 
@@ -117,8 +120,9 @@ void main() {
     expect(find.byKey(const Key('timeline_modal')), findsNothing);
   });
 
-  testWidgets('tema durumu değişince ana ekran yeniden yaratılmaz',
-      (WidgetTester tester) async {
+  testWidgets('tema durumu değişince ana ekran yeniden yaratılmaz', (
+    WidgetTester tester,
+  ) async {
     final Faz3AppBundle bundle = buildFaz3App();
     await tester.pumpWidget(bundle.app);
     await tester.pumpAndSettle();
@@ -136,15 +140,13 @@ void main() {
     expect(find.text(draft), findsOneWidget);
   });
 
-  testWidgets('not menüsü: silme geri alınabilir toast gösterir',
-      (WidgetTester tester) async {
+  testWidgets('not menüsü: silme geri alınabilir toast gösterir', (
+    WidgetTester tester,
+  ) async {
     final Faz3AppBundle bundle = buildFaz3App();
-    await bundle.journal.upsertDay(
-      JournalDateUtils.todayKey(),
-      <JournalEntry>[
-        const JournalEntry(id: 'a', time: '09:00', text: 'Silinecek not'),
-      ],
-    );
+    await bundle.journal.upsertDay(JournalDateUtils.todayKey(), <JournalEntry>[
+      const JournalEntry(id: 'a', time: '09:00', text: 'Silinecek not'),
+    ]);
     await tester.pumpWidget(bundle.app);
     await tester.pumpAndSettle();
 
@@ -163,15 +165,13 @@ void main() {
     expect(find.text('Silinecek not'), findsOneWidget);
   });
 
-  testWidgets('not menüsü: renk seçimi notu günceller',
-      (WidgetTester tester) async {
+  testWidgets('not menüsü: renk seçimi notu günceller', (
+    WidgetTester tester,
+  ) async {
     final Faz3AppBundle bundle = buildFaz3App();
-    await bundle.journal.upsertDay(
-      JournalDateUtils.todayKey(),
-      <JournalEntry>[
-        const JournalEntry(id: 'a', time: '09:00', text: 'Renkli not'),
-      ],
-    );
+    await bundle.journal.upsertDay(JournalDateUtils.todayKey(), <JournalEntry>[
+      const JournalEntry(id: 'a', time: '09:00', text: 'Renkli not'),
+    ]);
     await tester.pumpWidget(bundle.app);
     await tester.pumpAndSettle();
 
@@ -182,19 +182,17 @@ void main() {
 
     final List<JournalEntry> saved =
         (await bundle.journal.snapshot())[JournalDateUtils.todayKey()] ??
-            <JournalEntry>[];
+        <JournalEntry>[];
     expect(saved.single.color, 'yellow');
   });
 
-  testWidgets('not menüsü: düzenle composer ı doldurur ve günceller',
-      (WidgetTester tester) async {
+  testWidgets('not menüsü: düzenle composer ı doldurur ve günceller', (
+    WidgetTester tester,
+  ) async {
     final Faz3AppBundle bundle = buildFaz3App();
-    await bundle.journal.upsertDay(
-      JournalDateUtils.todayKey(),
-      <JournalEntry>[
-        const JournalEntry(id: 'a', time: '09:00', text: 'Eski metin'),
-      ],
-    );
+    await bundle.journal.upsertDay(JournalDateUtils.todayKey(), <JournalEntry>[
+      const JournalEntry(id: 'a', time: '09:00', text: 'Eski metin'),
+    ]);
     await tester.pumpWidget(bundle.app);
     await tester.pumpAndSettle();
 
@@ -219,13 +217,14 @@ void main() {
     expect(find.text('Eski metin'), findsNothing);
     final List<JournalEntry> saved =
         (await bundle.journal.snapshot())[JournalDateUtils.todayKey()] ??
-            <JournalEntry>[];
+        <JournalEntry>[];
     expect(saved.single.id, 'a');
     expect(saved.single.text, 'Yeni metin');
   });
 
-  testWidgets('not menüsü: kopyala panoya yazar ve toast gösterir',
-      (WidgetTester tester) async {
+  testWidgets('not menüsü: kopyala panoya yazar ve toast gösterir', (
+    WidgetTester tester,
+  ) async {
     final List<MethodCall> calls = <MethodCall>[];
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
       SystemChannels.platform,
@@ -242,12 +241,9 @@ void main() {
     );
 
     final Faz3AppBundle bundle = buildFaz3App();
-    await bundle.journal.upsertDay(
-      JournalDateUtils.todayKey(),
-      <JournalEntry>[
-        const JournalEntry(id: 'a', time: '09:00', text: 'Kopyalanacak'),
-      ],
-    );
+    await bundle.journal.upsertDay(JournalDateUtils.todayKey(), <JournalEntry>[
+      const JournalEntry(id: 'a', time: '09:00', text: 'Kopyalanacak'),
+    ]);
     await tester.pumpWidget(bundle.app);
     await tester.pumpAndSettle();
 
@@ -264,8 +260,9 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
   });
 
-  testWidgets('PDF paylaşımı iptal edilirse takvim açık kalır, hata görünmez',
-      (WidgetTester tester) async {
+  testWidgets('PDF paylaşımı iptal edilirse takvim açık kalır, hata görünmez', (
+    WidgetTester tester,
+  ) async {
     final Faz3AppBundle bundle = buildFaz3App(
       pdfExport: const _StubPdfExport(false),
     );
@@ -281,8 +278,9 @@ void main() {
     expect(find.byKey(const Key('calendar_pdf_status')), findsNothing);
   });
 
-  testWidgets('PDF paylaşımı tamamlanınca takvim kapanır',
-      (WidgetTester tester) async {
+  testWidgets('PDF paylaşımı tamamlanınca takvim kapanır', (
+    WidgetTester tester,
+  ) async {
     final Faz3AppBundle bundle = buildFaz3App(
       pdfExport: const _StubPdfExport(true),
     );
@@ -297,8 +295,9 @@ void main() {
     expect(find.byKey(const Key('calendar_month_grid')), findsNothing);
   });
 
-  testWidgets('dikey yukarı kaydırma aynı tarihte gelecek yıla geçer',
-      (WidgetTester tester) async {
+  testWidgets('dikey yukarı kaydırma aynı tarihte gelecek yıla geçer', (
+    WidgetTester tester,
+  ) async {
     final Faz3AppBundle bundle = buildFaz3App();
     await tester.pumpWidget(bundle.app);
     await tester.pumpAndSettle();
@@ -306,16 +305,12 @@ void main() {
     final JournalBloc bloc = BlocProvider.of<JournalBloc>(
       tester.element(find.byType(HomeDeck)),
     );
-    final DateTime before = JournalDateUtils.parse(
-      bloc.state.selectedDateKey,
-    );
+    final DateTime before = JournalDateUtils.parse(bloc.state.selectedDateKey);
 
     await tester.drag(find.byType(PageView), const Offset(0, -160));
     await tester.pumpAndSettle();
 
-    final DateTime after = JournalDateUtils.parse(
-      bloc.state.selectedDateKey,
-    );
+    final DateTime after = JournalDateUtils.parse(bloc.state.selectedDateKey);
     expect(after.year, before.year + 1);
     expect(after.month, before.month);
     expect(after.day, before.day);
@@ -323,8 +318,9 @@ void main() {
     expect(bundle.ads.interstitialShows, 0);
   });
 
-  testWidgets('dikey aşağı kaydırma aynı tarihte geçen yıla geçer',
-      (WidgetTester tester) async {
+  testWidgets('dikey aşağı kaydırma aynı tarihte geçen yıla geçer', (
+    WidgetTester tester,
+  ) async {
     final Faz3AppBundle bundle = buildFaz3App();
     await tester.pumpWidget(bundle.app);
     await tester.pumpAndSettle();
@@ -332,16 +328,12 @@ void main() {
     final JournalBloc bloc = BlocProvider.of<JournalBloc>(
       tester.element(find.byType(HomeDeck)),
     );
-    final DateTime before = JournalDateUtils.parse(
-      bloc.state.selectedDateKey,
-    );
+    final DateTime before = JournalDateUtils.parse(bloc.state.selectedDateKey);
 
     await tester.drag(find.byType(PageView), const Offset(0, 160));
     await tester.pumpAndSettle();
 
-    final DateTime after = JournalDateUtils.parse(
-      bloc.state.selectedDateKey,
-    );
+    final DateTime after = JournalDateUtils.parse(bloc.state.selectedDateKey);
     expect(after.year, before.year - 1);
     expect(after.month, before.month);
     expect(after.day, before.day);
@@ -355,25 +347,73 @@ void main() {
     final JournalBloc bloc = BlocProvider.of<JournalBloc>(
       tester.element(find.byType(HomeDeck)),
     );
-    final DateTime before = JournalDateUtils.parse(
-      bloc.state.selectedDateKey,
-    );
+    final DateTime before = JournalDateUtils.parse(bloc.state.selectedDateKey);
 
-    await tester.fling(
-      find.byType(PageView),
-      const Offset(-300, 0),
-      1200,
-    );
+    await tester.fling(find.byType(PageView), const Offset(-300, 0), 1200);
     await tester.pumpAndSettle();
 
-    final DateTime after = JournalDateUtils.parse(
-      bloc.state.selectedDateKey,
-    );
+    final DateTime after = JournalDateUtils.parse(bloc.state.selectedDateKey);
     expect(after, JournalDateUtils.addDays(before, 1));
   });
 
-  testWidgets('kaydırılabilir not listesi dikey yıl kaydırmasını yer',
-      (WidgetTester tester) async {
+  testWidgets('kart parmağı izler, tarih bırakılmadan değişmez', (
+    WidgetTester tester,
+  ) async {
+    final Faz3AppBundle bundle = buildFaz3App();
+    await tester.pumpWidget(bundle.app);
+    await tester.pumpAndSettle();
+    final Finder deck = find.byType(PageView);
+    final JournalBloc bloc = tester.element(deck).read<JournalBloc>();
+    final String selected = bloc.state.selectedDateKey;
+    final PageController controller = tester.widget<PageView>(deck).controller!;
+    final double initialPixels = controller.position.pixels;
+    final Offset center = tester.getCenter(deck);
+
+    final TestGesture vertical = await tester.startGesture(center);
+    await vertical.moveBy(const Offset(0, -36));
+    await tester.pump();
+    final Finder yearMotion = find.byKey(const Key('deck_year_motion'));
+    expect(
+      tester.widget<Transform>(yearMotion).transform.getTranslation().y,
+      -36,
+    );
+    expect(bloc.state.selectedDateKey, selected);
+    await vertical.up();
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<Transform>(yearMotion).transform.getTranslation().y,
+      0,
+    );
+    expect(bloc.state.selectedDateKey, selected);
+
+    final TestGesture horizontal = await tester.startGesture(center);
+    await horizontal.moveBy(const Offset(36, 0));
+    await tester.pump();
+    expect(controller.position.pixels, closeTo(initialPixels - 36, 1));
+    expect(bloc.state.selectedDateKey, selected);
+    await horizontal.up();
+    await tester.pumpAndSettle();
+    expect(controller.position.pixels, closeTo(initialPixels, 1));
+    expect(bloc.state.selectedDateKey, selected);
+
+    final TestGesture nextDay = await tester.startGesture(center);
+    await nextDay.moveBy(const Offset(-76, 0));
+    await tester.pump();
+    expect(controller.position.pixels, closeTo(initialPixels + 76, 1));
+    expect(bloc.state.selectedDateKey, selected);
+    await nextDay.up();
+    await tester.pumpAndSettle();
+    expect(
+      bloc.state.selectedDateKey,
+      JournalDateUtils.key(
+        JournalDateUtils.addDays(JournalDateUtils.parse(selected), 1),
+      ),
+    );
+  });
+
+  testWidgets('kaydırılabilir not listesi dikey yıl kaydırmasını yer', (
+    WidgetTester tester,
+  ) async {
     final Faz3AppBundle bundle = buildFaz3App();
     await bundle.journal.upsertDay(
       JournalDateUtils.todayKey(),
@@ -382,7 +422,8 @@ void main() {
         (int i) => JournalEntry(
           id: 'not_$i',
           time: '09:${i.toString().padLeft(2, '0')}',
-          text: 'Uzun not $i — not listesinin kaydırılabilmesi için '
+          text:
+              'Uzun not $i — not listesinin kaydırılabilmesi için '
               'yeterince uzun bir açıklama metni.',
         ),
       ),
@@ -401,8 +442,9 @@ void main() {
     expect(bloc.state.selectedDateKey, before);
   });
 
-  testWidgets('bugüne dön FAB farklı tarihte açılır, bekleyince küçülür',
-      (WidgetTester tester) async {
+  testWidgets('bugüne dön FAB farklı tarihte açılır, bekleyince küçülür', (
+    WidgetTester tester,
+  ) async {
     final Faz3AppBundle bundle = buildFaz3App();
     await tester.pumpWidget(bundle.app);
     await tester.pumpAndSettle();
@@ -436,18 +478,16 @@ void main() {
     );
   });
 
-  testWidgets('rastgele anı notun tarihine atlar ve notu vurgular',
-      (WidgetTester tester) async {
+  testWidgets('rastgele anı notun tarihine atlar ve notu vurgular', (
+    WidgetTester tester,
+  ) async {
     final Faz3AppBundle bundle = buildFaz3App();
     final String yesterday = JournalDateUtils.key(
       JournalDateUtils.addDays(DateTime.now(), -1),
     );
-    await bundle.journal.upsertDay(
-      yesterday,
-      <JournalEntry>[
-        const JournalEntry(id: 'random_1', time: '09:00', text: 'Rastgele anı'),
-      ],
-    );
+    await bundle.journal.upsertDay(yesterday, <JournalEntry>[
+      const JournalEntry(id: 'random_1', time: '09:00', text: 'Rastgele anı'),
+    ]);
     await tester.pumpWidget(bundle.app);
     await tester.pumpAndSettle();
 
@@ -470,8 +510,9 @@ void main() {
     expect(input.controller!.text, draft);
   });
 
-  testWidgets('rastgele anı bir sonraki seçimde son notu dışlar',
-      (WidgetTester tester) async {
+  testWidgets('rastgele anı bir sonraki seçimde son notu dışlar', (
+    WidgetTester tester,
+  ) async {
     final Faz3AppBundle bundle = buildFaz3App();
     final String dayA = JournalDateUtils.key(
       JournalDateUtils.addDays(DateTime.now(), -1),
@@ -479,18 +520,12 @@ void main() {
     final String dayB = JournalDateUtils.key(
       JournalDateUtils.addDays(DateTime.now(), -2),
     );
-    await bundle.journal.upsertDay(
-      dayA,
-      <JournalEntry>[
-        const JournalEntry(id: 'random_a', time: '09:00', text: 'Anı A'),
-      ],
-    );
-    await bundle.journal.upsertDay(
-      dayB,
-      <JournalEntry>[
-        const JournalEntry(id: 'random_b', time: '10:00', text: 'Anı B'),
-      ],
-    );
+    await bundle.journal.upsertDay(dayA, <JournalEntry>[
+      const JournalEntry(id: 'random_a', time: '09:00', text: 'Anı A'),
+    ]);
+    await bundle.journal.upsertDay(dayB, <JournalEntry>[
+      const JournalEntry(id: 'random_b', time: '10:00', text: 'Anı B'),
+    ]);
     await tester.pumpWidget(bundle.app);
     await tester.pumpAndSettle();
 
@@ -509,8 +544,9 @@ void main() {
     expect(second, isNot(first));
   });
 
-  testWidgets('kayıt yokken rastgele anı bilgi toast ı gösterir',
-      (WidgetTester tester) async {
+  testWidgets('kayıt yokken rastgele anı bilgi toast ı gösterir', (
+    WidgetTester tester,
+  ) async {
     final Faz3AppBundle bundle = buildFaz3App();
     await tester.pumpWidget(bundle.app);
     await tester.pumpAndSettle();

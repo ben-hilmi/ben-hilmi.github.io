@@ -123,9 +123,9 @@ class AdMobAdRepository implements AdRepository {
     if (_initialized) return _initCompleter.future;
     _initialized = true;
     try {
-      await MobileAds.instance
-          .initialize()
-          .timeout(const Duration(seconds: 15));
+      await MobileAds.instance.initialize().timeout(
+        const Duration(seconds: 15),
+      );
       await requestConsentUpdate();
       await loadInterstitial();
       await loadRewarded();
@@ -145,15 +145,15 @@ class AdMobAdRepository implements AdRepository {
       ConsentRequestParameters(tagForUnderAgeOfConsent: false),
       () async {
         try {
-          await ConsentForm.loadAndShowConsentFormIfRequired(
-            (FormError? error) {
-              if (error != null) {
-                AppLogger.warn(_adTag, StateError('UMP consent form failed'));
-              }
-            },
-          );
-          final bool canRequest =
-              await ConsentInformation.instance.canRequestAds();
+          await ConsentForm.loadAndShowConsentFormIfRequired((
+            FormError? error,
+          ) {
+            if (error != null) {
+              AppLogger.warn(_adTag, StateError('UMP consent form failed'));
+            }
+          });
+          final bool canRequest = await ConsentInformation.instance
+              .canRequestAds();
           if (_isCurrentConsent(generation)) {
             _consentChecked = canRequest;
             if (!canRequest) _clearCachedAdsForConsentWithdrawal();
@@ -199,12 +199,14 @@ class AdMobAdRepository implements AdRepository {
     _nativeLoading.clear();
     _nativeSlotIds.clear();
     for (final AdNativePlacement placement in placements) {
-      _emit(AdNativeEvent(
-        placement: placement,
-        status: AdNativeStatus.failed,
-        slotId: slots[placement],
-        error: 'consent withdrawn',
-      ));
+      _emit(
+        AdNativeEvent(
+          placement: placement,
+          status: AdNativeStatus.failed,
+          slotId: slots[placement],
+          error: 'consent withdrawn',
+        ),
+      );
     }
   }
 
@@ -372,10 +374,8 @@ class AdMobAdRepository implements AdRepository {
     final int generation = (_nativeGenerations[placement] ?? 0) + 1;
     _nativeGenerations[placement] = generation;
     bool timedOut = false;
-    bool isCurrent() => _isCurrentGeneration(
-          generation,
-          _nativeGenerations[placement] ?? -1,
-        );
+    bool isCurrent() =>
+        _isCurrentGeneration(generation, _nativeGenerations[placement] ?? -1);
     _nativeLoading.add(placement);
     _nativeSlotIds[placement] = slotId;
     try {
@@ -397,12 +397,14 @@ class AdMobAdRepository implements AdRepository {
             _nativeReadyAt[placement] = DateTime.now();
             _nativeLoading.remove(placement);
             if (old != null && old != native) old.dispose();
-            _emit(AdNativeEvent(
-              placement: placement,
-              status: AdNativeStatus.ready,
-              slotId: slotId,
-              expiresAt: nativeReadyUntil(placement),
-            ));
+            _emit(
+              AdNativeEvent(
+                placement: placement,
+                status: AdNativeStatus.ready,
+                slotId: slotId,
+                expiresAt: nativeReadyUntil(placement),
+              ),
+            );
           },
           onAdFailedToLoad: (Ad failed, LoadAdError error) {
             failed.dispose();
@@ -410,21 +412,25 @@ class AdMobAdRepository implements AdRepository {
             _nativeLoading.remove(placement);
             _nativeAds.remove(placement);
             _nativeReadyAt.remove(placement);
-            _emit(AdNativeEvent(
-              placement: placement,
-              status: AdNativeStatus.failed,
-              slotId: slotId,
-              error: error.message,
-            ));
+            _emit(
+              AdNativeEvent(
+                placement: placement,
+                status: AdNativeStatus.failed,
+                slotId: slotId,
+                error: error.message,
+              ),
+            );
           },
           onAdImpression: (Ad ad) {
             if (!isCurrent() || !canRequestAds) return;
-            _emit(AdNativeEvent(
-              placement: placement,
-              status: AdNativeStatus.ready,
-              slotId: slotId,
-              gesture: AdNativeGesture.presented,
-            ));
+            _emit(
+              AdNativeEvent(
+                placement: placement,
+                status: AdNativeStatus.ready,
+                slotId: slotId,
+                gesture: AdNativeGesture.presented,
+              ),
+            );
           },
         ),
         request: const AdRequest(),
@@ -438,24 +444,28 @@ class AdMobAdRepository implements AdRepository {
           _nativeLoading.remove(placement);
           _nativeAds.remove(placement);
           _nativeReadyAt.remove(placement);
-          _emit(AdNativeEvent(
-            placement: placement,
-            status: AdNativeStatus.failed,
-            slotId: slotId,
-            error: 'load timeout',
-          ));
+          _emit(
+            AdNativeEvent(
+              placement: placement,
+              status: AdNativeStatus.failed,
+              slotId: slotId,
+              error: 'load timeout',
+            ),
+          );
         },
       );
     } on Object catch (error, stack) {
       AppLogger.warn(_adTag, error, stack);
       if (!isCurrent() || !canRequestAds) return;
       _nativeLoading.remove(placement);
-      _emit(AdNativeEvent(
-        placement: placement,
-        status: AdNativeStatus.failed,
-        slotId: slotId,
-        error: '$error',
-      ));
+      _emit(
+        AdNativeEvent(
+          placement: placement,
+          status: AdNativeStatus.failed,
+          slotId: slotId,
+          error: '$error',
+        ),
+      );
     }
   }
 
@@ -464,10 +474,7 @@ class AdMobAdRepository implements AdRepository {
   }
 
   @override
-  AdNativeView? acquireNativeView(
-    AdNativePlacement placement,
-    String slotId,
-  ) {
+  AdNativeView? acquireNativeView(AdNativePlacement placement, String slotId) {
     if (_disposed || !canRequestAds) return null;
     final NativeAd? ad = _nativeAds[placement];
     if (ad == null || _isNativeExpired(placement)) return null;
@@ -494,8 +501,8 @@ class AdMobAdRepository implements AdRepository {
         // Form kapandıktan sonra SDK iznini yeniden oku: kullanıcı onayı
         // geri çekmiş olabilir. Callback dispose sonrası gelirse yoksay.
         unawaited(() async {
-          final bool canRequest =
-              await ConsentInformation.instance.canRequestAds();
+          final bool canRequest = await ConsentInformation.instance
+              .canRequestAds();
           if (_isCurrentConsent(generation)) {
             _consentChecked = canRequest;
             if (!canRequest) _clearCachedAdsForConsentWithdrawal();
@@ -625,32 +632,33 @@ class FakeAdRepository implements AdRepository {
     nativeLoads++;
     if (_nativeAutoReady && consent) {
       nativeReady = true;
-      _nativeEvents.add(AdNativeEvent(
-        placement: placement,
-        status: AdNativeStatus.ready,
-        slotId: slotId,
-        expiresAt: nativeReadyUntil(placement),
-      ));
+      _nativeEvents.add(
+        AdNativeEvent(
+          placement: placement,
+          status: AdNativeStatus.ready,
+          slotId: slotId,
+          expiresAt: nativeReadyUntil(placement),
+        ),
+      );
     }
   }
 
   @override
-  AdNativeView? acquireNativeView(
-    AdNativePlacement placement,
-    String slotId,
-  ) =>
+  AdNativeView? acquireNativeView(AdNativePlacement placement, String slotId) =>
       nativeReady ? _FakeNativeAdView(slotId) : null;
 
   @override
   void releaseNativeView(AdNativePlacement placement, String slotId) {}
 
   void emitPresentation(AdNativePlacement placement, String slotId) {
-    _nativeEvents.add(AdNativeEvent(
-      placement: placement,
-      status: AdNativeStatus.ready,
-      slotId: slotId,
-      gesture: AdNativeGesture.presented,
-    ));
+    _nativeEvents.add(
+      AdNativeEvent(
+        placement: placement,
+        status: AdNativeStatus.ready,
+        slotId: slotId,
+        gesture: AdNativeGesture.presented,
+      ),
+    );
   }
 
   @override

@@ -26,24 +26,39 @@ void main() {
     expect(seeded.visited, <String>[anchor, '2026-11-20']);
     expect(seeded.progress, 0);
     expect(seedCadence(seeded, day, '2026-11-20'), same(seeded));
-    expect(seedCadence(c, '2026-11-20', '2026-11-20').visited,
-        <String>['2026-11-20']);
+    expect(seedCadence(c, '2026-11-20', '2026-11-20').visited, <String>[
+      '2026-11-20',
+    ]);
   });
 
   test('visitDay yalnızca yatay ve yeni tarihlerde ilerler', () {
     FullCardCadence c = fresh();
-    c = visitDay(c,
-        day: day, from: anchor, to: '2026-11-20', axis: 'horizontal');
+    c = visitDay(
+      c,
+      day: day,
+      from: anchor,
+      to: '2026-11-20',
+      axis: 'horizontal',
+    );
     expect(c.progress, 1);
     expect(
-      visitDay(c,
-              day: day, from: '2026-11-20', to: '2026-11-21', axis: 'vertical')
-          .progress,
+      visitDay(
+        c,
+        day: day,
+        from: '2026-11-20',
+        to: '2026-11-21',
+        axis: 'vertical',
+      ).progress,
       1,
     );
     expect(
-      visitDay(c, day: day, from: '2026-11-20', to: anchor, axis: 'horizontal')
-          .progress,
+      visitDay(
+        c,
+        day: day,
+        from: '2026-11-20',
+        to: anchor,
+        axis: 'horizontal',
+      ).progress,
       1,
     );
   });
@@ -51,11 +66,13 @@ void main() {
   test('cadenceDue ilk reklamda 3, tekrarda 5 gezinme ister', () {
     FullCardCadence c = fresh();
     for (int i = 1; i <= 5; i++) {
-      c = visitDay(c,
-          day: day,
-          from: '2026-11-${(19 + i - 1).toString().padLeft(2, '0')}',
-          to: '2026-11-${(19 + i).toString().padLeft(2, '0')}',
-          axis: 'horizontal');
+      c = visitDay(
+        c,
+        day: day,
+        from: '2026-11-${(19 + i - 1).toString().padLeft(2, '0')}',
+        to: '2026-11-${(19 + i).toString().padLeft(2, '0')}',
+        axis: 'horizontal',
+      );
       expect(cadenceDue(c), i >= 3);
     }
     final FullCardCadence shown = FullCardCadence(
@@ -67,22 +84,21 @@ void main() {
     );
     expect(cadenceDue(shown), isFalse);
     expect(
-      cadenceDue(FullCardCadence(
-        version: 2,
-        day: day,
-        visited: c.visited,
-        progress: 5,
-        hasShown: true,
-      )),
+      cadenceDue(
+        FullCardCadence(
+          version: 2,
+          day: day,
+          visited: c.visited,
+          progress: 5,
+          hasShown: true,
+        ),
+      ),
       isTrue,
     );
   });
 
   test('readCadence bozuk veriyi güvenle sıfırlar', () {
-    expect(
-      readCadence('{bozuk', day, anchor).visited,
-      <String>[anchor],
-    );
+    expect(readCadence('{bozuk', day, anchor).visited, <String>[anchor]);
     expect(readCadence(null, day, anchor).hasShown, isFalse);
     final String wrongDay = jsonEncode(<String, dynamic>{
       'version': 2,
