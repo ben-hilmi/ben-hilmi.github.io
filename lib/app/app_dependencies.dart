@@ -25,7 +25,7 @@ class AppDependencies {
     required this.iapRepository,
     required this.crashReporter,
     required this.language,
-    this.pdfExport = const NoOpPdfExportService(),
+    required this.pdfExport,
   });
 
   final JournalRepository journalRepository;

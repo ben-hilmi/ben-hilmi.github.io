@@ -4,6 +4,7 @@ import 'package:memoria_flutter/core/constants/app_constants.dart';
 import 'package:memoria_flutter/core/i18n/lock_strings.dart';
 import 'package:memoria_flutter/data/datasources/biometric.dart';
 import 'package:memoria_flutter/data/datasources/preferences.dart';
+import 'package:memoria_flutter/data/datasources/secure_storage.dart';
 import 'package:memoria_flutter/data/repositories/security_repository_impl.dart';
 import 'package:memoria_flutter/presentation/blocs/lock/lock_bloc.dart';
 import 'package:memoria_flutter/presentation/blocs/lock/lock_event.dart';
@@ -22,6 +23,7 @@ void main() {
     biometrics = FakeBiometricAuthenticator(available: true);
     repository = SecurityRepositoryImpl(
       preferences: prefs,
+      secure: InMemorySecureKeyValueStore(),
       biometrics: biometrics,
     );
     bloc = LockBloc(repository: repository, preferences: prefs);
@@ -94,6 +96,22 @@ void main() {
     expect(bloc.state.mode, LockMode.off);
     expect(bloc.state.status, LockStatus.unlocked);
   });
+
+  test(
+    'PIN modunda biyometri cihaz kilit alternatifi olarak kabul edilmez',
+    () async {
+      await repository.setPin('1234');
+      await start();
+      final Future<LockState> unlocked = bloc.stream.firstWhere(
+        (LockState s) => s.status == LockStatus.unlocked,
+      );
+      bloc.add(const LockBiometricRequested());
+      await unlocked;
+
+      expect(biometrics.lastBiometricOnly, isTrue);
+      expect(bloc.state.status, LockStatus.unlocked);
+    },
+  );
 
   test('LockStrings 7 dilde de Vite fallback ipuçlarını üretir', () {
     for (final String language in languages) {

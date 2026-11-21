@@ -3,7 +3,10 @@ import 'package:local_auth/local_auth.dart';
 /// Biyometri sözleşmesi — testlerde taklit edilir.
 abstract interface class BiometricAuthenticator {
   Future<bool> isAvailable();
-  Future<bool> authenticate({required String localizedReason});
+  Future<bool> authenticate({
+    required String localizedReason,
+    bool biometricOnly = false,
+  });
 }
 
 class LocalAuthBiometricAuthenticator implements BiometricAuthenticator {
@@ -23,11 +26,14 @@ class LocalAuthBiometricAuthenticator implements BiometricAuthenticator {
   }
 
   @override
-  Future<bool> authenticate({required String localizedReason}) async {
+  Future<bool> authenticate({
+    required String localizedReason,
+    bool biometricOnly = false,
+  }) async {
     try {
       return await _auth.authenticate(
         localizedReason: localizedReason,
-        biometricOnly: false,
+        biometricOnly: biometricOnly,
         persistAcrossBackgrounding: true,
       );
     } on Exception {
@@ -42,10 +48,18 @@ class FakeBiometricAuthenticator implements BiometricAuthenticator {
   bool available;
   bool succeeds;
 
+  /// Testlerde PIN modunun biometricOnly kullandığını doğrulamak için.
+  bool? lastBiometricOnly;
+
   @override
   Future<bool> isAvailable() async => available;
 
   @override
-  Future<bool> authenticate({required String localizedReason}) async =>
-      succeeds;
+  Future<bool> authenticate({
+    required String localizedReason,
+    bool biometricOnly = false,
+  }) async {
+    lastBiometricOnly = biometricOnly;
+    return succeeds;
+  }
 }

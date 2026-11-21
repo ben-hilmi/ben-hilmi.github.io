@@ -71,7 +71,9 @@ class EntryAccent {
   /// Web `getEntryBg`: açık temalarda %22, koyu temalarda %12, sonra 1/3 azaltma.
   static Color background(String? id, ThemeTokens tokens) {
     final EntryAccent? accent = of(id);
-    if (accent == null) return tokens.accentStrong.withValues(alpha: _alpha(tokens));
+    if (accent == null) {
+      return tokens.accentStrong.withValues(alpha: _alpha(tokens));
+    }
     return accent.surface.withValues(alpha: _alpha(tokens));
   }
 

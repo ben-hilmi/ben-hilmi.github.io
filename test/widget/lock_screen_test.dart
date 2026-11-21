@@ -5,12 +5,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:memoria_flutter/app.dart';
 import 'package:memoria_flutter/core/crypto/key_manager.dart';
 import 'package:memoria_flutter/core/crypto/pbkdf2.dart';
+import 'package:memoria_flutter/core/error/global_error_handler.dart';
 import 'package:memoria_flutter/data/datasources/biometric.dart';
 import 'package:memoria_flutter/data/datasources/preferences.dart';
 import 'package:memoria_flutter/data/datasources/secure_storage.dart';
+import 'package:memoria_flutter/data/repositories/ad_repository_impl.dart';
+import 'package:memoria_flutter/data/repositories/iap_repository_impl.dart';
 import 'package:memoria_flutter/data/repositories/journal_repository_impl.dart';
 import 'package:memoria_flutter/data/repositories/security_repository_impl.dart';
 import 'package:memoria_flutter/data/repositories/theme_repository_impl.dart';
+import 'package:memoria_flutter/domain/services/pdf_export_service.dart';
 
 import '../helpers/in_memory_day_store.dart';
 
@@ -26,6 +30,7 @@ Future<Widget> buildLockedApp({
 }) async {
   final SecurityRepositoryImpl security = SecurityRepositoryImpl(
     preferences: preferences,
+    secure: InMemorySecureKeyValueStore(),
     biometrics: biometrics,
     hasher: _fastHasher(),
   );
@@ -41,6 +46,10 @@ Future<Widget> buildLockedApp({
     ),
     preferences: preferences,
     securityRepository: security,
+    adRepository: FakeAdRepository(),
+    iapRepository: FakeIapRepository(),
+    crashReporter: CrashReporter(),
+    pdfExport: const NoOpPdfExportService(),
   );
 }
 

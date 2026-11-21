@@ -139,16 +139,35 @@ Future<void> showImageLightbox(BuildContext context, String data) async {
   }
   if (!context.mounted) return;
   final OverlayState overlay = Overlay.of(context, rootOverlay: true);
+  final ModalRoute<dynamic>? ownerRoute = ModalRoute.of(context);
   late OverlayEntry entry;
+  bool closed = false;
+
+  // Rota pop edilirse overlay girdisi kendiliğinden kaldırılmaz; rota
+  // animasyonunu izleyerek lightbox'ı kapatıyoruz.
+  AnimationStatusListener? routeListener;
+
+  void close() {
+    if (closed) return;
+    closed = true;
+    final AnimationStatusListener? listener = routeListener;
+    if (listener != null) ownerRoute?.animation?.removeStatusListener(listener);
+    if (entry.mounted) entry.remove();
+  }
+
+  routeListener = (AnimationStatus status) {
+    if (status == AnimationStatus.dismissed ||
+        status == AnimationStatus.completed) {
+      close();
+    }
+  };
+
   entry = OverlayEntry(
-    builder: (BuildContext _) => ImageLightbox(
-      data: data,
-      onClose: () {
-        if (entry.mounted) entry.remove();
-      },
-    ),
+    builder: (BuildContext _) => ImageLightbox(data: data, onClose: close),
   );
   overlay.insert(entry);
+  final AnimationStatusListener listener = routeListener;
+  ownerRoute?.animation?.addStatusListener(listener);
 }
 
 /// Vite `ImageLightbox.jsx` karşılığı: tam ekran siyah overlay, cam kapatma
@@ -167,6 +186,22 @@ class ImageLightbox extends StatefulWidget {
 class _ImageLightboxState extends State<ImageLightbox> {
   final TransformationController _controller = TransformationController();
   bool _zoomed = false;
+
+  /// Base64 çözümü pahalıdır; animasyon ve zoom sırasında her build'de
+  /// tekrarlanmaz (data URL yalnızca değiştiğinde yeniden çözülür).
+  Uint8List? _bytes;
+
+  @override
+  void initState() {
+    super.initState();
+    _bytes = _decode(widget.data);
+  }
+
+  @override
+  void didUpdateWidget(covariant ImageLightbox oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.data != oldWidget.data) _bytes = _decode(widget.data);
+  }
 
   @override
   void dispose() {
@@ -198,7 +233,7 @@ class _ImageLightboxState extends State<ImageLightbox> {
 
   @override
   Widget build(BuildContext context) {
-    final Uint8List? bytes = _decode(widget.data);
+    final Uint8List? bytes = _bytes;
     final Color scrim = AppSurfaces.lightboxScrim;
     final Color glassFill = AppSurfaces.lightboxGlassFill;
     final Color glassBorder = AppSurfaces.lightboxGlassBorder;

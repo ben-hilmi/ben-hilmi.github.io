@@ -90,4 +90,3 @@ class KeyManager {
 
   Future<void> clear() => _store.delete(keyName);
 }
-

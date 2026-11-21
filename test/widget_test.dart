@@ -12,6 +12,7 @@ import 'package:memoria_flutter/data/repositories/iap_repository_impl.dart';
 import 'package:memoria_flutter/data/repositories/journal_repository_impl.dart';
 import 'package:memoria_flutter/data/repositories/security_repository_impl.dart';
 import 'package:memoria_flutter/data/repositories/theme_repository_impl.dart';
+import 'package:memoria_flutter/domain/services/pdf_export_service.dart';
 
 import 'helpers/in_memory_day_store.dart';
 
@@ -25,6 +26,11 @@ Widget buildTestApp() => MemoriaApp(
     rewards: InMemorySecureKeyValueStore(),
   ),
   preferences: InMemoryPreferencesStore(),
+  securityRepository: const NoOpSecurityRepository(),
+  adRepository: FakeAdRepository(),
+  iapRepository: FakeIapRepository(),
+  crashReporter: CrashReporter(),
+  pdfExport: const NoOpPdfExportService(),
 );
 
 void main() {
@@ -72,6 +78,7 @@ void main() {
       iapRepository: FakeIapRepository(),
       crashReporter: reporter,
       language: 'tr',
+      pdfExport: const NoOpPdfExportService(),
     );
 
     await tester.pumpWidget(MemoriaApp.fromDependencies(dependencies));

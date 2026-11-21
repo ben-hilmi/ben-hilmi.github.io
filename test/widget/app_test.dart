@@ -16,6 +16,7 @@ import 'package:memoria_flutter/data/repositories/security_repository_impl.dart'
 import 'package:memoria_flutter/data/repositories/theme_repository_impl.dart';
 import 'package:memoria_flutter/domain/repositories/ad_repository.dart';
 import 'package:memoria_flutter/domain/repositories/iap_repository.dart';
+import 'package:memoria_flutter/domain/services/pdf_export_service.dart';
 
 import '../helpers/in_memory_day_store.dart';
 
@@ -38,6 +39,7 @@ AppDependencies _dependencies({
   iapRepository: iap,
   crashReporter: CrashReporter(),
   language: 'tr',
+  pdfExport: const NoOpPdfExportService(),
 );
 
 void main() {

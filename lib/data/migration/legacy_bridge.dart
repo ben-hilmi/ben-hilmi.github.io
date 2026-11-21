@@ -101,12 +101,39 @@ class MethodChannelLegacyBridge implements LegacyBridge {
           }
         : null;
 
+    // Bu alanlar LegacyPayload sözleşmesinin parçasıdır; köprü onları okumazsa
+    // tercihler, ödül süreleri ve satın alınan SKU'lar sessizce kaybolur.
+    final Object? rawPreferences = raw['preferences'];
+    final Map<String, String> preferences = rawPreferences is Map
+        ? <String, String>{
+            for (final MapEntry<dynamic, dynamic> item
+                in rawPreferences.entries)
+              item.key.toString(): item.value?.toString() ?? '',
+          }
+        : const <String, String>{};
+
+    final Object? rawRewards = raw['rewardUntil'];
+    final Map<String, String> rewardUntil = rawRewards is Map
+        ? <String, String>{
+            for (final MapEntry<dynamic, dynamic> item in rawRewards.entries)
+              item.key.toString(): item.value?.toString() ?? '',
+          }
+        : const <String, String>{};
+
+    final Object? rawSkus = raw['purchasedSkus'];
+    final Set<String> purchasedSkus = rawSkus is List
+        ? rawSkus.map((Object? value) => value.toString()).toSet()
+        : const <String>{};
+
     return LegacyPayload(
       backupJson: raw['backupJson'] as String?,
       sealedDays: sealedDays,
       dayKey: dayKey,
       pinHash: raw['pinHash'] as String?,
       diagnostics: raw['diagnostics'] as String?,
+      preferences: preferences,
+      rewardUntil: rewardUntil,
+      purchasedSkus: purchasedSkus,
     );
   }
 }

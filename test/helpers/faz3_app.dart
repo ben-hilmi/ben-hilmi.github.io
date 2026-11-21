@@ -10,6 +10,7 @@ import 'package:memoria_flutter/data/datasources/secure_storage.dart';
 import 'package:memoria_flutter/data/repositories/ad_repository_impl.dart';
 import 'package:memoria_flutter/data/repositories/iap_repository_impl.dart';
 import 'package:memoria_flutter/data/repositories/journal_repository_impl.dart';
+import 'package:memoria_flutter/data/repositories/security_repository_impl.dart';
 import 'package:memoria_flutter/data/repositories/theme_repository_impl.dart';
 import 'package:memoria_flutter/domain/services/pdf_export_service.dart';
 
@@ -72,9 +73,10 @@ Faz3AppBundle buildFaz3App({
       journalRepository: journal,
       themeRepository: theme,
       preferences: preferences,
+      securityRepository: const NoOpSecurityRepository(),
       adRepository: ads,
       iapRepository: iap,
-      crashReporter: crashReporter,
+      crashReporter: crashReporter ?? CrashReporter(),
       language: language,
       pdfExport: pdfExport ?? const NoOpPdfExportService(),
     ),

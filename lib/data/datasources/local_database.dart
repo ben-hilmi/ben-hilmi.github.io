@@ -268,15 +268,11 @@ class LocalDatabase implements LargeJournalStore {
           ...photo.value.toJson(),
         }, conflictAlgorithm: ConflictAlgorithm.replace);
       }
-      await tx.insert(
-        staged ? 'migration_days' : 'days',
-        <String, Object?>{
-          'dateKey': record.dateKey,
-          ...record.toJson(),
-          'updatedAt': DateTime.now().toUtc().toIso8601String(),
-        },
-        conflictAlgorithm: ConflictAlgorithm.replace,
-      );
+      await tx.insert(staged ? 'migration_days' : 'days', <String, Object?>{
+        'dateKey': record.dateKey,
+        ...record.toJson(),
+        'updatedAt': DateTime.now().toUtc().toIso8601String(),
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
     });
   }
 
@@ -384,4 +380,3 @@ class LocalDatabase implements LargeJournalStore {
     if (db != null && db.isOpen) await db.close();
   }
 }
-

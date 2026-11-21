@@ -818,8 +818,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
         },
       ),
     );
-    if (choice == null) return;
+    if (choice == null || !mounted) return;
     await security.setLockTimeout(Duration(minutes: choice));
+    if (!mounted) return;
     _refreshSecuritySummary();
   }
 

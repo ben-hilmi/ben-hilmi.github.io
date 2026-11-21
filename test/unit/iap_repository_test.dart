@@ -7,6 +7,7 @@ import 'package:in_app_purchase/in_app_purchase.dart';
 import 'package:memoria_flutter/core/constants/ad_constants.dart';
 import 'package:memoria_flutter/core/constants/app_constants.dart';
 import 'package:memoria_flutter/data/datasources/preferences.dart';
+import 'package:memoria_flutter/data/datasources/secure_storage.dart';
 import 'package:memoria_flutter/data/repositories/iap_repository_impl.dart';
 
 /// Gerçek plugin'i hiç kurmadan [StoreIapRepository] akışlarını besleyen fake.
@@ -49,6 +50,25 @@ _FakeIapStore _installFakeStore() {
   final _FakeIapStore store = _FakeIapStore();
   addTearDown(store.close);
   return store;
+}
+
+class _FailingPreferencesStore extends InMemoryPreferencesStore {
+  bool failWrites = false;
+
+  @override
+  Future<void> write(String key, String value) async {
+    if (failWrites) throw StateError('WRITE_BLOCKED');
+    await super.write(key, value);
+  }
+}
+
+Set<String> _cachedSkus(String? raw) {
+  if (raw == null || raw.isEmpty) return const <String>{};
+  final Object? decoded = jsonDecode(raw);
+  if (decoded is Map) {
+    return (decoded['skus'] as List).whereType<String>().toSet();
+  }
+  return (decoded as List).whereType<String>().toSet();
 }
 
 PurchaseDetails _purchase(String sku, PurchaseStatus status) => PurchaseDetails(
@@ -111,6 +131,7 @@ void main() {
     final StoreIapRepository iap = StoreIapRepository(
       store: platform,
       preferences: prefs,
+      secure: InMemorySecureKeyValueStore(),
     );
     addTearDown(iap.dispose);
 
@@ -126,6 +147,7 @@ void main() {
     final StoreIapRepository iap = StoreIapRepository(
       store: platform,
       preferences: prefs,
+      secure: InMemorySecureKeyValueStore(),
     );
     addTearDown(iap.dispose);
     await iap.initialize();
@@ -136,11 +158,9 @@ void main() {
     await pumpEventQueue();
 
     expect(iap.isPurchased(AdConstants.blossomSku), isTrue);
-    final Object? decoded = jsonDecode(
-      await prefs.read(AppConstants.prefPurchasedSkus) ?? '[]',
-    );
-    expect(decoded, isA<List<Object?>>());
-    expect(decoded, contains(AdConstants.blossomSku));
+    final String? raw = await prefs.read(AppConstants.prefPurchasedSkus);
+    expect(jsonDecode(raw!)['v'], 'v2');
+    expect(_cachedSkus(raw), contains(AdConstants.blossomSku));
     expect(platform.completeCalls, 0);
   });
 
@@ -150,6 +170,7 @@ void main() {
     final StoreIapRepository iap = StoreIapRepository(
       store: platform,
       preferences: prefs,
+      secure: InMemorySecureKeyValueStore(),
     );
     addTearDown(iap.dispose);
     await iap.initialize();
@@ -164,7 +185,7 @@ void main() {
     expect(iap.isPurchased(AdConstants.sageSku), isTrue);
     expect(platform.completeCalls, 1);
     expect(
-      jsonDecode(await prefs.read(AppConstants.prefPurchasedSkus) ?? '[]'),
+      _cachedSkus(await prefs.read(AppConstants.prefPurchasedSkus)),
       contains(AdConstants.sageSku),
     );
   });
@@ -175,6 +196,7 @@ void main() {
     final StoreIapRepository iap = StoreIapRepository(
       store: platform,
       preferences: prefs,
+      secure: InMemorySecureKeyValueStore(),
     );
     addTearDown(iap.dispose);
 
@@ -188,5 +210,56 @@ void main() {
     // Kullanıcı el ile geri yüklemeyi seçerse yeni bir deneme yapılır.
     await iap.restore();
     expect(platform.restoreCalls, 2);
+  });
+
+  test('imzası bozuk önbellek yetki vermez ve restore tetikler', () async {
+    final _FakeIapStore platform = _installFakeStore();
+    final InMemoryPreferencesStore prefs = InMemoryPreferencesStore(
+      <String, String>{
+        AppConstants.prefPurchasedSkus: jsonEncode(<String, Object>{
+          'v': 'v2',
+          'skus': <String>[AdConstants.sageSku],
+          'mac': 'Ym96dWstbWFj',
+        }),
+      },
+    );
+    final InMemorySecureKeyValueStore secure = InMemorySecureKeyValueStore();
+    await secure.write('memoria_iap_integrity_key_v1', 'a2V5');
+    final StoreIapRepository iap = StoreIapRepository(
+      store: platform,
+      preferences: prefs,
+      secure: secure,
+    );
+    addTearDown(iap.dispose);
+
+    await iap.initialize();
+    await pumpEventQueue();
+
+    expect(iap.purchasedSkus, isEmpty);
+    expect(iap.lastError, 'IAP_CACHE_INTEGRITY_FAILED');
+    expect(platform.restoreCalls, 1);
+  });
+
+  test('kalıcılık hatası bildirilir ve hak verilmez', () async {
+    final _FakeIapStore platform = _installFakeStore();
+    final _FailingPreferencesStore prefs = _FailingPreferencesStore()
+      ..failWrites = true;
+    final StoreIapRepository iap = StoreIapRepository(
+      store: platform,
+      preferences: prefs,
+      secure: InMemorySecureKeyValueStore(),
+    );
+    addTearDown(iap.dispose);
+    await iap.initialize();
+
+    final Future<String> error = iap.errors.first;
+    platform.purchases.add(<PurchaseDetails>[
+      _purchase(AdConstants.blossomSku, PurchaseStatus.purchased),
+    ]);
+    await pumpEventQueue();
+
+    expect(await error, 'IAP_PERSISTENCE_FAILED');
+    expect(iap.isPurchased(AdConstants.blossomSku), isFalse);
+    expect(platform.completeCalls, 0);
   });
 }

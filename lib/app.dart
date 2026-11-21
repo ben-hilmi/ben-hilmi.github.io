@@ -13,9 +13,6 @@ import 'core/utils/motion.dart';
 import 'core/utils/presentation_preferences.dart';
 import 'core/error/safe_mode.dart';
 import 'data/datasources/preferences.dart';
-import 'data/repositories/ad_repository_impl.dart';
-import 'data/repositories/iap_repository_impl.dart';
-import 'data/repositories/security_repository_impl.dart';
 import 'domain/repositories/ad_repository.dart';
 import 'domain/repositories/iap_repository.dart';
 import 'domain/repositories/journal_repository.dart';
@@ -36,17 +33,20 @@ import 'presentation/widgets/lock_gate.dart';
 /// Uygulama kökü: repository ve BLoC'ları ağacın üstünde sağlar.
 /// Testler aynı widget'ı bellek içi repository'lerle besleyebilir.
 class MemoriaApp extends StatefulWidget {
+  /// Tüm servisler zorunludur: üretimde sessiz fake/no-op fallback'i olmamalı,
+  /// bir bağımlılık unutulduğunda derleme zamanında hata verilmelidir. Testler
+  /// kendi fake'lerini açıkça enjekte eder.
   const MemoriaApp({
     super.key,
     required this.journalRepository,
     required this.themeRepository,
     required this.preferences,
-    this.securityRepository,
-    this.adRepository,
-    this.iapRepository,
-    this.crashReporter,
+    required this.securityRepository,
+    required this.adRepository,
+    required this.iapRepository,
+    required this.crashReporter,
     this.language = 'tr',
-    this.pdfExport = const NoOpPdfExportService(),
+    required this.pdfExport,
     this.onDispose,
   });
 
@@ -73,10 +73,10 @@ class MemoriaApp extends StatefulWidget {
   final JournalRepository journalRepository;
   final ThemeRepository themeRepository;
   final PreferencesStore preferences;
-  final SecurityRepository? securityRepository;
-  final AdRepository? adRepository;
-  final IapRepository? iapRepository;
-  final CrashReporter? crashReporter;
+  final SecurityRepository securityRepository;
+  final AdRepository adRepository;
+  final IapRepository iapRepository;
+  final CrashReporter crashReporter;
   final String language;
   final PdfExportService pdfExport;
 
@@ -93,6 +93,7 @@ class _MemoriaAppState extends State<MemoriaApp> {
   late final IapRepository _iap;
   late final CrashReporter _reporter;
   late final SafeModeService _safeMode;
+  late AppDependencies _dependencies;
   late String _language;
 
   /// `BlocBuilder<ThemeBloc>` tema durum değişimlerinde yeniden build olur.
@@ -106,32 +107,35 @@ class _MemoriaAppState extends State<MemoriaApp> {
   void initState() {
     super.initState();
     PresentationPreferences.themePreview.addListener(_previewChanged);
-    _ads = widget.adRepository ?? FakeAdRepository();
-    _iap = widget.iapRepository ?? FakeIapRepository();
-    _reporter = widget.crashReporter ?? CrashReporter.instance;
+    _ads = widget.adRepository;
+    _iap = widget.iapRepository;
+    _reporter = widget.crashReporter;
     _safeMode = SafeModeService(widget.preferences);
     _language = widget.language;
     _reporter.language = _language;
+    _buildDependencies();
   }
 
   void _previewChanged() {
     if (mounted) setState(() {});
   }
 
-  /// Widgetconstructor'ı test uyumluluğu için esnek kaldı; provider ağacı ise
-  /// daima tek ve tipli bir [AppDependencies] örneğinden beslenir.
-  AppDependencies get _dependencies => AppDependencies(
-    journalRepository: widget.journalRepository,
-    themeRepository: widget.themeRepository,
-    preferences: widget.preferences,
-    securityRepository:
-        widget.securityRepository ?? const NoOpSecurityRepository(),
-    adRepository: _ads,
-    iapRepository: _iap,
-    crashReporter: _reporter,
-    language: _language,
-    pdfExport: widget.pdfExport,
-  );
+  /// Bağımlılık paketi bir kez kurulur; her build'de yeni nesne üretilmez.
+  /// Dil değiştiğinde provider ağacındaki `AppStrings` değerinin yenilenmesi
+  /// için paket yeniden oluşturulur.
+  void _buildDependencies() {
+    _dependencies = AppDependencies(
+      journalRepository: widget.journalRepository,
+      themeRepository: widget.themeRepository,
+      preferences: widget.preferences,
+      securityRepository: widget.securityRepository,
+      adRepository: _ads,
+      iapRepository: _iap,
+      crashReporter: _reporter,
+      language: _language,
+      pdfExport: widget.pdfExport,
+    );
+  }
 
   @override
   void didUpdateWidget(covariant MemoriaApp oldWidget) {
@@ -139,6 +143,7 @@ class _MemoriaAppState extends State<MemoriaApp> {
     if (widget.language != oldWidget.language) {
       _language = widget.language;
       _reporter.language = _language;
+      _buildDependencies();
     }
   }
 
@@ -174,8 +179,10 @@ class _MemoriaAppState extends State<MemoriaApp> {
   void _changeLanguage(String language) {
     if (language == _language) return;
     unawaited(widget.preferences.write(AppConstants.prefLanguage, language));
-    setState(() => _language = language);
+    _language = language;
     _reporter.language = language;
+    _buildDependencies();
+    setState(() {});
   }
 
   Widget _deckFor() {

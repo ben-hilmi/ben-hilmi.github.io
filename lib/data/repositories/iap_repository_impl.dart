@@ -1,12 +1,15 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
+import 'package:cryptography/cryptography.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
 
 import '../../core/constants/ad_constants.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/error/app_logger.dart';
 import '../../data/datasources/preferences.dart';
+import '../../data/datasources/secure_storage.dart';
 import '../../domain/repositories/iap_repository.dart';
 
 /// [StoreIapRepository] tarafından kullanılan dar mağaza sözleşmesi.
@@ -53,21 +56,33 @@ class _PluginIapStore implements IapStore {
 /// Gerçek `in_app_purchase` uygulaması. Non-consumable SKU'lar kalıcıdır;
 /// her `purchased` / `restored` olayı temayı anında açar ve tamamlanır.
 ///
-/// H10 (bilinen sınır): bu sınıf yalnızca istemci tarafı hak durumunu yönetir.
-/// Mağaza faturası sunucuda doğrulanmaz; üretim gelir lansmanından önce
-/// güvenli bir backend / receipt-validation kaynağı zorunludur. Bu sınıf
-/// doğrulama yapmış gibi davranmaz, yalnızca platformun verdiği durumu kullanır.
+/// GÜVENLİK NOTU (H10): Bu sınıf mağaza faturasını bir backend'de doğrulayamaz.
+/// Sunucu doğrulaması olmadan istemci tarafı yetkilendirme tam anlamıyla
+/// spoof-proof değildir; gelir lansmanı öncesi Play/App Store token doğrulayan
+/// bir backend zorunludur. Bu sürümde yerel olarak en güçlü koruma uygulanır:
+///  * yalnızca mağaza stream'inden gelen, doğrulama verisi dolu olaylar kabul
+///    edilir;
+///  * önbellek, Keystore/Keychain'de tutulan HMAC anahtarıyla imzalanır; düz
+///    SharedPreferences düzenlemesiyle SKU eklenemez;
+///  * kalıcılık hatası sessizce yutulmaz, [errors] kanalından bildirilir ve
+///    işlem tamamlanmadan bırakılır (bir sonraki açılışta tekrar standardize
+///    edilir).
 class StoreIapRepository implements IapRepository {
-  StoreIapRepository({IapStore? store, this.preferences})
+  StoreIapRepository({IapStore? store, this.preferences, required this.secure})
     : _store = store ?? _PluginIapStore(InAppPurchase.instance);
 
   static const String _tag = 'IapRepository';
+  static const String _integrityKeyId = 'memoria_iap_integrity_key_v1';
+  static const String _cacheVersion = 'v2';
+  static const int _persistAttempts = 2;
 
   final IapStore _store;
   final PreferencesStore? preferences;
+  final SecureKeyValueStore secure;
   final Set<String> _purchased = <String>{};
   final StreamController<Set<String>> _controller =
       StreamController<Set<String>>.broadcast();
+  final StreamController<String> _errors = StreamController<String>.broadcast();
   StreamSubscription<List<PurchaseDetails>>? _subscription;
   bool _restoreAttempted = false;
   Future<void>? _cacheLoad;
@@ -82,6 +97,12 @@ class StoreIapRepository implements IapRepository {
 
   @override
   Stream<Set<String>> get purchased => _controller.stream;
+
+  /// Kalıcılık/doğrulama hataları için gözlemlenebilir kanal.
+  Stream<String> get errors => _errors.stream;
+
+  /// Son gözlemlenen kalıcılık hatasının kararlı kodu (test/diagnostic).
+  String? lastError;
 
   @override
   bool isPurchased(String sku) => _purchased.contains(sku);
@@ -121,7 +142,30 @@ class StoreIapRepository implements IapRepository {
     }
   }
 
-  /// Cold-start: önbellekteki non-consumable SKU'ları temaları açmadan önce yükle.
+  Future<String?> _readIntegrityKey() => secure.read(_integrityKeyId);
+
+  Future<String> _getOrCreateIntegrityKey() async {
+    final String? existing = await secure.read(_integrityKeyId);
+    if (existing != null && existing.isNotEmpty) return existing;
+    final String created = base64.encode(
+      List<int>.generate(32, (int _) => Random.secure().nextInt(256)),
+    );
+    await secure.write(_integrityKeyId, created);
+    return created;
+  }
+
+  Future<String> _mac(Set<String> skus, String key) async {
+    final List<String> sorted = skus.toList()..sort();
+    final Mac mac = await Hmac.sha256().calculateMac(
+      utf8.encode('$_cacheVersion|${sorted.join(',')}'),
+      secretKey: SecretKey(base64.decode(key)),
+    );
+    return base64.encode(mac.bytes);
+  }
+
+  /// Soğuk açılış: önbellekteki non-consumable SKU'ları temaları açmadan önce
+  /// yükle. İmzasız/eski format yalnızca anahtar hiç yoksa (ilk yükseltme)
+  /// kabul edilir ve hemen imzalı formata çevrilir.
   Future<void> _hydratePurchases() async {
     final PreferencesStore? store = preferences;
     if (store == null) return;
@@ -129,29 +173,68 @@ class StoreIapRepository implements IapRepository {
       final String? raw = await store.read(AppConstants.prefPurchasedSkus);
       if (raw == null || raw.isEmpty) return;
       final Object? decoded = jsonDecode(raw);
-      if (decoded is! List) return;
-      final Set<String> restored = <String>{
-        for (final Object? item in decoded)
-          if (item is String && AdConstants.premiumSkus.contains(item)) item,
-      };
+      final String? existingKey = await _readIntegrityKey();
+      Set<String> restored = <String>{};
+      bool needsRewrite = false;
+
+      if (decoded is Map && decoded['v'] == _cacheVersion) {
+        final Object? listed = decoded['skus'];
+        final String? mac = decoded['mac'] as String?;
+        if (existingKey != null &&
+            mac != null &&
+            listed is List &&
+            mac ==
+                await _mac(listed.whereType<String>().toSet(), existingKey)) {
+          restored = listed
+              .whereType<String>()
+              .where(AdConstants.premiumSkus.contains)
+              .toSet();
+        } else {
+          _report('IAP_CACHE_INTEGRITY_FAILED');
+          unawaited(_tryRestoreOnStartup());
+        }
+      } else if (decoded is List &&
+          (existingKey == null || existingKey.isEmpty)) {
+        // v1 düz liste: ilk açılışta imzalı v2'ye yükselt.
+        restored = decoded
+            .whereType<String>()
+            .where(AdConstants.premiumSkus.contains)
+            .toSet();
+        needsRewrite = true;
+      } else {
+        _report('IAP_CACHE_FORMAT_INVALID');
+        unawaited(_tryRestoreOnStartup());
+      }
+
       if (restored.isEmpty) return;
       _purchased.addAll(restored);
       if (!_controller.isClosed) _controller.add(purchasedSkus);
+      if (needsRewrite) await _persistPurchases(restored);
     } on Object catch (error, stack) {
       AppLogger.warn(_tag, error, stack);
     }
   }
 
+  void _report(String code) {
+    lastError = code;
+    if (!_errors.isClosed) _errors.add(code);
+    AppLogger.warn(_tag, StateError(code));
+  }
+
   Future<void> _persistPurchases(Set<String> purchased) async {
     final PreferencesStore? store = preferences;
     if (store == null) return;
-    try {
-      final List<String> skus = purchased.toList()..sort();
-      await store.write(AppConstants.prefPurchasedSkus, jsonEncode(skus));
-    } on Object catch (error, stack) {
-      AppLogger.warn(_tag, error, stack);
-      rethrow;
-    }
+    final List<String> skus = purchased.toList()..sort();
+    final String key = await _getOrCreateIntegrityKey();
+    final String mac = await _mac(skus.toSet(), key);
+    await store.write(
+      AppConstants.prefPurchasedSkus,
+      jsonEncode(<String, Object>{
+        'v': _cacheVersion,
+        'skus': skus,
+        'mac': mac,
+      }),
+    );
   }
 
   Future<void> _tryRestoreOnStartup() async {
@@ -172,24 +255,42 @@ class StoreIapRepository implements IapRepository {
       final bool unlocked =
           purchase.status == PurchaseStatus.purchased ||
           purchase.status == PurchaseStatus.restored;
-      if (AdConstants.premiumSkus.contains(sku) &&
-          unlocked &&
-          !_purchased.contains(sku)) {
+      if (!AdConstants.premiumSkus.contains(sku) || !unlocked) continue;
+
+      // Yalnızca mağazadan gelen, doğrulama verisi dolu olaylar hak verir.
+      // Boş token, istemci tarafından üretilmiş sahte bir olaydır.
+      final String token = purchase.verificationData.serverVerificationData;
+      if (token.trim().isEmpty) {
+        _report('IAP_VERIFICATION_DATA_MISSING');
+        continue;
+      }
+
+      if (!_purchased.contains(sku)) {
         // Persist before acknowledgement. An interrupted write must remain
         // recoverable from the store's unacknowledged transaction on restart.
-        try {
-          await _persistPurchases(<String>{..._purchased, sku});
-          _purchased.add(sku);
-          if (!_controller.isClosed) _controller.add(purchasedSkus);
-        } on Object {
-          // Leave this transaction unacknowledged. Other products in the
-          // same batch still get a chance to reconcile independently.
+        bool persisted = false;
+        for (
+          int attempt = 0;
+          attempt < _persistAttempts && !persisted;
+          attempt++
+        ) {
+          try {
+            await _persistPurchases(<String>{..._purchased, sku});
+            persisted = true;
+          } on Object catch (error, stack) {
+            AppLogger.warn(_tag, error, stack);
+          }
+        }
+        if (!persisted) {
+          // Transaction is left unacknowledged; surface the failure instead of
+          // silently pretending the entitlement was saved.
+          _report('IAP_PERSISTENCE_FAILED');
           continue;
         }
+        _purchased.add(sku);
+        if (!_controller.isClosed) _controller.add(purchasedSkus);
       }
-      if (purchase.pendingCompletePurchase &&
-          unlocked &&
-          AdConstants.premiumSkus.contains(sku)) {
+      if (purchase.pendingCompletePurchase) {
         try {
           await _store
               .completePurchase(purchase)
@@ -240,6 +341,7 @@ class StoreIapRepository implements IapRepository {
     _disposed = true;
     unawaited(_subscription?.cancel());
     if (!_controller.isClosed) unawaited(_controller.close());
+    if (!_errors.isClosed) unawaited(_errors.close());
   }
 }
 

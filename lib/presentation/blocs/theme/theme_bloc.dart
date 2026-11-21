@@ -43,13 +43,17 @@ class ThemeBloc extends Bloc<ThemeEvent, ThemeState> {
     Emitter<ThemeState> emit,
   ) async {
     if (!repository.isUnlocked(event.id)) {
-      emit(state.copyWith(message: _strings.themeLockedMessage));
+      if (!isClosed) {
+        emit(state.copyWith(message: _strings.themeLockedMessage));
+      }
       return;
     }
     try {
       await repository.select(event.id);
     } on Object {
-      emit(state.copyWith(message: _strings.saveError));
+      if (!isClosed) {
+        emit(state.copyWith(message: _strings.saveError));
+      }
     }
   }
 
@@ -60,14 +64,18 @@ class ThemeBloc extends Bloc<ThemeEvent, ThemeState> {
     try {
       await repository.grantRewardedAccess(event.id);
       await repository.select(event.id);
-      emit(
-        state.copyWith(
-          unlocked: _unlockedIds(),
-          message: _strings.rewardGranted,
-        ),
-      );
+      if (!isClosed) {
+        emit(
+          state.copyWith(
+            unlocked: _unlockedIds(),
+            message: _strings.rewardGranted,
+          ),
+        );
+      }
     } on Object {
-      emit(state.copyWith(message: _strings.saveError));
+      if (!isClosed) {
+        emit(state.copyWith(message: _strings.saveError));
+      }
     }
   }
 }

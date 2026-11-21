@@ -59,27 +59,33 @@ class LockBloc extends Bloc<LockEvent, LockState> {
       final bool hasPin = await repository.hasPin();
       final bool available = await repository.isBiometricAvailable();
       final LockMode mode = await _storedMode(hasPin);
-      emit(
-        LockState(
-          status: _initialStatus(mode),
-          mode: mode,
-          biometricsAvailable: available,
-          remainingLockout: await repository.remainingLockout(),
-        ),
-      );
+      final Duration? remainingLockout = await repository.remainingLockout();
+      if (!isClosed) {
+        emit(
+          LockState(
+            status: _initialStatus(mode),
+            mode: mode,
+            biometricsAvailable: available,
+            remainingLockout: remainingLockout,
+          ),
+        );
+      }
     } catch (error, stack) {
       // Fail closed: initialize hatası status'u unknown bırakırsa LockGate
       // çocuğu kilitsiz gösterir. Kilitli durum + görünür hata güvenlidir.
       AppLogger.warn('lock_init', error, stack);
-      emit(
-        LockState(
-          status: LockStatus.locked,
-          mode: state.mode,
-          biometricsAvailable: state.biometricsAvailable,
-          remainingLockout: await _safeRemainingLockout(),
-          error: _strings.errorGeneric,
-        ),
-      );
+      final Duration? remainingLockout = await _safeRemainingLockout();
+      if (!isClosed) {
+        emit(
+          LockState(
+            status: LockStatus.locked,
+            mode: state.mode,
+            biometricsAvailable: state.biometricsAvailable,
+            remainingLockout: remainingLockout,
+            error: _strings.errorGeneric,
+          ),
+        );
+      }
     }
   }
 
@@ -103,16 +109,20 @@ class LockBloc extends Bloc<LockEvent, LockState> {
           : state.mode;
       await preferences.write(AppConstants.prefLockMode, mode.value);
       await JournalReminders.instance.setPrivacy(mode != LockMode.off);
-      emit(
-        state.copyWith(
-          status: LockStatus.unlocked,
-          mode: mode,
-          clearError: true,
-        ),
-      );
+      if (!isClosed) {
+        emit(
+          state.copyWith(
+            status: LockStatus.unlocked,
+            mode: mode,
+            clearError: true,
+          ),
+        );
+      }
       saved = true;
     } on Object {
-      emit(state.copyWith(error: _strings.errorGeneric));
+      if (!isClosed) {
+        emit(state.copyWith(error: _strings.errorGeneric));
+      }
     } finally {
       if (event.completion != null && !event.completion!.isCompleted) {
         event.completion!.complete(saved);
@@ -132,16 +142,20 @@ class LockBloc extends Bloc<LockEvent, LockState> {
       await preferences.write(AppConstants.prefLockMode, mode.value);
       await repository.clearPin();
       await JournalReminders.instance.setPrivacy(mode != LockMode.off);
-      emit(
-        state.copyWith(
-          status: LockStatus.unlocked,
-          mode: mode,
-          clearError: true,
-        ),
-      );
+      if (!isClosed) {
+        emit(
+          state.copyWith(
+            status: LockStatus.unlocked,
+            mode: mode,
+            clearError: true,
+          ),
+        );
+      }
       saved = true;
     } on Object {
-      emit(state.copyWith(error: _strings.errorGeneric));
+      if (!isClosed) {
+        emit(state.copyWith(error: _strings.errorGeneric));
+      }
     } finally {
       if (event.completion != null && !event.completion!.isCompleted) {
         event.completion!.complete(saved);
@@ -153,29 +167,55 @@ class LockBloc extends Bloc<LockEvent, LockState> {
     LockPinSubmitted event,
     Emitter<LockState> emit,
   ) async {
-    final bool ok = await repository.verifyPin(event.pin);
-    if (ok) {
-      emit(state.copyWith(status: LockStatus.unlocked, clearError: true));
-      return;
+    try {
+      final bool ok = await repository.verifyPin(event.pin);
+      if (isClosed) return;
+      if (ok) {
+        emit(state.copyWith(status: LockStatus.unlocked, clearError: true));
+        return;
+      }
+      final Duration? remainingLockout = await repository.remainingLockout();
+      if (!isClosed) {
+        emit(
+          state.copyWith(
+            clearError: true,
+            error: _strings.wrongPin,
+            remainingLockout: remainingLockout,
+          ),
+        );
+      }
+    } on Object catch (error, stack) {
+      AppLogger.warn('lock_pin_verify', error, stack);
+      if (!isClosed) {
+        emit(state.copyWith(error: _strings.errorGeneric));
+      }
     }
-    emit(
-      state.copyWith(
-        clearError: true,
-        error: _strings.wrongPin,
-        remainingLockout: await repository.remainingLockout(),
-      ),
-    );
   }
 
   Future<void> _onBiometric(
     LockBiometricRequested event,
     Emitter<LockState> emit,
   ) async {
-    final bool ok = await repository.authenticateBiometric();
-    if (ok) {
-      emit(state.copyWith(status: LockStatus.unlocked, clearError: true));
-    } else {
-      emit(state.copyWith(error: _strings.biometricsUnavailable));
+    // PIN modunda cihaz PIN/desen yoluyla atlatma olmasın: yalnızca gerçek
+    // biyometri kabul edilir (biometricOnly: true). Device modunda platformun
+    // varsayılan politikası (biyometri + cihaz kilidi) korunur.
+    final bool pinMode = state.mode == LockMode.pin;
+    try {
+      final bool ok = await repository.authenticateBiometric(
+        biometricOnly: pinMode,
+        localizedReason: _strings.biometric,
+      );
+      if (isClosed) return;
+      if (ok) {
+        emit(state.copyWith(status: LockStatus.unlocked, clearError: true));
+      } else {
+        emit(state.copyWith(error: _strings.biometricsUnavailable));
+      }
+    } on Object catch (error, stack) {
+      AppLogger.warn('lock_biometric', error, stack);
+      if (!isClosed) {
+        emit(state.copyWith(error: _strings.biometricsUnavailable));
+      }
     }
   }
 
@@ -187,18 +227,26 @@ class LockBloc extends Bloc<LockEvent, LockState> {
       final bool lockEnabled = state.mode != LockMode.off;
       if (lockEnabled &&
           await repository.shouldLockOnResume(lockEnabled: lockEnabled)) {
+        final Duration? remainingLockout = await repository.remainingLockout();
+        if (!isClosed) {
+          emit(
+            state.copyWith(
+              status: LockStatus.locked,
+              clearError: true,
+              remainingLockout: remainingLockout,
+            ),
+          );
+        }
+      }
+    } on Object {
+      if (!isClosed) {
         emit(
           state.copyWith(
             status: LockStatus.locked,
-            clearError: true,
-            remainingLockout: await repository.remainingLockout(),
+            error: _strings.errorGeneric,
           ),
         );
       }
-    } on Object {
-      emit(
-        state.copyWith(status: LockStatus.locked, error: _strings.errorGeneric),
-      );
     } finally {
       if (event.completion != null && !event.completion!.isCompleted) {
         event.completion!.complete();
@@ -221,17 +269,21 @@ class LockBloc extends Bloc<LockEvent, LockState> {
       }
       await JournalReminders.instance.setPrivacy(event.mode != LockMode.off);
       await preferences.write(AppConstants.prefLockMode, event.mode.value);
-      emit(
-        state.copyWith(
-          mode: event.mode,
-          status: _initialStatus(event.mode),
-          biometricsAvailable: available,
-          clearError: true,
-        ),
-      );
+      if (!isClosed) {
+        emit(
+          state.copyWith(
+            mode: event.mode,
+            status: _initialStatus(event.mode),
+            biometricsAvailable: available,
+            clearError: true,
+          ),
+        );
+      }
       saved = true;
     } on Object {
-      emit(state.copyWith(error: _strings.errorGeneric));
+      if (!isClosed) {
+        emit(state.copyWith(error: _strings.errorGeneric));
+      }
     } finally {
       if (event.completion != null && !event.completion!.isCompleted) {
         event.completion!.complete(saved);

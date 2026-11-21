@@ -415,7 +415,9 @@ class _BackupFlowDialogState extends State<BackupFlowDialog> {
               decoration: BoxDecoration(
                 color: widget.tokens.danger.withValues(alpha: .12),
                 borderRadius: BorderRadius.circular(_radiusSm),
-                border: Border.all(color: widget.tokens.danger.withValues(alpha: .5)),
+                border: Border.all(
+                  color: widget.tokens.danger.withValues(alpha: .5),
+                ),
               ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -723,16 +725,8 @@ class _BackupActionsSectionState extends State<BackupActionsSection> {
         const SizedBox(height: 8),
         Row(
           children: <Widget>[
-            Expanded(
-              child: _backupButton(
-                key: const Key('backup_normal'),
-                label: widget.backup.actionLabel,
-                sub: widget.backup.normalSub,
-                icon: Icons.file_download_outlined,
-                onTap: () => _run(BackupMode.normal),
-              ),
-            ),
-            const SizedBox(width: 8),
+            // Şifreli dışa aktarma güvenli varsayılan olarak ilk sırada;
+            // şifresiz seçenek ikinci sırada ve kendi uyarı metniyle sunulur.
             Expanded(
               child: _backupButton(
                 key: const Key('backup_encrypted'),
@@ -740,6 +734,16 @@ class _BackupActionsSectionState extends State<BackupActionsSection> {
                 sub: widget.backup.encryptedSub,
                 icon: Icons.lock_outline,
                 onTap: () => _run(BackupMode.encrypted),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: _backupButton(
+                key: const Key('backup_normal'),
+                label: widget.backup.actionLabel,
+                sub: widget.backup.normalSub,
+                icon: Icons.file_download_outlined,
+                onTap: () => _run(BackupMode.normal),
               ),
             ),
             const SizedBox(width: 8),

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:memoria_flutter/core/constants/crypto_constants.dart';
@@ -80,7 +82,7 @@ void main() {
     });
 
     test('yanlış tarih (AAD) authentication hatası veriyor', () async {
-      expectLater(
+      await expectLater(
         DayCipher().open(
           dateKey: '2026-11-19',
           sealed: const SealedDay(
@@ -91,6 +93,36 @@ void main() {
           key: aesKey,
         ),
         throwsA(anything),
+      );
+    });
+
+    test(
+      'bozuk IV uzunluğu FormatException verir (ArgumentError değil)',
+      () async {
+        await expectLater(
+          DayCipher().open(
+            dateKey: dateKey,
+            sealed: SealedDay(
+              provider: 'web',
+              iv: base64.encode(<int>[1, 2, 3]),
+              data: expectedData,
+            ),
+            key: aesKey,
+          ),
+          throwsA(isA<FormatException>()),
+        );
+      },
+    );
+
+    test('seal geçersiz nonce uzunluğunu reddeder', () async {
+      await expectLater(
+        DayCipher().seal(
+          dateKey: dateKey,
+          plainText: plainText,
+          key: aesKey,
+          nonce: <int>[1, 2, 3],
+        ),
+        throwsArgumentError,
       );
     });
   });

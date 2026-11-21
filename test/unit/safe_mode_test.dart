@@ -79,6 +79,7 @@ void main() {
 
     final SecurityRepositoryImpl security = SecurityRepositoryImpl(
       preferences: prefs,
+      secure: InMemorySecureKeyValueStore(),
       biometrics: FakeBiometricAuthenticator(),
       hasher: _fastHasher(),
     );

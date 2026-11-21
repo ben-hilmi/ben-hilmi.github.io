@@ -69,6 +69,10 @@ abstract final class JournalPhotos {
             // The inline source is available and can repair this identical photo.
           } on FormatException {
             // The inline source is available and can repair this identical photo.
+          } on Object {
+            // A malformed stored nonce raises ArgumentError (an Error), which
+            // must not abort the whole day load. The inline data URL is intact
+            // and the photo is rewritten below.
           }
         }
         if (!intact) {

@@ -8,7 +8,13 @@ abstract interface class SecurityRepository {
   Future<void> clearPin();
 
   Future<bool> isBiometricAvailable();
-  Future<bool> authenticateBiometric();
+
+  /// [biometricOnly] PIN modunda cihaz PIN/deseninin uygulama kilidini
+  /// atlatmasını engeller. Device modunda varsayılan `false` kalır.
+  Future<bool> authenticateBiometric({
+    bool biometricOnly = false,
+    String? localizedReason,
+  });
 
   Future<bool> isLockoutActive();
   Future<Duration?> remainingLockout();

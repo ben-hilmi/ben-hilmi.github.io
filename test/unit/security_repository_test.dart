@@ -3,20 +3,24 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:memoria_flutter/core/constants/crypto_constants.dart';
 import 'package:memoria_flutter/data/datasources/biometric.dart';
 import 'package:memoria_flutter/data/datasources/preferences.dart';
+import 'package:memoria_flutter/data/datasources/secure_storage.dart';
 import 'package:memoria_flutter/data/repositories/security_repository_impl.dart';
 
 void main() {
   DateTime now = DateTime(2026, 11, 18, 12);
   late InMemoryPreferencesStore preferences;
+  late InMemorySecureKeyValueStore secure;
   late FakeBiometricAuthenticator biometrics;
   late SecurityRepositoryImpl repository;
 
   setUp(() {
     now = DateTime(2026, 11, 18, 12);
     preferences = InMemoryPreferencesStore();
+    secure = InMemorySecureKeyValueStore();
     biometrics = FakeBiometricAuthenticator();
     repository = SecurityRepositoryImpl(
       preferences: preferences,
+      secure: secure,
       biometrics: biometrics,
       now: () => now,
     );
@@ -31,10 +35,9 @@ void main() {
     expect(await repository.verifyPin('1234'), isTrue);
     expect(await repository.verifyPin('4321'), isFalse);
 
-    final String? stored = await preferences.read(
-      CryptoConstants.pinHashStorageKey,
-    );
+    final String? stored = await secure.read(CryptoConstants.pinHashStorageKey);
     expect(stored, startsWith('pbkdf2:'));
+    expect(await preferences.read(CryptoConstants.pinHashStorageKey), isNull);
   });
 
   test('5 hatalı deneme 30 saniye kilitler', () async {
@@ -51,14 +54,38 @@ void main() {
     expect(await repository.verifyPin('1234'), isTrue);
   });
 
-  test('eski düz metin PIN ilk doğrulamada PBKDF2 ye yükseltilir', () async {
-    await preferences.write(CryptoConstants.pinHashStorageKey, '1234');
-    expect(await repository.verifyPin('1234'), isTrue);
-    final String? stored = await preferences.read(
-      CryptoConstants.pinHashStorageKey,
-    );
-    expect(stored, startsWith('pbkdf2:'));
-  });
+  test(
+    'eski düz metin PIN güvenli depoya taşınıp PBKDF2 ye yükseltilir',
+    () async {
+      await preferences.write(CryptoConstants.pinHashStorageKey, '1234');
+      expect(await repository.verifyPin('1234'), isTrue);
+      final String? stored = await secure.read(
+        CryptoConstants.pinHashStorageKey,
+      );
+      expect(stored, startsWith('pbkdf2:'));
+      expect(await preferences.read(CryptoConstants.pinHashStorageKey), isNull);
+    },
+  );
+
+  test(
+    'PIN modu yalnızca biyometri kabul eder, cihaz PIN ini reddeder',
+    () async {
+      await repository.setPin('1234');
+      expect(
+        await repository.authenticateBiometric(
+          biometricOnly: true,
+          localizedReason: 'Doğrula',
+        ),
+        isTrue,
+      );
+      expect(biometrics.lastBiometricOnly, isTrue);
+      expect(
+        await repository.authenticateBiometric(localizedReason: 'Doğrula'),
+        isTrue,
+      );
+      expect(biometrics.lastBiometricOnly, isFalse);
+    },
+  );
 
   test('biyometri başarısızsa kilit açılmaz', () async {
     biometrics.succeeds = false;

@@ -408,8 +408,11 @@ class JournalRepositoryImpl
             ? await _writeDay(item.dateKey, notes)
             : notes;
         entries[item.dateKey] = List<JournalEntry>.unmodifiable(indexed);
-      } on Exception catch (error, stack) {
+      } on Object catch (error, stack) {
         // Bozuk kayıt atlanır; veritabanında bırakılır. Not içeriği loglanmaz.
+        // `on Object` bilinçlidir: bozuk IV gibi ArgumentError'lar da Error
+        // olduğu için `on Exception` ile yakalanmaz ve tüm yüklemeyi iptal
+        // ederdi.
         unreadableDays++;
         _unreadableDates.add(item.dateKey);
         AppLogger.warn('journal_day_decrypt', error, stack);
@@ -483,9 +486,11 @@ class JournalRepositoryImpl
       _drafts = backup.drafts;
       _trash = backup.trash;
       if (_extrasNeedReencrypt) await _persistExtras();
-    } on Exception catch (error, stack) {
+    } on Object catch (error, stack) {
       _extrasUnreadable = true;
       // Keep the source intact and block incomplete backups/import overwrites.
+      // Malformed base64/nonce can raise Error subclasses; they are data
+      // corruption here, not programmer errors.
       AppLogger.warn('journal_extras_decrypt', error, stack);
     }
   }
@@ -615,4 +620,3 @@ class JournalRepositoryImpl
           item.key: item.value,
       };
 }
-

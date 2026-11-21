@@ -51,7 +51,6 @@ class DeckGestureTracker {
   }
 
   void markHorizontalScrollInProgress() {
-    debugPrint('DECK_HORIZONTAL:  ');
     if (_pointer == null || _axis == SwipeAxis.horizontal || _listScrolling) {
       return;
     }
@@ -85,7 +84,6 @@ class DeckGestureTracker {
   }
 
   void down(PointerDownEvent event) {
-    debugPrint('DECK_DOWN:   ');
     if (_pointer != null || event.buttons != kPrimaryButton) return;
     _pointer = event.pointer;
     _start = event.position;
@@ -93,7 +91,6 @@ class DeckGestureTracker {
   }
 
   void move(PointerMoveEvent event) {
-    debugPrint('DECK_MOVE:     ');
     if (event.pointer != _pointer || _listScrolling || _adIntercepted) return;
     _delta = event.position - _start;
     final double x = _delta.dx.abs();

@@ -15,9 +15,10 @@ import 'package:memoria_flutter/presentation/widgets/day_card.dart';
 /// - `TextScaler.noScaling`: cihaz yazı boyutu ayarından etkilenmez.
 /// - Sabit fiziksel boyut ve `devicePixelRatio = 1`: piksel piksel aynı çıktı.
 ///
-/// Not: Golden PNG'ler Flutter 3.24.5 / Windows ortamında üretilmiştir;
-/// kullandığınız platformda `flutter test --update-goldens test/golden` ile
-/// yenileyin.
+/// Not: Golden PNG'ler `pubspec.yaml` içindeki Flutter SDK kısıtı
+/// (`flutter: >=3.38.9`) ile uyumlu bir toolchain'de üretilir. Piksel farkı
+/// oluştuğunda `flutter test --update-goldens test/golden` ile yenileyin;
+/// yalnızca kasıtlı UI değişikliklerini commit'leyin.
 Future<void> pumpGolden(
   WidgetTester tester,
   Widget child, {

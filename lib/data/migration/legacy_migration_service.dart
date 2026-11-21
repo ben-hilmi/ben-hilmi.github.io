@@ -311,7 +311,10 @@ class LegacyMigrationService {
       throw const LegacyUnsupportedException('LEGACY_SECURE_STORE_REQUIRED');
     }
     for (final MapEntry<String, dynamic> item in rewards.entries) {
-      final int incoming = int.parse(item.value as String);
+      // Tek bir bozuk ödül değeri tüm geçişi çökertmesin; ayrıştırılamayan
+      // süre geçersiz sayılır ve yazılmaz.
+      final int? incoming = int.tryParse(item.value?.toString() ?? '');
+      if (incoming == null) continue;
       final int current =
           int.tryParse(await secureStore!.read(item.key) ?? '') ?? 0;
       if (incoming > current) {

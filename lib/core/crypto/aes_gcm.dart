@@ -57,6 +57,12 @@ class DayCipher {
     List<int>? nonce,
   }) async {
     final List<int> usedNonce = nonce ?? _algorithm.newNonce();
+    if (usedNonce.length != CryptoConstants.aesNonceBytes) {
+      // GCM nonce tekrarı / yanlış uzunluk katastropiktir. Üretim çağrıları
+      // _algorithm.newNonce() kullanır; bu kontrol yalnızca API kötüye
+      // kullanımını erken yakalar.
+      throw ArgumentError('AES-GCM nonce must be 12 bytes.');
+    }
     final SecretBox box = await _algorithm.encrypt(
       utf8.encode(plainText),
       secretKey: SecretKey(key),
@@ -87,9 +93,17 @@ class DayCipher {
     if (combined.length < tagLength) {
       throw const FormatException('Sealed day payload is too short.');
     }
+    final List<int> nonce = base64.decode(sealed.iv);
+    // cryptography paketi hatalı nonce uzunluğunda ArgumentError (bir Error)
+    // fırlatır. Bu, repository'lerin `on Exception` korumasını deler ve tek
+    // bozuk satırın tüm günlüğü okunamaz hale getirir. FormatException'a
+    // çevirerek bozuk kaydın atlanmasını sağlarız.
+    if (nonce.length != CryptoConstants.aesNonceBytes) {
+      throw const FormatException('Sealed day IV has invalid length.');
+    }
     final SecretBox box = SecretBox(
       combined.sublist(0, combined.length - tagLength),
-      nonce: base64.decode(sealed.iv),
+      nonce: nonce,
       mac: Mac(combined.sublist(combined.length - tagLength)),
     );
     final List<int> plain = await _algorithm.decrypt(

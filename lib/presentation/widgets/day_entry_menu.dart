@@ -30,6 +30,7 @@ void showDayEntryMenu({
   required VoidCallback onDelete,
 }) {
   final OverlayState overlay = Overlay.of(context);
+  final ModalRoute<dynamic>? ownerRoute = ModalRoute.of(context);
   final MediaQueryData mq = MediaQuery.of(context);
   final double screenW = mq.size.width;
   final double screenH = mq.size.height;
@@ -47,12 +48,27 @@ void showDayEntryMenu({
   late final OverlayEntry barrierEntry;
   late final OverlayEntry menuEntry;
   bool closed = false;
+
+  // Overlay girdileri rota katmanına değil doğrudan Overlay'e eklenir; rota
+  // kapatılırsa Navigator bunları otomatik kaldırmaz. Rota animasyonunu izleyip
+  // pop sırasında menüyü kapatarak yığında asılı kalmasını engelleriz.
+  AnimationStatusListener? routeListener;
+
   void close() {
     if (closed) return;
     closed = true;
+    final AnimationStatusListener? listener = routeListener;
+    if (listener != null) ownerRoute?.animation?.removeStatusListener(listener);
     if (menuEntry.mounted) menuEntry.remove();
     if (barrierEntry.mounted) barrierEntry.remove();
   }
+
+  routeListener = (AnimationStatus status) {
+    if (status == AnimationStatus.dismissed ||
+        status == AnimationStatus.completed) {
+      close();
+    }
+  };
 
   barrierEntry = OverlayEntry(
     builder: (BuildContext context) => Positioned.fill(
@@ -96,6 +112,8 @@ void showDayEntryMenu({
 
   overlay.insert(barrierEntry);
   overlay.insert(menuEntry);
+  final AnimationStatusListener listener = routeListener;
+  ownerRoute?.animation?.addStatusListener(listener);
 }
 
 /// Overlay paneli için küçük odak/erişilebilirlik kabuğu.

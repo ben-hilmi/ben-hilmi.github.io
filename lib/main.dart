@@ -147,7 +147,10 @@ class _StartupGateState extends State<_StartupGate> {
       await prefs.read(AppConstants.prefLockMode) != 'off',
     );
     await JournalReminders.instance.initialize();
-    final StoreIapRepository iap = StoreIapRepository(preferences: prefs);
+    final StoreIapRepository iap = StoreIapRepository(
+      preferences: prefs,
+      secure: data.secure,
+    );
     data.iap = iap;
     await iap.loadCachedPurchases();
     final ThemeRepositoryImpl theme = ThemeRepositoryImpl(
@@ -172,6 +175,14 @@ class _StartupGateState extends State<_StartupGate> {
     });
     final AdMobAdRepository ads = AdMobAdRepository();
     final CrashReporter reporter = CrashReporter.instance..language = language;
+    // PIN kayıtlarını SharedPreferences'tan Keystore'a taşımayı başlangıçta
+    // tamamla; güvenli depoya geçmeden önce düz metin kopya kalmasın.
+    final SecurityRepositoryImpl security = SecurityRepositoryImpl(
+      preferences: prefs,
+      secure: data.secure,
+      biometrics: LocalAuthBiometricAuthenticator(),
+    );
+    await security.initialize();
     final AppDependencies dependencies = AppDependencies(
       journalRepository: JournalRepositoryImpl(
         dayStore: data.database,
@@ -179,10 +190,7 @@ class _StartupGateState extends State<_StartupGate> {
       ),
       themeRepository: theme,
       preferences: prefs,
-      securityRepository: SecurityRepositoryImpl(
-        preferences: prefs,
-        biometrics: LocalAuthBiometricAuthenticator(),
-      ),
+      securityRepository: security,
       adRepository: ads,
       iapRepository: iap,
       crashReporter: reporter,
