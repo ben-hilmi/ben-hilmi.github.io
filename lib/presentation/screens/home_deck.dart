@@ -56,6 +56,7 @@ import '../widgets/day_swipe_hint.dart';
 import '../widgets/full_card_native_ad.dart';
 import '../widgets/memoria_blobs.dart';
 import '../widgets/memoria_toast.dart';
+import '../utils/deck_card_motion.dart';
 import '../utils/deck_gesture_tracker.dart';
 import '../utils/deck_page_math.dart';
 import '../utils/deck_page_physics.dart';
@@ -1060,6 +1061,67 @@ class _HomeDeckState extends State<HomeDeck>
     );
   }
 
+  /// Yıl önizlemesi sırasında kartlarla birlikte hareket eden, ancak daha
+  /// yavaş kayan hayalet yıl katmanı (React `cardStyle` derinlik hissi).
+  Widget _yearParallax({required double factor, required Widget child}) {
+    return ValueListenableBuilder<double>(
+      valueListenable: _yearMotion,
+      builder: (BuildContext context, double yearDy, Widget? parallaxChild) {
+        return Transform.translate(
+          offset: Offset(0, yearDy * factor),
+          transformHitTests: false,
+          child: parallaxChild,
+        );
+      },
+      child: child,
+    );
+  }
+
+  /// `PageView` fiziğini bozmadan komşu kartlara derinlik katar: ölçek,
+  /// opaklık ve 14px görsel boşluk kaydırma konumuna göre sürekli değişir.
+  /// Dikey yıl hareketi burada tüm kartlara uygulanır; eskiden yalnızca odak
+  /// kartı taşınıyordu.
+  Widget _animatedDeckCard({
+    required int index,
+    required String dateKey,
+    required Widget child,
+  }) {
+    return KeyedSubtree(
+      key: Key('deck_page_$dateKey'),
+      child: ListenableBuilder(
+        listenable: _pageController,
+        builder: (BuildContext context, Widget? _) {
+          final double page = _pageController.page ?? index.toDouble();
+          return ValueListenableBuilder<double>(
+            valueListenable: _yearMotion,
+            builder: (BuildContext context, double yearDy, Widget? card) {
+              final DeckCardMotion motion = DeckCardMotion.forCard(
+                index: index,
+                page: page,
+                yearDy: yearDy,
+              );
+              return Transform.translate(
+                key: Key('deck_year_motion_$dateKey'),
+                offset: Offset(motion.dx, motion.dy),
+                transformHitTests: false,
+                child: Transform.scale(
+                  key: Key('deck_card_scale_$dateKey'),
+                  scale: motion.scale,
+                  child: Opacity(
+                    key: Key('deck_card_opacity_$dateKey'),
+                    opacity: motion.opacity,
+                    child: card,
+                  ),
+                ),
+              );
+            },
+            child: child,
+          );
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return BlocConsumer<JournalBloc, JournalState>(
@@ -1114,16 +1176,19 @@ class _HomeDeckState extends State<HomeDeck>
                     children: <Widget>[
                       const SafeArea(bottom: false, child: SizedBox.shrink()),
                       // Üst Hayalet Yıl (Örn: 2025)
-                      _ghostYear(
-                        year: prevYear,
-                        color: t.year.past,
-                        glow: t.year.pastGlow,
-                        key: const Key('deck_prev_year'),
-                        onTap: () => _shiftYear(SwipeDirection.previous),
-                        revealProgress: _swipeNudge.progress,
-                        revealDateLabel: prevYearDate,
-                        revealPast: false,
-                        revealColor: t.dateText,
+                      _yearParallax(
+                        factor: DeckCardMotion.yearGhostParallax,
+                        child: _ghostYear(
+                          year: prevYear,
+                          color: t.year.past,
+                          glow: t.year.pastGlow,
+                          key: const Key('deck_prev_year'),
+                          onTap: () => _shiftYear(SwipeDirection.previous),
+                          revealProgress: _swipeNudge.progress,
+                          revealDateLabel: prevYearDate,
+                          revealPast: false,
+                          revealColor: t.dateText,
+                        ),
                       ),
                       // Orta Alan (Gün Kartları)
                       Expanded(
@@ -1230,88 +1295,77 @@ class _HomeDeckState extends State<HomeDeck>
                                                       },
                                                 ),
                                             controller: _pageController,
-                                            itemBuilder: (BuildContext context, int index) {
-                                              final String key = _keyForIndex(
-                                                index,
-                                              );
-                                              final bool focused =
-                                                  key ==
-                                                  journal.selectedDateKey;
-                                              return KeyedSubtree(
-                                                key: Key('deck_page_$key'),
-                                                // viewportFraction zaten
-                                                // min(380, 90vw) uyguluyor; ek
-                                                // padding kartı 8px daraltıyordu.
-                                                child: ValueListenableBuilder<double>(
-                                                  valueListenable: _yearMotion,
-                                                  builder:
-                                                      (
-                                                        BuildContext context,
-                                                        double yearDy,
-                                                        Widget? child,
-                                                      ) => Transform.translate(
-                                                        key: Key(
-                                                          'deck_year_motion_$key',
-                                                        ),
-                                                        offset: Offset(
-                                                          0,
-                                                          focused ? yearDy : 0,
-                                                        ),
-                                                        transformHitTests:
-                                                            false,
-                                                        child: child,
-                                                      ),
-                                                  child: DayCard(
+                                            itemBuilder:
+                                                (
+                                                  BuildContext context,
+                                                  int index,
+                                                ) {
+                                                  final String key =
+                                                      _keyForIndex(index);
+                                                  final bool focused =
+                                                      key ==
+                                                      journal.selectedDateKey;
+                                                  return _animatedDeckCard(
+                                                    index: index,
                                                     dateKey: key,
-                                                    entries:
-                                                        journal.entries[key] ??
-                                                        const <JournalEntry>[],
-                                                    tokens: t,
-                                                    language: _language,
-                                                    isFocused: focused,
-                                                    highlightedEntryId:
-                                                        _highlightedEntryId,
-                                                    isNudging:
-                                                        focused &&
-                                                        _swipeNudge
-                                                            .isNudging
-                                                            .value,
-                                                    nudgeProgress:
-                                                        _swipeNudge.progress,
-                                                    onDelete:
-                                                        (JournalEntry entry) =>
-                                                            _onDeleteEntry(
-                                                              key,
-                                                              entry,
-                                                            ),
-                                                    onEditEntry: _onEditEntry,
-                                                    onColorChanged:
-                                                        (
-                                                          JournalEntry entry,
-                                                          String? color,
-                                                        ) => _onColorChanged(
-                                                          key,
-                                                          entry,
-                                                          color,
-                                                        ),
-                                                    onCopyEntry: _onCopyEntry,
-                                                    onSettings: _openSettings,
-                                                    onCalendar: () =>
-                                                        _openCalendar(
-                                                          t,
+                                                    // viewportFraction zaten
+                                                    // min(380, 90vw) uyguluyor; ek
+                                                    // padding kartı 8px daraltıyordu.
+                                                    child: DayCard(
+                                                      dateKey: key,
+                                                      entries:
                                                           journal
-                                                              .selectedDateKey,
-                                                        ),
-                                                    onSearch: () => _openSearch(
-                                                      t,
-                                                      journal.entries,
+                                                              .entries[key] ??
+                                                          const <
+                                                            JournalEntry
+                                                          >[],
+                                                      tokens: t,
+                                                      language: _language,
+                                                      isFocused: focused,
+                                                      highlightedEntryId:
+                                                          _highlightedEntryId,
+                                                      isNudging:
+                                                          focused &&
+                                                          _swipeNudge
+                                                              .isNudging
+                                                              .value,
+                                                      nudgeProgress:
+                                                          _swipeNudge.progress,
+                                                      onDelete:
+                                                          (
+                                                            JournalEntry entry,
+                                                          ) => _onDeleteEntry(
+                                                            key,
+                                                            entry,
+                                                          ),
+                                                      onEditEntry: _onEditEntry,
+                                                      onColorChanged:
+                                                          (
+                                                            JournalEntry entry,
+                                                            String? color,
+                                                          ) => _onColorChanged(
+                                                            key,
+                                                            entry,
+                                                            color,
+                                                          ),
+                                                      onCopyEntry: _onCopyEntry,
+                                                      onSettings: _openSettings,
+                                                      onCalendar: () =>
+                                                          _openCalendar(
+                                                            t,
+                                                            journal
+                                                                .selectedDateKey,
+                                                          ),
+                                                      onSearch: () =>
+                                                          _openSearch(
+                                                            t,
+                                                            journal.entries,
+                                                          ),
+                                                      onToggleTimeline: () =>
+                                                          _openTimeline(t),
                                                     ),
-                                                    onToggleTimeline: () =>
-                                                        _openTimeline(t),
-                                                  ),
-                                                ),
-                                              );
-                                            },
+                                                  );
+                                                },
                                           ),
                                     ),
                                     // 42px gün numarası + 12px kısaltılmış gün.
@@ -1408,16 +1462,19 @@ class _HomeDeckState extends State<HomeDeck>
                         ),
                       ),
                       // Alt Hayalet Yıl (Örn: 2027)
-                      _ghostYear(
-                        year: nextYear,
-                        color: t.year.future,
-                        glow: t.year.futureGlow,
-                        key: const Key('deck_next_year'),
-                        onTap: () => _shiftYear(SwipeDirection.next),
-                        revealProgress: _swipeNudge.progress,
-                        revealDateLabel: nextYearDate,
-                        revealPast: true,
-                        revealColor: t.dateText,
+                      _yearParallax(
+                        factor: DeckCardMotion.yearGhostParallax,
+                        child: _ghostYear(
+                          year: nextYear,
+                          color: t.year.future,
+                          glow: t.year.futureGlow,
+                          key: const Key('deck_next_year'),
+                          onTap: () => _shiftYear(SwipeDirection.next),
+                          revealProgress: _swipeNudge.progress,
+                          revealDateLabel: nextYearDate,
+                          revealPast: true,
+                          revealColor: t.dateText,
+                        ),
                       ),
                       // Composer Bar
                       ComposerBar(

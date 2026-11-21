@@ -9,6 +9,7 @@ import 'package:memoria_flutter/data/models/journal_entry.dart';
 import 'package:memoria_flutter/domain/services/pdf_export_service.dart';
 import 'package:memoria_flutter/presentation/blocs/journal/journal_bloc.dart';
 import 'package:memoria_flutter/presentation/screens/home_deck.dart';
+import 'package:memoria_flutter/presentation/utils/deck_card_motion.dart';
 
 import '../helpers/faz3_app.dart';
 
@@ -411,6 +412,76 @@ void main() {
     );
   });
 
+  testWidgets('yatay destede komşu kartlar derinlik ve boşluk kazanır', (
+    WidgetTester tester,
+  ) async {
+    final Faz3AppBundle bundle = buildFaz3App();
+    await tester.pumpWidget(bundle.app);
+    await tester.pumpAndSettle();
+
+    final Finder deck = find.byType(PageView);
+    final JournalBloc bloc = tester.element(deck).read<JournalBloc>();
+    final PageController controller = tester.widget<PageView>(deck).controller!;
+    final DateTime parsed = JournalDateUtils.parse(bloc.state.selectedDateKey);
+    final String prevKey = JournalDateUtils.key(
+      JournalDateUtils.addDays(parsed, -1),
+    );
+    final String nextKey = JournalDateUtils.key(
+      JournalDateUtils.addDays(parsed, 1),
+    );
+    final Finder focused = find.byKey(
+      Key('deck_year_motion_${bloc.state.selectedDateKey}'),
+    );
+    final Finder previous = find.byKey(Key('deck_year_motion_$prevKey'));
+    final Finder next = find.byKey(Key('deck_year_motion_$nextKey'));
+
+    expect(tester.widget<Transform>(focused).transform.getTranslation().x, 0);
+    expect(
+      tester.widget<Transform>(previous).transform.getTranslation().x,
+      closeTo(-DeckCardMotion.neighborGap, 1),
+    );
+    expect(
+      tester.widget<Transform>(next).transform.getTranslation().x,
+      closeTo(DeckCardMotion.neighborGap, 1),
+    );
+    expect(
+      tester
+          .widget<Transform>(find.byKey(Key('deck_card_scale_$nextKey')))
+          .transform[0],
+      closeTo(DeckCardMotion.neighborScale, 0.001),
+    );
+    expect(
+      tester
+          .widget<Opacity>(find.byKey(Key('deck_card_opacity_$nextKey')))
+          .opacity,
+      closeTo(DeckCardMotion.neighborOpacity, 0.001),
+    );
+
+    final TestGesture gesture = await tester.startGesture(
+      tester.getCenter(deck),
+    );
+    await gesture.moveBy(const Offset(-36, 0));
+    await tester.pump();
+
+    final double page = controller.page!;
+    final int index = page.round();
+    final double expectedNextDx = DeckCardMotion.forCard(
+      index: index + 1,
+      page: page,
+      yearDy: 0,
+    ).dx;
+    expect(expectedNextDx, lessThan(DeckCardMotion.neighborGap));
+    expect(expectedNextDx, greaterThan(0));
+    expect(tester.widget<Transform>(focused).transform.getTranslation().x, 0);
+    expect(
+      tester.widget<Transform>(next).transform.getTranslation().x,
+      closeTo(expectedNextDx, 1),
+    );
+
+    await gesture.up();
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('kaydırılabilir not listesi dikey yıl kaydırmasını yer', (
     WidgetTester tester,
   ) async {
@@ -443,7 +514,7 @@ void main() {
   });
 
   testWidgets(
-    'dikey önizlemede yalnızca odak kartı taşınır, komşu günler sabit kalır',
+    'dikey önizlemede tüm kartlar birlikte taşınır, yıl etiketleri paralaks yapar',
     (WidgetTester tester) async {
       final Faz3AppBundle bundle = buildFaz3App();
       await tester.pumpWidget(bundle.app);
@@ -471,6 +542,9 @@ void main() {
       final Offset nextGhost = tester.getTopLeft(
         find.byKey(const Key('deck_ghost_next_day')),
       );
+      final Offset previousYear = tester.getTopLeft(
+        find.byKey(const Key('deck_prev_year')),
+      );
       final Offset nextYear = tester.getTopLeft(
         find.byKey(const Key('deck_next_year')),
       );
@@ -481,18 +555,20 @@ void main() {
       await gesture.moveBy(const Offset(0, -60));
       await tester.pump();
 
+      // React `cardStyle`: dikey delta tüm rollere aynı uygulanır.
       expect(
         tester.widget<Transform>(focusedMotion).transform.getTranslation().y,
         -60,
       );
       expect(
         tester.widget<Transform>(previousMotion).transform.getTranslation().y,
-        0,
+        -60,
       );
       expect(
         tester.widget<Transform>(nextMotion).transform.getTranslation().y,
-        0,
+        -60,
       );
+      // Gün göstergeleri kart destesine bağlı değildir; sabit kalır.
       expect(
         tester.getTopLeft(find.byKey(const Key('deck_ghost_previous_day'))),
         previousGhost,
@@ -501,9 +577,15 @@ void main() {
         tester.getTopLeft(find.byKey(const Key('deck_ghost_next_day'))),
         nextGhost,
       );
+      // Hayalet yıllar daha yavaş hareket ederek derinlik hissi verir.
+      final double yearShift = -60 * DeckCardMotion.yearGhostParallax;
       expect(
-        tester.getTopLeft(find.byKey(const Key('deck_next_year'))),
-        nextYear,
+        tester.getTopLeft(find.byKey(const Key('deck_prev_year'))).dy,
+        closeTo(previousYear.dy + yearShift, 1),
+      );
+      expect(
+        tester.getTopLeft(find.byKey(const Key('deck_next_year'))).dy,
+        closeTo(nextYear.dy + yearShift, 1),
       );
 
       await gesture.up();
