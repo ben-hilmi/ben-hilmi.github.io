@@ -64,36 +64,30 @@ class SettingsThemeTile extends StatelessWidget {
           child: Row(
             children: <Widget>[
               Container(
-                width: 36,
+                width: 32,
                 alignment: Alignment.center,
                 color: theme.highlight.withValues(alpha: .18),
                 child: Icon(
                   _iconFor(theme.id),
                   color: theme.foreground,
-                  size: 15,
+                  size: 14,
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 6),
               Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      strings.themeLabel(theme.id),
-                      maxLines: 2,
-                      style: TextStyle(
-                        color: theme.entryText,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        height: 1.2,
-                      ),
-                    ),
-                  ],
+                child: Text(
+                  strings.themeLabel(theme.id),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: theme.entryText,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6),
+                padding: const EdgeInsets.only(left: 4, right: 6),
                 child: Icon(
                   !unlocked
                       ? Icons.lock_outline

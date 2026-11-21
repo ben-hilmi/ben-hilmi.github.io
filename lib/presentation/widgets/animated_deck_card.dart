@@ -51,10 +51,11 @@ class AnimatedDeckCard extends StatelessWidget {
         }
         final double rotationX = reduced ? 0 : motion.rotateX * math.pi / 180;
         final double rotationY = reduced ? 0 : motion.rotateY * math.pi / 180;
-        final Matrix4 matrix =
-            Matrix4.diagonal3Values(motion.scale, motion.scale, 1)
-              ..rotateX(rotationX)
-              ..rotateY(rotationY);
+        final Matrix4 matrix = Matrix4.identity()
+          ..setEntry(3, 2, 0.001) // 3D perspektif derinliği (Apple Cover Flow derinlik hissi)
+          ..scaleByDouble(motion.scale, motion.scale, 1.0, 1.0)
+          ..rotateX(rotationX)
+          ..rotateY(rotationY);
         final double blur = reduced ? 0 : motion.blur;
         Widget rendered = Transform(
           alignment: Alignment.center,
