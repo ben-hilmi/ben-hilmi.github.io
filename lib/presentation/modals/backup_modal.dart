@@ -15,6 +15,8 @@ import '../../core/utils/memoria_feedback.dart';
 import '../../core/utils/motion.dart';
 import '../../data/datasources/preferences.dart';
 import '../../data/models/backup_model.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../domain/repositories/ad_repository.dart';
 import '../../domain/repositories/journal_repository.dart';
 import '../../domain/services/backup_file_service.dart';
 import 'app_dialog.dart';
@@ -684,6 +686,10 @@ class _BackupActionsSectionState extends State<BackupActionsSection> {
     if (message != null && message.isNotEmpty) {
       widget.onMessage(message);
       unawaited(_loadLastBackup());
+      try {
+        final adRepo = context.read<AdRepository?>();
+        adRepo?.showInterstitial();
+      } catch (_) {}
     }
   }
 
