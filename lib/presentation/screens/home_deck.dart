@@ -177,8 +177,8 @@ class _HomeDeckState extends State<HomeDeck>
   String? _highlightedEntryId;
   Timer? _highlightTimer;
 
-  /// Kart genişliği shipping'de `min(380px, 92vw)` — viewportFraction olarak çevrilir.
-  double _viewportFraction = 0.92;
+  /// Kart genişliği `min(380px, 90vw)` — viewportFraction olarak çevrilir.
+  double _viewportFraction = MemoriaGeometry.cardWidthFraction;
   double? _lastViewportWidth;
 
   /// Vite `JournalDayStage` + `useOnboardingFlow`: ilk rehber kapanışından
@@ -415,7 +415,7 @@ class _HomeDeckState extends State<HomeDeck>
     final double width = MediaQuery.sizeOf(context).width;
     if (width <= 0 || width == _lastViewportWidth) return;
     _lastViewportWidth = width;
-    final double cardWidth = math.min<double>(380, width * 0.92);
+    final double cardWidth = MemoriaGeometry.cardWidth(width);
     final double fraction = cardWidth / width;
     if ((fraction - _viewportFraction).abs() < 0.001) return;
     final int currentPage = _pageController.hasClients
@@ -1021,38 +1021,41 @@ class _HomeDeckState extends State<HomeDeck>
         shadows: <Shadow>[Shadow(color: glow, blurRadius: 18)],
       ),
     );
-    return GestureDetector(
-      onTap: onTap,
-      // Vite yıl göstergesi 22px yüksekliğinde; dikey padding akışta
-      // gereksiz yer kaplıyordu.
-      child: Stack(
-        clipBehavior: Clip.none,
-        alignment: Alignment.center,
-        children: <Widget>[
-          label,
-          if (revealDateLabel != null && revealProgress != null)
-            ValueListenableBuilder<double>(
-              valueListenable: revealProgress,
-              builder: (BuildContext context, double p, Widget? child) {
-                final double reveal = revealPast
-                    ? SwipeNudgeVisual.pastReveal(p)
-                    : SwipeNudgeVisual.futureReveal(p);
-                return Positioned(
-                  top: 23,
-                  child: Opacity(opacity: reveal, child: child),
-                );
-              },
-              child: Text(
-                revealDateLabel,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: revealColor ?? color,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
+    return SizedBox(
+      // Görsel yıl 22px olsa da dokunma hedefi 44dp olmalı (Apple HIG).
+      height: MemoriaGeometry.minimumTouchTarget,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Stack(
+          clipBehavior: Clip.none,
+          alignment: Alignment.center,
+          children: <Widget>[
+            label,
+            if (revealDateLabel != null && revealProgress != null)
+              ValueListenableBuilder<double>(
+                valueListenable: revealProgress,
+                builder: (BuildContext context, double p, Widget? child) {
+                  final double reveal = revealPast
+                      ? SwipeNudgeVisual.pastReveal(p)
+                      : SwipeNudgeVisual.futureReveal(p);
+                  return Positioned(
+                    top: 23,
+                    child: Opacity(opacity: reveal, child: child),
+                  );
+                },
+                child: Text(
+                  revealDateLabel,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: revealColor ?? color,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -1141,7 +1144,8 @@ class _HomeDeckState extends State<HomeDeck>
                                 // yalnızca gerçek dx değişimi yatay jesti keser.
                                 if (notification is ScrollUpdateNotification &&
                                     notification.scrollDelta != null &&
-                                    notification.scrollDelta! != 0) {
+                                    notification.scrollDelta! != 0 &&
+                                    _gestures.hasHorizontalIntent) {
                                   _gestures.markHorizontalScrollInProgress();
                                 }
                                 if (notification is ScrollEndNotification &&
@@ -1170,10 +1174,10 @@ class _HomeDeckState extends State<HomeDeck>
                             },
                             child: LayoutBuilder(
                               builder: (BuildContext context, BoxConstraints constraints) {
-                                final double cardWidth = math.min<double>(
-                                  380,
-                                  constraints.maxWidth * 0.92,
-                                );
+                                final double cardWidth =
+                                    MemoriaGeometry.cardWidth(
+                                      constraints.maxWidth,
+                                    );
                                 final double edge =
                                     math.max<double>(
                                       0,
@@ -1192,136 +1196,124 @@ class _HomeDeckState extends State<HomeDeck>
                                 return Stack(
                                   clipBehavior: Clip.none,
                                   children: <Widget>[
-                                    AnimatedBuilder(
-                                      animation: _yearMotion,
-                                      builder: (context, child) =>
-                                          Transform.translate(
-                                            key: const Key('deck_year_motion'),
-                                            offset: Offset(
-                                              0,
-                                              _yearMotion.value,
-                                            ),
-                                            transformHitTests: false,
-                                            child: child,
-                                          ),
-                                      child: ValueListenableBuilder<int>(
-                                        valueListenable: _fullCardAd.revision,
-                                        builder:
-                                            (
-                                              BuildContext context,
-                                              int revision,
-                                              Widget? child,
-                                            ) => PageView.builder(
-                                              physics:
-                                                  _navigationBlocked ||
-                                                      _fullCardAd.gateArmed ||
-                                                      _yearSettling
-                                                  ? const NeverScrollableScrollPhysics()
-                                                  : DeckPagePhysics(
-                                                      () => _indexFor(
-                                                        _currentPageKey!,
-                                                      ),
+                                    ValueListenableBuilder<int>(
+                                      valueListenable: _fullCardAd.revision,
+                                      builder:
+                                          (
+                                            BuildContext context,
+                                            int revision,
+                                            Widget? child,
+                                          ) => PageView.builder(
+                                            physics:
+                                                _navigationBlocked ||
+                                                    _fullCardAd.gateArmed ||
+                                                    _yearSettling
+                                                ? const NeverScrollableScrollPhysics()
+                                                : DeckPagePhysics(
+                                                    () => _indexFor(
+                                                      _currentPageKey!,
                                                     ),
-                                              pageSnapping: false,
-                                              dragStartBehavior:
-                                                  DragStartBehavior.down,
-                                              scrollBehavior:
-                                                  ScrollConfiguration.of(
-                                                    context,
-                                                  ).copyWith(
-                                                    dragDevices:
-                                                        <PointerDeviceKind>{
-                                                          ...ScrollConfiguration.of(
-                                                            context,
-                                                          ).dragDevices,
-                                                          PointerDeviceKind
-                                                              .mouse,
-                                                        },
                                                   ),
-                                              controller: _pageController,
-                                              itemBuilder:
-                                                  (
-                                                    BuildContext context,
-                                                    int index,
-                                                  ) {
-                                                    final String key =
-                                                        _keyForIndex(index);
-                                                    final bool focused =
-                                                        key ==
-                                                        journal.selectedDateKey;
-                                                    return KeyedSubtree(
-                                                      key: Key(
-                                                        'deck_page_$key',
+                                            pageSnapping: false,
+                                            dragStartBehavior:
+                                                DragStartBehavior.down,
+                                            scrollBehavior:
+                                                ScrollConfiguration.of(
+                                                  context,
+                                                ).copyWith(
+                                                  dragDevices:
+                                                      <PointerDeviceKind>{
+                                                        ...ScrollConfiguration.of(
+                                                          context,
+                                                        ).dragDevices,
+                                                        PointerDeviceKind.mouse,
+                                                      },
+                                                ),
+                                            controller: _pageController,
+                                            itemBuilder: (BuildContext context, int index) {
+                                              final String key = _keyForIndex(
+                                                index,
+                                              );
+                                              final bool focused =
+                                                  key ==
+                                                  journal.selectedDateKey;
+                                              return KeyedSubtree(
+                                                key: Key('deck_page_$key'),
+                                                // viewportFraction zaten
+                                                // min(380, 90vw) uyguluyor; ek
+                                                // padding kartı 8px daraltıyordu.
+                                                child: ValueListenableBuilder<double>(
+                                                  valueListenable: _yearMotion,
+                                                  builder:
+                                                      (
+                                                        BuildContext context,
+                                                        double yearDy,
+                                                        Widget? child,
+                                                      ) => Transform.translate(
+                                                        key: Key(
+                                                          'deck_year_motion_$key',
+                                                        ),
+                                                        offset: Offset(
+                                                          0,
+                                                          focused ? yearDy : 0,
+                                                        ),
+                                                        transformHitTests:
+                                                            false,
+                                                        child: child,
                                                       ),
-                                                      // viewportFraction zaten
-                                                      // min(380, 92vw) uyguluyor; ek
-                                                      // padding kartı 8px daraltıyordu.
-                                                      child: DayCard(
-                                                        dateKey: key,
-                                                        entries:
-                                                            journal
-                                                                .entries[key] ??
-                                                            const <
-                                                              JournalEntry
-                                                            >[],
-                                                        tokens: t,
-                                                        language: _language,
-                                                        isFocused: focused,
-                                                        highlightedEntryId:
-                                                            _highlightedEntryId,
-                                                        isNudging:
-                                                            focused &&
-                                                            _swipeNudge
-                                                                .isNudging
-                                                                .value,
-                                                        nudgeProgress:
-                                                            _swipeNudge
-                                                                .progress,
-                                                        onDelete:
-                                                            (
-                                                              JournalEntry
-                                                              entry,
-                                                            ) => _onDeleteEntry(
+                                                  child: DayCard(
+                                                    dateKey: key,
+                                                    entries:
+                                                        journal.entries[key] ??
+                                                        const <JournalEntry>[],
+                                                    tokens: t,
+                                                    language: _language,
+                                                    isFocused: focused,
+                                                    highlightedEntryId:
+                                                        _highlightedEntryId,
+                                                    isNudging:
+                                                        focused &&
+                                                        _swipeNudge
+                                                            .isNudging
+                                                            .value,
+                                                    nudgeProgress:
+                                                        _swipeNudge.progress,
+                                                    onDelete:
+                                                        (JournalEntry entry) =>
+                                                            _onDeleteEntry(
                                                               key,
                                                               entry,
                                                             ),
-                                                        onEditEntry:
-                                                            _onEditEntry,
-                                                        onColorChanged:
-                                                            (
-                                                              JournalEntry
-                                                              entry,
-                                                              String? color,
-                                                            ) =>
-                                                                _onColorChanged(
-                                                                  key,
-                                                                  entry,
-                                                                  color,
-                                                                ),
-                                                        onCopyEntry:
-                                                            _onCopyEntry,
-                                                        onSettings:
-                                                            _openSettings,
-                                                        onCalendar: () =>
-                                                            _openCalendar(
-                                                              t,
-                                                              journal
-                                                                  .selectedDateKey,
-                                                            ),
-                                                        onSearch: () =>
-                                                            _openSearch(
-                                                              t,
-                                                              journal.entries,
-                                                            ),
-                                                        onToggleTimeline: () =>
-                                                            _openTimeline(t),
-                                                      ),
-                                                    );
-                                                  },
-                                            ),
-                                      ),
+                                                    onEditEntry: _onEditEntry,
+                                                    onColorChanged:
+                                                        (
+                                                          JournalEntry entry,
+                                                          String? color,
+                                                        ) => _onColorChanged(
+                                                          key,
+                                                          entry,
+                                                          color,
+                                                        ),
+                                                    onCopyEntry: _onCopyEntry,
+                                                    onSettings: _openSettings,
+                                                    onCalendar: () =>
+                                                        _openCalendar(
+                                                          t,
+                                                          journal
+                                                              .selectedDateKey,
+                                                        ),
+                                                    onSearch: () => _openSearch(
+                                                      t,
+                                                      journal.entries,
+                                                    ),
+                                                    onToggleTimeline: () =>
+                                                        _openTimeline(t),
+                                                  ),
+                                                ),
+                                              );
+                                            },
+                                          ),
                                     ),
-                                    // Vite sol/sağ hayalet gün: kart dışında
                                     // 42px gün numarası + 12px kısaltılmış gün.
                                     Positioned(
                                       left: edge,
@@ -1333,6 +1325,9 @@ class _HomeDeckState extends State<HomeDeck>
                                           child: Opacity(
                                             opacity: ghostOpacity,
                                             child: GhostDayIndicator(
+                                              key: const Key(
+                                                'deck_ghost_previous_day',
+                                              ),
                                               date: JournalDateUtils.addDays(
                                                 currentDate,
                                                 -1,
@@ -1354,6 +1349,9 @@ class _HomeDeckState extends State<HomeDeck>
                                           child: Opacity(
                                             opacity: ghostOpacity,
                                             child: GhostDayIndicator(
+                                              key: const Key(
+                                                'deck_ghost_next_day',
+                                              ),
                                               date: JournalDateUtils.addDays(
                                                 currentDate,
                                                 1,
@@ -1481,7 +1479,8 @@ class _HomeDeckState extends State<HomeDeck>
                     StorageErrorNotice(
                       backgroundColor: t.cardBgFocus,
                       textColor: t.entryText,
-                      buttonColor: t.highlight,
+                      buttonColor: t.foreground,
+                      shadowColor: t.cardShadow,
                       message: journal.needsRecovery
                           ? '${s.unreadable}\n${s.recoveryHelp}'
                           : (journal.error == s.saveError

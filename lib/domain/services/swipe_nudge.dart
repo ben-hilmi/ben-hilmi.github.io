@@ -162,8 +162,8 @@ class SwipeNudge {
     progress.value = 0;
   }
 
-  /// Vite `onUserInteraction`: kök pointer/touch olayında ipucu kapanır,
-  /// gesture akışı kesintiye uğramaz.
+  /// Vite `onUserInteraction`: gesture tamamlandığında (up/cancel) ipucu kapanır,
+  /// kaydırma boyunca hayalet yıl etiketleri görünür kalır.
   void onUserInteraction() => markAsSeen();
 
   void dispose() {

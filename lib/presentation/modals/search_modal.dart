@@ -338,8 +338,7 @@ class _SearchModalState extends State<SearchModal> {
                           itemCount: results.length < _limit
                               ? results.length
                               : _limit + 1,
-                          separatorBuilder: (_, _) =>
-                              const SizedBox(height: 8),
+                          separatorBuilder: (_, _) => const SizedBox(height: 8),
                           itemBuilder: (BuildContext context, int index) {
                             if (index == _limit) {
                               return SizedBox(
@@ -443,7 +442,7 @@ class _ResultTile extends StatelessWidget {
                 border: Border.all(color: tokens.extras.cardHeaderBorder),
                 boxShadow: <BoxShadow>[
                   BoxShadow(
-                    color: tokens.cardShadow.withValues(alpha: .35),
+                    color: tokens.cardShadow,
                     blurRadius: 8,
                     offset: const Offset(0, 2),
                   ),
@@ -504,3 +503,4 @@ class _ResultTile extends StatelessWidget {
   }
 }
 
+// Sonuç kartı gölgesi artık doğrudan tema cardShadow token'ından geliyor.

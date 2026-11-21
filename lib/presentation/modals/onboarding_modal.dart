@@ -156,7 +156,11 @@ class _OnboardingModalState extends State<OnboardingModal> {
     return Material(
       color: Colors.transparent,
       child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+        // Tüm modal scrim'leri aynı blur token'ını kullanır.
+        filter: ImageFilter.blur(
+          sigmaX: MemoriaGeometry.modalScrimBlur,
+          sigmaY: MemoriaGeometry.modalScrimBlur,
+        ),
         child: ColoredBox(
           color: s.scrim,
           child: LayoutBuilder(
@@ -1426,7 +1430,9 @@ class _MemoryCardHero extends StatelessWidget {
                 text: str.onboardingDemoOffline,
                 icon: Icons.lock_outline,
                 bg: MemoriaSemanticColors.success(theme).withValues(alpha: .18),
-                border: MemoriaSemanticColors.success(theme).withValues(alpha: .45),
+                border: MemoriaSemanticColors.success(
+                  theme,
+                ).withValues(alpha: .45),
                 color: MemoriaSemanticColors.success(theme),
               ),
             ),
@@ -1606,9 +1612,8 @@ class _OnboardingStyle {
 
   bool get isDark => tokens.isDark;
 
-  Color get scrim => isDark
-      ? Colors.black.withValues(alpha: .78)
-      : tokens.extras.modalOverlay.withValues(alpha: .72);
+  /// Tek scrim kaynağı: ortak modal kabuğuyla aynı token.
+  Color get scrim => tokens.extras.modalOverlay;
   Color get cardBg => tokens.modalBg;
   Color get cardBorder => tokens.extras.modalBorder;
   Color get cardShadow => tokens.extras.modalShadow;
@@ -1633,7 +1638,9 @@ class _OnboardingStyle {
   Color get backBtnColor => tokens.foreground;
 
   Color get divider => tokens.navBorder;
-  Color get dotInactive => tokens.extras.modalHandle;
+
+  /// 8px göstergeler için modalHandle (1.3–1.9:1) görünmez; AA-safe token.
+  Color get dotInactive => tokens.secondaryText;
 
   AccessibleAccentFill get ctaFill =>
       ThemeAccents.accessibleAccentFill(tokens.id);
@@ -1650,3 +1657,5 @@ class _OnboardingStyle {
   Color get demoGold => MemoriaSemanticColors.warning(tokens.id);
   Color get demoShadow => tokens.cardShadow;
 }
+
+// Onboarding scrim/blur tek kaynağa bağlandı: extras.modalOverlay + modalScrimBlur.

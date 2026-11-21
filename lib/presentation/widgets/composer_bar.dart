@@ -150,7 +150,8 @@ class _ComposerBarState extends State<ComposerBar> {
   @override
   Widget build(BuildContext context) {
     final ThemeTokens t = widget.tokens;
-    final bool compact = MediaQuery.sizeOf(context).width <= 600;
+    // Tek kompakt eşik kaynağı: 360px altı veya yatay + 520px altı.
+    final bool compact = MemoriaGeometry.isCompact(MediaQuery.sizeOf(context));
     final double controlSize = compact
         ? MemoriaGeometry.minimumTouchTarget
         : MemoriaGeometry.composerControl;
@@ -250,7 +251,16 @@ class _ComposerBarState extends State<ComposerBar> {
                             fontSize: 14,
                           ),
                           filled: false,
+                          // Tema inputDecorationTheme'i enabledBorder/focusedBorder
+                          // tanımlıyor; Flutter bunları `border: none` yerine çizer
+                          // ve balonun içinde ikinci bir çerçeve oluşur. Tüm
+                          // durumlar için açıkça none vererek tek çerçeve bırakılır.
                           border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          disabledBorder: InputBorder.none,
+                          errorBorder: InputBorder.none,
+                          focusedErrorBorder: InputBorder.none,
                           isDense: true,
                           contentPadding: EdgeInsets.zero,
                         ),

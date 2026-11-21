@@ -572,7 +572,9 @@ class _CalendarModalState extends State<CalendarModal>
                 child: Text(
                   weekdayLabels[index].toUpperCase(),
                   style: TextStyle(
-                    color: index >= 5 ? t.accentEdge : t.extras.ghostLabel,
+                    // accentEdge dekoratif kenar içindir; metinde foreground
+                    // kullanılır (glass 2.78:1 → 5.06:1).
+                    color: index >= 5 ? t.foreground : t.secondaryText,
                     fontFamily: 'Outfit',
                     fontSize: 11,
                     fontWeight: index >= 5 ? FontWeight.w700 : FontWeight.w600,
@@ -668,7 +670,7 @@ class _CalendarModalState extends State<CalendarModal>
     final Color accent = t.highlight;
     final Color indicatorColor = selected
         ? _selectedTextColor(t)
-        : t.accentEdge;
+        : t.foreground;
 
     Color background = Colors.transparent;
     Color? borderColor;
@@ -719,9 +721,9 @@ class _CalendarModalState extends State<CalendarModal>
     } else if (isToday) {
       textColor = t.foreground;
     } else if (hasNotes) {
-      textColor = t.isDark ? Colors.white : t.dateText;
+      textColor = t.dateText;
     } else if (isWeekend) {
-      textColor = t.accentEdge;
+      textColor = t.foreground;
     }
 
     final List<String> ariaParts = <String>[
@@ -756,7 +758,9 @@ class _CalendarModalState extends State<CalendarModal>
             child: Container(
               key: Key('calendar_cell_$key'),
               width: double.infinity,
-              constraints: const BoxConstraints(minHeight: 40),
+              constraints: const BoxConstraints(
+                minHeight: MemoriaGeometry.minimumTouchTarget,
+              ),
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 color: background,
@@ -1210,3 +1214,5 @@ class _CalendarModalState extends State<CalendarModal>
     );
   }
 }
+
+// Hafta sonu/gün metinleri accentEdge yerine AA-safe foreground token'ını kullanır.

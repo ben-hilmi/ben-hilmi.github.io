@@ -362,7 +362,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               ? t.accentSoft
                               : t.entryBg,
                           foregroundColor: mode == value
-                              ? t.highlight
+                              ? t.foreground
                               : t.secondaryText,
                         ),
                         onPressed: () async {
@@ -446,7 +446,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ])
                   SizedBox(
                     width: (constraints.maxWidth - 8) / 2,
-                    height: AppConstants.premiumThemeIds.contains(id) ? 76 : 48,
+                    height: 56,
                     child: SettingsThemeTile(
                       theme: AppThemes.byId(id),
                       tokens: t,
@@ -848,7 +848,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: t.accentStrong.withValues(alpha: 0.35)),
+                border: Border.all(
+                  color: t.accentStrong.withValues(alpha: 0.35),
+                ),
               ),
               child: Row(
                 children: <Widget>[
@@ -856,13 +858,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     width: 36,
                     height: 36,
                     decoration: BoxDecoration(
-                      color: t.highlight,
+                      color: Theme.of(context).colorScheme.primary,
                       borderRadius: BorderRadius.circular(10),
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.explore_outlined,
                       size: 17,
-                      color: Colors.white,
+                      color: Theme.of(context).colorScheme.onPrimary,
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -930,7 +932,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             Text(
               'POWERED by HİLMİ',
               style: TextStyle(
-                color: t.highlight,
+                color: t.foreground,
                 fontSize: 10,
                 fontWeight: FontWeight.w700,
                 letterSpacing: 1.2,

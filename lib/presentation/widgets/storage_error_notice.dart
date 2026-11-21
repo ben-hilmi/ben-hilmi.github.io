@@ -7,6 +7,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../domain/repositories/journal_repository.dart';
 
 import '../../core/constants/memoria_geometry.dart';
+import '../../core/constants/theme_extras.dart';
 import '../../core/utils/motion.dart';
 
 /// Vite `StorageErrorNotice.jsx` karşılığı.
@@ -19,6 +20,7 @@ class StorageErrorNotice extends StatelessWidget {
     required this.backgroundColor,
     required this.textColor,
     required this.buttonColor,
+    required this.shadowColor,
     required this.message,
     required this.retryLabel,
     required this.onRetry,
@@ -29,6 +31,7 @@ class StorageErrorNotice extends StatelessWidget {
   final Color backgroundColor;
   final Color textColor;
   final Color buttonColor;
+  final Color shadowColor;
   final String message;
   final String retryLabel;
   final VoidCallback onRetry;
@@ -65,7 +68,7 @@ class StorageErrorNotice extends StatelessWidget {
               border: Border.all(color: textColor.withValues(alpha: 0.12)),
               boxShadow: <BoxShadow>[
                 BoxShadow(
-                  color: backgroundColor.withValues(alpha: 0.55),
+                  color: shadowColor,
                   blurRadius: MemoriaGeometry.modalRadius,
                   offset: const Offset(0, 10),
                 ),
@@ -196,9 +199,9 @@ class _ImageLightboxState extends State<ImageLightbox> {
   @override
   Widget build(BuildContext context) {
     final Uint8List? bytes = _decode(widget.data);
-    final Color scrim = const Color(0xFF000000).withValues(alpha: 0.82);
-    final Color glassFill = const Color(0xFFFFFFFF).withValues(alpha: 0.14);
-    final Color glassBorder = const Color(0xFFFFFFFF).withValues(alpha: 0.24);
+    final Color scrim = AppSurfaces.lightboxScrim;
+    final Color glassFill = AppSurfaces.lightboxGlassFill;
+    final Color glassBorder = AppSurfaces.lightboxGlassBorder;
     return Material(
       color: const Color(0x00000000),
       child: TweenAnimationBuilder<double>(
@@ -211,7 +214,10 @@ class _ImageLightboxState extends State<ImageLightbox> {
           children: <Widget>[
             Positioned.fill(
               child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+                filter: ImageFilter.blur(
+                  sigmaX: MemoriaGeometry.modalScrimBlur,
+                  sigmaY: MemoriaGeometry.modalScrimBlur,
+                ),
                 child: Container(color: scrim),
               ),
             ),
@@ -291,7 +297,10 @@ class _GlassCloseButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return ClipOval(
       child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+        filter: ImageFilter.blur(
+          sigmaX: MemoriaGeometry.modalScrimBlur,
+          sigmaY: MemoriaGeometry.modalScrimBlur,
+        ),
         child: Material(
           color: fill,
           shape: CircleBorder(side: BorderSide(color: border)),

@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:memoria_flutter/core/constants/memoria_geometry.dart';
 import 'package:memoria_flutter/core/constants/theme_tokens.dart';
 import 'package:memoria_flutter/core/i18n/app_strings.dart';
 import 'package:memoria_flutter/data/models/journal_entry.dart';
@@ -234,7 +235,7 @@ void main() {
   });
 
   testWidgets(
-    'hücreler 40 px kareye yakın, radius 14; not/foto göstergeleri ve ARIA',
+    'hücreler 44 dp dokunma hedefi, radius 14; not/foto göstergeleri ve ARIA',
     (WidgetTester tester) async {
       final SemanticsHandle handle = tester.ensureSemantics();
       JournalEntry note(String id, {String? image}) =>
@@ -260,7 +261,7 @@ void main() {
       final Container cell = tester.widget<Container>(
         find.byKey(const Key('calendar_cell_2026-06-03')),
       );
-      expect(cell.constraints?.minHeight, 40);
+      expect(cell.constraints?.minHeight, MemoriaGeometry.minimumTouchTarget);
       expect(
         cell.decoration,
         isA<BoxDecoration>()

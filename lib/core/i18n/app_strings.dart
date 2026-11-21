@@ -158,8 +158,11 @@ class AppStrings {
   String lockedThemeTitle(String theme) =>
       _v('lockedThemeTitle').replaceFirst('{theme}', theme);
 
-  String notesCount(int count) =>
-      _v('notesCount').replaceFirst('{count}', '$count');
+  /// İngilizcede tekil/çoğul ayrımı vardır (1 note / 2 notes).
+  /// Diğer dillerde tekil girdi çoğulla aynıdır.
+  String notesCount(int count) => _v(
+    count == 1 ? 'notesCountOne' : 'notesCount',
+  ).replaceFirst('{count}', '$count');
 
   String backupReady(int days, int entries) => _v(
     'backupReady',
@@ -680,6 +683,16 @@ const List<_Row> _rows = <_Row>[
     '{count}개 메모',
     '{count} 条笔记',
     '{count} memória(s)',
+  ),
+  _Row(
+    'notesCountOne',
+    '{count} not',
+    '{count} note',
+    '{count} Notiz',
+    '{count}件のメモ',
+    '{count}개 메모',
+    '{count} 条笔记',
+    '{count} memória',
   ),
   _Row(
     'saved',

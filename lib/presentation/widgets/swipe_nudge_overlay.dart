@@ -19,19 +19,12 @@ class SwipeNudgeOverlay extends StatelessWidget {
   final ThemeTokens tokens;
   final String language;
 
-  Color get _surface => switch (tokens.id) {
-    'light' || 'blossom' => const Color(0xFFFAF7FF),
-    'dim' => const Color(0xFF393142),
-    'glass' => const Color(0xFFFAF2E3),
-    _ => const Color(0xFF292831),
-  };
+  /// Yüzey ve mürekkep tema token'larından gelir; 8 ayrı theme-id kolu
+  /// kaldırıldı. `modalBg` kart yüzeyinden ayrışan tek cam katmanı,
+  /// `foreground` ise 6 temanın tamamında AA kontrastlı okunur renk.
+  Color get _surface => tokens.modalBg;
 
-  Color get _ink => switch (tokens.id) {
-    'light' || 'blossom' => const Color(0xFF70549C),
-    'dim' => const Color(0xFFDECBF4),
-    'glass' => const Color(0xFF795829),
-    _ => const Color(0xFFF1CC80),
-  };
+  Color get _ink => tokens.foreground;
 
   @override
   Widget build(BuildContext context) {
@@ -150,3 +143,6 @@ class SwipeNudgeOverlay extends StatelessWidget {
     );
   }
 }
+
+// Yüzey/mürekkep 8 theme-id kolu yerine modalBg + foreground token'larından.
+// Caption ve el göstergesi aynı cam yüzeyini ve aynı okunur mürekkebi kullanır.

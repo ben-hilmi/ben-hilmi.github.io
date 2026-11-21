@@ -372,7 +372,7 @@ void main() {
     final TestGesture vertical = await tester.startGesture(center);
     await vertical.moveBy(const Offset(0, -36));
     await tester.pump();
-    final Finder yearMotion = find.byKey(const Key('deck_year_motion'));
+    final Finder yearMotion = find.byKey(Key('deck_year_motion_$selected'));
     expect(
       tester.widget<Transform>(yearMotion).transform.getTranslation().y,
       -36,
@@ -441,6 +441,80 @@ void main() {
 
     expect(bloc.state.selectedDateKey, before);
   });
+
+  testWidgets(
+    'dikey önizlemede yalnızca odak kartı taşınır, komşu günler sabit kalır',
+    (WidgetTester tester) async {
+      final Faz3AppBundle bundle = buildFaz3App();
+      await tester.pumpWidget(bundle.app);
+      await tester.pumpAndSettle();
+
+      final JournalBloc bloc = BlocProvider.of<JournalBloc>(
+        tester.element(find.byType(HomeDeck)),
+      );
+      final String before = bloc.state.selectedDateKey;
+      final DateTime parsed = JournalDateUtils.parse(before);
+      final String prevKey = JournalDateUtils.key(
+        JournalDateUtils.addDays(parsed, -1),
+      );
+      final String nextKey = JournalDateUtils.key(
+        JournalDateUtils.addDays(parsed, 1),
+      );
+      final Finder focusedMotion = find.byKey(Key('deck_year_motion_$before'));
+      final Finder previousMotion = find.byKey(
+        Key('deck_year_motion_$prevKey'),
+      );
+      final Finder nextMotion = find.byKey(Key('deck_year_motion_$nextKey'));
+      final Offset previousGhost = tester.getTopLeft(
+        find.byKey(const Key('deck_ghost_previous_day')),
+      );
+      final Offset nextGhost = tester.getTopLeft(
+        find.byKey(const Key('deck_ghost_next_day')),
+      );
+      final Offset nextYear = tester.getTopLeft(
+        find.byKey(const Key('deck_next_year')),
+      );
+
+      final TestGesture gesture = await tester.startGesture(
+        tester.getCenter(find.byType(PageView)),
+      );
+      await gesture.moveBy(const Offset(0, -60));
+      await tester.pump();
+
+      expect(
+        tester.widget<Transform>(focusedMotion).transform.getTranslation().y,
+        -60,
+      );
+      expect(
+        tester.widget<Transform>(previousMotion).transform.getTranslation().y,
+        0,
+      );
+      expect(
+        tester.widget<Transform>(nextMotion).transform.getTranslation().y,
+        0,
+      );
+      expect(
+        tester.getTopLeft(find.byKey(const Key('deck_ghost_previous_day'))),
+        previousGhost,
+      );
+      expect(
+        tester.getTopLeft(find.byKey(const Key('deck_ghost_next_day'))),
+        nextGhost,
+      );
+      expect(
+        tester.getTopLeft(find.byKey(const Key('deck_next_year'))),
+        nextYear,
+      );
+
+      await gesture.up();
+      await tester.pumpAndSettle();
+
+      expect(
+        bloc.state.selectedDateKey,
+        JournalDateUtils.key(JournalDateUtils.addYears(parsed, 1)),
+      );
+    },
+  );
 
   testWidgets('bugüne dön FAB farklı tarihte açılır, bekleyince küçülür', (
     WidgetTester tester,

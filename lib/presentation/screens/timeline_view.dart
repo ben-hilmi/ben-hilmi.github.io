@@ -87,7 +87,9 @@ class TimelineView extends StatelessWidget {
                   ),
                   boxShadow: <BoxShadow>[
                     BoxShadow(
-                      color: tokens.cardShadow.withValues(alpha: .35),
+                      // cardShadow zaten tema başına doğru alfa ile tanımlı;
+                      // üstüne .35 çarpanı gölgeyi görünmez kılıyordu.
+                      color: tokens.cardShadow,
                       blurRadius: 10,
                       offset: const Offset(0, 3),
                     ),
@@ -146,4 +148,3 @@ class TimelineView extends StatelessWidget {
     );
   }
 }
-

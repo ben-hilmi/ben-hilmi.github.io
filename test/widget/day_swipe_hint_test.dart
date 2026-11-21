@@ -50,44 +50,45 @@ void main() {
       DaySwipeHintCopy.forLanguage('en').nextLabel,
     );
     expect(DaySwipeHintCopy.forLanguage('xx-YY').previous, trCopy.previous);
-    expect(MemoriaGeometry.dayHintPulse, const Duration(milliseconds: 6850));
+    expect(MemoriaGeometry.dayHintPulse, const Duration(milliseconds: 2600));
   });
 
-  testWidgets('nabız animasyonları kareler arasında yeniden kullanılır', (
-    WidgetTester tester,
-  ) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: Stack(
-            children: <Widget>[
-              const Positioned.fill(child: SizedBox.expand()),
-              DaySwipeHint(tokens: AppThemes.midnight, language: 'tr'),
-            ],
+  testWidgets(
+    'paylaşılan nefes animasyonu kareler arasında yeniden kullanılır',
+    (WidgetTester tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Stack(
+              children: <Widget>[
+                const Positioned.fill(child: SizedBox.expand()),
+                DaySwipeHint(tokens: AppThemes.midnight, language: 'tr'),
+              ],
+            ),
           ),
         ),
-      ),
-    );
-    await tester.pump();
+      );
+      await tester.pump();
 
-    final Finder builders = find.descendant(
-      of: find.byType(DaySwipeHint),
-      matching: find.byType(AnimatedBuilder),
-    );
-    expect(builders, findsNWidgets(4));
-    final List<Listenable> first = <Listenable>[
-      for (final Element element in tester.elementList(builders))
-        (element.widget as AnimatedBuilder).listenable,
-    ];
-    await tester.pump(const Duration(milliseconds: 120));
-    final List<Listenable> second = <Listenable>[
-      for (final Element element in tester.elementList(builders))
-        (element.widget as AnimatedBuilder).listenable,
-    ];
-    for (int i = 0; i < 4; i++) {
-      expect(identical(first[i], second[i]), isTrue);
-    }
-  });
+      final Finder builders = find.descendant(
+        of: find.byType(DaySwipeHint),
+        matching: find.byType(AnimatedBuilder),
+      );
+      expect(builders, findsNWidgets(2));
+      final List<Listenable> first = <Listenable>[
+        for (final Element element in tester.elementList(builders))
+          (element.widget as AnimatedBuilder).listenable,
+      ];
+      await tester.pump(const Duration(milliseconds: 120));
+      final List<Listenable> second = <Listenable>[
+        for (final Element element in tester.elementList(builders))
+          (element.widget as AnimatedBuilder).listenable,
+      ];
+      for (int i = 0; i < 2; i++) {
+        expect(identical(first[i], second[i]), isTrue);
+      }
+    },
+  );
 
   testWidgets('ipucu süresi dolmamışsa gösterilir', (
     WidgetTester tester,
@@ -100,7 +101,7 @@ void main() {
     expect(find.byKey(const Key('day_swipe_hint')), findsOneWidget);
     expect(find.text(trCopy.previous), findsOneWidget);
     expect(find.text(trCopy.next), findsOneWidget);
-    expect(find.text(trCopy.swipe), findsNWidgets(2));
+    expect(find.text(trCopy.swipe), findsNothing);
   });
 
   testWidgets('yatay kaydırma ipucu kalıcı olarak kapatır', (
@@ -127,7 +128,7 @@ void main() {
     expect(find.byKey(const Key('day_swipe_hint')), findsNothing);
   });
 
-  testWidgets('ok grupları 44px, metinler 4px boşlukla simetrik yerleşir', (
+  testWidgets('tek ok 24px, metinler 4px boşlukla simetrik yerleşir', (
     WidgetTester tester,
   ) async {
     tester.view.physicalSize = const Size(390, 760);

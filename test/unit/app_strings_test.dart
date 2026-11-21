@@ -84,6 +84,13 @@ void main() {
     expect(AppStrings.languageName('pt'), 'Português');
   });
 
+  test('notesCount İngilizcede tekil/çoğul ayrımı yapar', () {
+    expect(const AppStrings('en').notesCount(1), '1 note');
+    expect(const AppStrings('en').notesCount(2), '2 notes');
+    expect(const AppStrings('tr').notesCount(1), '1 not');
+    expect(const AppStrings('tr').notesCount(2), '2 not');
+  });
+
   test('biçimli metinler tüm yer tutucuları doldurur', () {
     for (final String code in AppConstants.supportedLanguages) {
       final AppStrings s = AppStrings(code);

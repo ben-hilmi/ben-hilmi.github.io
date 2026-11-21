@@ -4,8 +4,8 @@ import '../../core/constants/app_constants.dart';
 
 /// Vite `fullCardAdCadence.js` birebir Dart portu.
 ///
-/// Full-card native reklamın kadansı: günde 3 farklı yatay gezinmede ilk
-/// reklam, sonrasında her 5 yatay gezinmede bir tekrar. Yalnızca yatay
+/// Full-card native reklamın kadansı: günde 5 farklı yatay gezinmede ilk
+/// reklam, sonrasında her 8 yatay gezinmede bir tekrar. Yalnızca yatay
 /// (`axis == 'horizontal'`) gezinmeler `progress`'i artırır; daha önce
 /// ziyaret edilen bir tarih tekrar sayılmaz.
 class FullCardCadence {
@@ -146,7 +146,7 @@ FullCardCadence visitDay(
 
 /// Vite `cadenceDue(state)`.
 bool cadenceDue(FullCardCadence state) =>
-    state.progress >= (state.hasShown ? 5 : 3);
+    state.progress >= (state.hasShown ? 8 : 5);
 
 /// Vite `recordCadencePresentation(state, { day, anchor, sinceOpen })`.
 FullCardCadence recordCadencePresentation(

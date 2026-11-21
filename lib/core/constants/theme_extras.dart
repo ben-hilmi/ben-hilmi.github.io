@@ -119,7 +119,7 @@ class ThemeExtras {
     modalBorder: Color(0x2E6D50AD),
     modalShadow: Color(0x2E302656),
     modalText: Color(0xEB140A32),
-    modalSubtext: Color(0xA6503C8C),
+    modalSubtext: Color(0xCC503C8C),
     modalInputBg: Color(0x0F6D50AD),
     modalInputBorder: Color(0x386D50AD),
     modalInputText: Color(0xEB140A32),
@@ -209,7 +209,7 @@ class ThemeExtras {
     modalBorder: Color(0x38B88A45),
     modalShadow: Color(0x2E453419),
     modalText: Color(0xFA272118),
-    modalSubtext: Color(0xC25B4C36),
+    modalSubtext: Color(0xE05B4C36),
     modalInputBg: Color(0xADFFFCD8),
     modalInputBorder: Color(0xE0FFFDF6),
     modalInputText: Color(0xFA272118),
@@ -239,7 +239,7 @@ class ThemeExtras {
     modalBorder: Color(0x2EE85D88),
     modalShadow: Color(0x1F3D2635),
     modalText: Color(0xFF3D2635),
-    modalSubtext: Color(0xB35A3C4B),
+    modalSubtext: Color(0xD95A3C4B),
     modalInputBg: Color(0x1FE85D88),
     modalInputBorder: Color(0x38E85D88),
     modalInputText: Color(0xFF3D2635),
@@ -255,6 +255,15 @@ class ThemeExtras {
     blob2: BlobSpec(Offset(.8, .7), Color(0x0FE85D88), .50),
     blob3: null,
   );
+}
+
+/// Temedan bağımsız, yalnızca tam ekran medya görüntüleyicide kullanılan
+/// yüzey değerleri. Fotoğrafın çevresindeki koyu alan bilinçli olarak tema
+/// vurgusundan bağımsızdır; böylece 6 temanın tamamında aynı odak sağlanır.
+abstract final class AppSurfaces {
+  static const Color lightboxScrim = Color(0xD1000000);
+  static const Color lightboxGlassFill = Color(0x24FFFFFF);
+  static const Color lightboxGlassBorder = Color(0x3DFFFFFF);
 }
 
 /// Vite `AnimatedBlobs.jsx:50-61` içindeki tek bir katman.
@@ -290,9 +299,10 @@ class YearIndicatorTokens {
     futureGlow: Color(0x3695A78E),
   );
   static const YearIndicatorTokens light = YearIndicatorTokens(
-    past: Color(0xF2878299),
+    // 22px/w600 yıl sayıları bilgi taşır: appBg üzerinde AA (≥4.5:1) hedefi.
+    past: Color(0xFF6E657D),
     pastGlow: Color(0x22878299),
-    future: Color(0xFF8168B8),
+    future: Color(0xFF6F57A3),
     futureGlow: Color(0x368168B8),
   );
   static const YearIndicatorTokens dim = YearIndicatorTokens(
@@ -308,15 +318,15 @@ class YearIndicatorTokens {
     futureGlow: Color(0x36E1B24C),
   );
   static const YearIndicatorTokens glass = YearIndicatorTokens(
-    past: Color(0xC4716C62),
+    past: Color(0xE05B4C36),
     pastGlow: Color(0x1B716C62),
-    future: Color(0xF98E6E40),
+    future: Color(0xFF805C2A),
     futureGlow: Color(0x348E6E40),
   );
   static const YearIndicatorTokens blossom = YearIndicatorTokens(
-    past: Color(0xFF9A8B91),
+    past: Color(0xFF7A6570),
     pastGlow: Color(0x249A8B91),
-    future: Color(0xFFB85576),
+    future: Color(0xFFAD3F64),
     futureGlow: Color(0x36B85576),
   );
 

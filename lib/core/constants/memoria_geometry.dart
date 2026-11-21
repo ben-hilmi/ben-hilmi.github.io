@@ -9,7 +9,7 @@ import 'package:material_ui/material_ui.dart';
 abstract final class MemoriaGeometry {
   // --- Gün kartı -----------------------------------------------------------
   static const double cardMaxWidth = 380;
-  static const double cardWidthFraction = .92;
+  static const double cardWidthFraction = .90;
   static const double cardRadius = 28;
   static const double cardBorderWidth = 1;
   static const double cardMaxHeight = 650;
@@ -40,10 +40,8 @@ abstract final class MemoriaGeometry {
   static const double dayHintFontSizeVw = .029;
   static const double dayHintDirectionGap = 4;
   static const double dayHintTextGap = 1;
-  static const double dayHintArrowSize = 28;
-  static const double dayHintArrowOverlap = 12;
-  static const double dayHintArrowClusterWidth =
-      dayHintArrowSize * 2 - dayHintArrowOverlap;
+  static const double dayHintArrowSize = 24;
+  static const double dayHintArrowClusterWidth = dayHintArrowSize;
 
   // --- Üst navigasyon overlay'i --------------------------------------------
   static const double navButton = 44;
@@ -57,13 +55,14 @@ abstract final class MemoriaGeometry {
   static const double navTopOffset = 5;
 
   // --- "Bugüne dön" MorphFab ----------------------------------------------
-  static const double fabCollapsed = 40;
+  // Apple HIG / proje standardı: dokunma hedefi en az 44dp.
+  static const double fabCollapsed = 44;
   static const double fabExpanded = 94;
   static const double fabHover = 90;
   static const double fabRight = 15;
   static const double fabBottomGap = 8;
-  static const double fabHeight = 40;
-  static const double fabRadius = 20;
+  static const double fabHeight = 44;
+  static const double fabRadius = 22;
   static const double fabBorderWidth = 1.2;
   static const double fabTextLeftPadding = 10;
   static const double fabTextRightPadding = 11;
@@ -120,8 +119,8 @@ abstract final class MemoriaGeometry {
   static const Duration yearPulse = Duration(milliseconds: 1400);
   static const Duration timeWarp = Duration(milliseconds: 460);
 
-  /// Vite `daySwipeHintCopy` nabız döngüsü (4 ok, 2 tekrar).
-  static const Duration dayHintPulse = Duration(milliseconds: 6850);
+  /// Tek ok çifti için yumuşak nefes döngüsü (gürültülü 4'lü nabız yerine).
+  static const Duration dayHintPulse = Duration(milliseconds: 2600);
   static const Duration modalIn = Duration(milliseconds: 350);
   static const Duration modalOut = Duration(milliseconds: 250);
   static const Duration entryIn = Duration(milliseconds: 450);
@@ -163,7 +162,7 @@ abstract final class MemoriaGeometry {
     return size.width <= 360 || (landscape && size.height <= 520);
   }
 
-  /// Web `min(380px, 92vw)` ifadesinin Flutter karşılığı.
+  /// Web `min(380px, 90vw)` ifadesinin Flutter karşılığı.
   static double cardWidth(double viewportWidth) =>
       cardMaxWidth < viewportWidth * cardWidthFraction
       ? cardMaxWidth

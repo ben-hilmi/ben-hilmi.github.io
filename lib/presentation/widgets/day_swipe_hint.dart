@@ -81,6 +81,8 @@ class DaySwipeHintCopy {
 /// karşılığı: ilk rehber kapanışından sonra 72 saat boyunca kartın altında
 /// görünen, yatay kaydırmada kalıcı olarak kaybolan çift yönlü ipucu.
 ///
+/// Görsel olarak sadeleştirildi: yöne bir ok ve tek satırlık etiket, dört
+/// ayrı ok yerine tek yumuşak nefes. Erişilebilirlik etiketi korunur.
 /// `pointer-events: none` olduğu için dokunuşlar kart destesine geçer.
 class DaySwipeHint extends StatefulWidget {
   const DaySwipeHint({super.key, required this.tokens, required this.language});
@@ -94,15 +96,10 @@ class DaySwipeHint extends StatefulWidget {
 
 class _DaySwipeHintState extends State<DaySwipeHint>
     with SingleTickerProviderStateMixin {
-  /// Vite: 2400ms ease-in-out, 250/850/1450/2050ms gecikme, 2 tekrar.
-  /// `CurvedAnimation` her oluşturuluşta `_pulse`'a bir status listener ekler;
-  /// kare başına yeniden yaratılırsa dinleyici sızıntısı oluşur. Bu yüzden
-  /// dört animasyon bir kez kurulup önbelleğe alınır.
-  static const List<int> _chevronDelays = <int>[250, 850, 1450, 2050];
-  static const int _chevronPulseSpan = 4800;
-
+  /// Tek `CurvedAnimation` iki ok tarafından paylaşılır; kare başına yeni
+  /// animasyon üretilmediği için status listener sızıntısı oluşmaz.
   late final AnimationController _pulse;
-  late final List<CurvedAnimation> _chevronAnimations;
+  late final CurvedAnimation _breath;
   bool _animating = false;
 
   @override
@@ -112,18 +109,7 @@ class _DaySwipeHintState extends State<DaySwipeHint>
       vsync: this,
       duration: MemoriaGeometry.dayHintPulse,
     );
-    final double total = MemoriaGeometry.dayHintPulse.inMilliseconds.toDouble();
-    _chevronAnimations = <CurvedAnimation>[
-      for (final int delay in _chevronDelays)
-        CurvedAnimation(
-          parent: _pulse,
-          curve: Interval(
-            delay / total,
-            (delay + _chevronPulseSpan) / total,
-            curve: Curves.easeInOut,
-          ),
-        ),
-    ];
+    _breath = CurvedAnimation(parent: _pulse, curve: Curves.easeInOut);
   }
 
   @override
@@ -135,7 +121,7 @@ class _DaySwipeHintState extends State<DaySwipeHint>
     if (enabled == _animating) return;
     _animating = enabled;
     if (enabled) {
-      _pulse.forward(from: 0);
+      _pulse.repeat(reverse: true);
     } else {
       _pulse.stop();
       _pulse.reset();
@@ -144,77 +130,39 @@ class _DaySwipeHintState extends State<DaySwipeHint>
 
   @override
   void dispose() {
-    for (final CurvedAnimation animation in _chevronAnimations) {
-      animation.dispose();
-    }
+    _breath.dispose();
     _pulse.dispose();
     super.dispose();
   }
 
-  Widget _chevrons(bool left) {
+  Widget _chevron(bool left) {
     final ThemeTokens t = widget.tokens;
-    // Vite: stroke taban `accentBorder`, nabız rengi `accent` (`highlight`).
-    final Color base = t.accentBorder;
-    final Color pulse = t.highlight;
-    // Vite: iki 28px svg, `svg + svg { margin-inline-start: -12px }`.
-    // Flutter ikon kutusu 28px olduğu için ikinci ok 16px kaydırılır;
-    // grup genişliği 44px olur ve sağ ok grubu ekstra kaydırma almaz.
+    // Vite: taban `accentBorder`, nefes rengi `accent` (`highlight`).
     return SizedBox(
       key: Key(
         left ? 'day_swipe_hint_previous_arrows' : 'day_swipe_hint_next_arrows',
       ),
       width: MemoriaGeometry.dayHintArrowClusterWidth,
       height: MemoriaGeometry.dayHintArrowSize,
-      child: Stack(
-        children: <Widget>[
-          for (int i = 0; i < 2; i++)
-            Positioned(
-              left:
-                  i *
-                  (MemoriaGeometry.dayHintArrowSize -
-                      MemoriaGeometry.dayHintArrowOverlap),
-              child: AnimatedBuilder(
-                animation: _chevronAnimations[left ? i : i + 2],
-                builder: (BuildContext context, Widget? child) {
-                  final Animation<double> a =
-                      _chevronAnimations[left ? i : i + 2];
-                  final double phase = (a.value * 2) % 1;
-                  final double bump = phase < 0.25
-                      ? 1 + 0.16 * (phase / 0.25)
-                      : phase < 0.5
-                      ? 1 + 0.16 * ((0.5 - phase) / 0.25)
-                      : 1.0;
-                  final double amount = _animating
-                      ? ((bump - 1) / 0.16).clamp(0.0, 1.0).toDouble()
-                      : 0.0;
-                  return Transform.scale(
-                    scale: _animating ? bump : 1.0,
-                    child: Opacity(
-                      opacity: 0.65 + 0.35 * amount,
-                      child: Icon(
-                        left ? Icons.chevron_left : Icons.chevron_right,
-                        size: MemoriaGeometry.dayHintArrowSize,
-                        color: Color.lerp(base, pulse, amount),
-                      ),
-                    ),
-                  );
-                },
-              ),
+      child: AnimatedBuilder(
+        animation: _breath,
+        builder: (BuildContext context, Widget? child) {
+          final double amount = _animating ? _breath.value : 0;
+          return Opacity(
+            opacity: 0.5 + 0.35 * amount,
+            child: Icon(
+              left ? Icons.chevron_left : Icons.chevron_right,
+              size: MemoriaGeometry.dayHintArrowSize,
+              color: Color.lerp(t.accentBorder, t.highlight, amount),
             ),
-        ],
+          );
+        },
       ),
     );
   }
 
   Widget _direction(DaySwipeHintCopy c, bool previous, double fontSize) {
     final ThemeTokens t = widget.tokens;
-    final TextStyle style = TextStyle(
-      color: t.dateText,
-      fontSize: fontSize,
-      fontWeight: FontWeight.w600,
-      height: 1.35,
-    );
-    // Vite `.day-swipe-hint-text`: flex column, gap 1px, her satır nowrap.
     final Widget text = Column(
       key: Key(
         previous ? 'day_swipe_hint_previous_text' : 'day_swipe_hint_next_text',
@@ -226,19 +174,16 @@ class _DaySwipeHintState extends State<DaySwipeHint>
           previous ? c.previous : c.next,
           textAlign: TextAlign.center,
           softWrap: false,
-          style: style,
-        ),
-        const SizedBox(height: MemoriaGeometry.dayHintTextGap),
-        Text(
-          c.swipe,
-          textAlign: TextAlign.center,
-          softWrap: false,
-          style: style,
+          style: TextStyle(
+            color: t.dateText.withValues(alpha: .85),
+            fontSize: fontSize,
+            fontWeight: FontWeight.w600,
+            height: 1.25,
+          ),
         ),
       ],
     );
-    // Vite `.day-swipe-hint-direction`: flex center, gap 4px. Sol grupta
-    // ok→metin, sağ grupta metin→ok sırası kullanılır.
+    // Sol grupta ok→metin, sağ grupta metin→ok sırası korunur.
     return Semantics(
       label: previous ? c.previousLabel : c.nextLabel,
       child: Row(
@@ -246,13 +191,13 @@ class _DaySwipeHintState extends State<DaySwipeHint>
         mainAxisAlignment: MainAxisAlignment.center,
         crossAxisAlignment: CrossAxisAlignment.center,
         children: <Widget>[
-          if (previous) _chevrons(true),
+          if (previous) _chevron(true),
           if (previous)
             const SizedBox(width: MemoriaGeometry.dayHintDirectionGap),
           Flexible(child: text),
           if (!previous)
             const SizedBox(width: MemoriaGeometry.dayHintDirectionGap),
-          if (!previous) _chevrons(false),
+          if (!previous) _chevron(false),
         ],
       ),
     );

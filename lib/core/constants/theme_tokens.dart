@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'memoria_geometry.dart';
 import 'theme_accents.dart';
+import 'theme_extras.dart';
 
 /// Yayınlanan v120 (18.11.2026 AAB) `index-C9dYWbyD.js` çıktısının Flutter
 /// karşılığı. Renkler derivative değil, bundle içindeki `Kr` token
@@ -136,17 +137,23 @@ class ThemeTokens {
   /// konuşur; `accessibleAccentFill` kontrastı garanti eder.
   ThemeData toThemeData() {
     final Brightness brightness = isDark ? Brightness.dark : Brightness.light;
-    final Color onAccent = ThemeAccents.accessibleAccentFill(id).color;
+    // Dolu yüzeyler düz `highlight` değil, accessibleAccentFill'in AA-safe
+    // ucunu kullanır. Glass'ta d highlight 4.04:1 kalıyordu; start 7.81:1.
+    final AccessibleAccentFill accentFill = ThemeAccents.accessibleAccentFill(
+      id,
+    );
+    final Color onAccent = accentFill.color;
+    final Color filledBg = accentFill.start;
     final ColorScheme scheme =
         ColorScheme.fromSeed(
           seedColor: highlight,
           brightness: brightness,
         ).copyWith(
-          primary: highlight,
+          primary: filledBg,
           onPrimary: onAccent,
           primaryContainer: accentSoft,
           onPrimaryContainer: entryText,
-          secondary: highlight,
+          secondary: filledBg,
           onSecondary: onAccent,
           secondaryContainer: accentSoft,
           onSecondaryContainer: entryText,
@@ -187,7 +194,7 @@ class ThemeTokens {
       ),
       backgroundColor: WidgetStateProperty.resolveWith<Color>(
         (Set<WidgetState> states) =>
-            states.contains(WidgetState.disabled) ? accentSoft : highlight,
+            states.contains(WidgetState.disabled) ? accentSoft : filledBg,
       ),
       foregroundColor: WidgetStateProperty.resolveWith<Color>(
         (Set<WidgetState> states) =>
@@ -249,9 +256,10 @@ class ThemeTokens {
       hoverColor: accentSoft,
       focusColor: focusOutline.withValues(alpha: .18),
       // Vite `reset.css:2-8` + `AppViewport.jsx:30`: Outfit Variable,
-      // font-weight 100–900. Flutter'da değişken font `fontVariations` ile
-      // aynı ağırlık aralığını üretir; `Text` stilleri DefaultTextStyle
-      // üzerinden bu aileyi devralır.
+      // font-weight 100–900. pubspec'te font 9 ağırlıkla kayıtlı olduğu için
+      // `fontWeight` tek başına doğru wght eksenini seçer. `fontVariations`
+      // BURAYA KONMAMALI: DefaultTextStyle'ın sabit wght=400 varyasyonu
+      // child stillerinde fontWeight'u görsel olarak geçersiz kılar.
       textTheme: TextTheme(
         displayLarge: _outfit(color: dateText, weight: 800),
         displayMedium: _outfit(color: dateText, weight: 800),
@@ -285,7 +293,7 @@ class ThemeTokens {
         ),
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
-        backgroundColor: highlight,
+        backgroundColor: filledBg,
         foregroundColor: onAccent,
         elevation: 0,
         focusElevation: 0,
@@ -372,7 +380,7 @@ class ThemeTokens {
         elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(MemoriaGeometry.modalRadius),
-          side: BorderSide(color: accentBorder),
+          side: BorderSide(color: extras.modalBorder),
         ),
         titleTextStyle: _outfit(
           color: dateText,
@@ -402,7 +410,8 @@ class ThemeTokens {
       snackBarTheme: SnackBarThemeData(
         backgroundColor: cardBgFocus,
         contentTextStyle: _outfit(color: entryText, weight: 500),
-        actionTextColor: highlight,
+        // blossom'da highlight/cardBgFocus 2.69:1; foreground 4.74:1.
+        actionTextColor: foreground,
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: controlRadius),
         elevation: 4,
@@ -463,7 +472,14 @@ class ThemeTokens {
       );
 }
 
-/// Outfit Variable için ağırlık + değişken eksen ayarını birlikte uygular.
+/// Outfit için merkezi metin stili.
+///
+/// `fontVariations` bilinçli olarak kullanılmaz: pubspec'te aynı değişken font
+/// 100–900 arası 9 ağırlıkla kayıtlıdır, dolayısıyla `fontWeight` wght
+/// eksenini zaten seçer. Burada `fontVariations` verilirse DefaultTextStyle
+/// üzerinden kalıtılır ve child stillerindeki w600/w700 görsel olarak w400'e
+/// düşer (Flutter 3.50 + Outfit-Variable.ttf ile ölçüldü). Ara ağırlıklar
+/// (örn. timeline 450/480) yalnızca ilgili TextStyle'da açıkça verilir.
 TextStyle _outfit({required Color color, required int weight}) => TextStyle(
   fontFamily: 'Outfit',
   color: color,
@@ -478,7 +494,6 @@ TextStyle _outfit({required Color color, required int weight}) => TextStyle(
     800 => FontWeight.w800,
     _ => FontWeight.w900,
   },
-  fontVariations: <FontVariation>[FontVariation.weight(weight.toDouble())],
 );
 
 Color _rgba(int rgb, double alpha) =>
@@ -550,7 +565,7 @@ abstract final class AppThemes {
     accentBorder: _rgba(_sageAccent, .46),
     navBorder: _rgba(_sageAccent, .24),
     secondaryText: const Color(0xFFA3C2B0),
-    yearLabel: _rgba(_sageAccent, .35),
+    yearLabel: _rgba(_sageAccent, .68),
     danger: const Color(0xFFE48271),
     caret: _rgba(_sageAccent, .9),
     phoneBg: const Color(0xFF131B15),
@@ -590,7 +605,7 @@ abstract final class AppThemes {
     accentBorder: _rgba(_lightAccent, .34),
     navBorder: _rgba(_lightAccent, .3),
     secondaryText: const Color(0xFF6E657D),
-    yearLabel: _rgba(0x503C8C, .35),
+    yearLabel: _rgba(0x503C8C, .82),
     danger: const Color(0xFFA93226),
     phoneBg: const Color(0xFFEEEDF3),
     phoneBorder: const Color(0xBFFFFFFF),
@@ -628,7 +643,7 @@ abstract final class AppThemes {
     accentBorder: _rgba(_dimAccent, .34),
     navBorder: _rgba(_dimAccent, .28),
     secondaryText: const Color(0xFFBDB5CA),
-    yearLabel: const Color(0x47FFFFFF),
+    yearLabel: const Color(0x8CFFFFFF),
     danger: const Color(0xFFF08A7E),
     caret: const Color(0xFFFFFFFF),
     phoneBg: const Color(0xFF211E2A),
@@ -668,7 +683,7 @@ abstract final class AppThemes {
     accentBorder: _rgba(_midnightAccent, .34),
     navBorder: _rgba(_midnightAccent, .24),
     secondaryText: const Color(0xFFC0BBC8),
-    yearLabel: _rgba(_midnightAccent, .45),
+    yearLabel: _rgba(_midnightAccent, .60),
     danger: const Color(0xFFF5998C),
     phoneBg: const Color(0xFF18181D),
     phoneBorder: const Color(0x26FFFFFF),
@@ -712,7 +727,7 @@ abstract final class AppThemes {
     accentBorder: _rgba(_glassAccent, .34),
     navBorder: _rgba(_glassAccent, .28),
     secondaryText: const Color(0xFF6D604D),
-    yearLabel: _rgba(0x5B4C36, .58),
+    yearLabel: _rgba(0x5B4C36, .84),
     danger: const Color(0xFFA8442F),
     caret: _rgba(0x272118, .95),
     phoneBg: _rgba(0xFAF6EC, .56),
@@ -753,7 +768,7 @@ abstract final class AppThemes {
     accentBorder: _rgba(_blossomAccent, .34),
     navBorder: _rgba(_blossomAccent, .3),
     secondaryText: const Color(0xFFAD3F64),
-    yearLabel: _rgba(0x5A3C4B, .4),
+    yearLabel: _rgba(0x5A3C4B, .80),
     danger: const Color(0xFFA62D51),
     caret: const Color(0xFFAD3F64),
     phoneBg: const Color(0xFFFFF8F5),

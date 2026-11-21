@@ -124,7 +124,7 @@ class _MorphFabState extends State<MorphFab>
                   overflow: TextOverflow.clip,
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    color: widget.tokens.accentStrong,
+                    color: widget.tokens.foreground,
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
                     height: 1,
@@ -139,9 +139,11 @@ class _MorphFabState extends State<MorphFab>
                   overflow: TextOverflow.clip,
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    color: widget.tokens.accentStrong.withValues(alpha: 0.82),
+                    // İkinci satırda opaklık düşürmek yerine daha düşük
+                    // hiyerarşili AA-safe token kullanılır.
+                    color: widget.tokens.secondaryText,
                     fontSize: 10,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w500,
                     height: 1,
                     letterSpacing: 0,
                   ),
@@ -211,7 +213,7 @@ class _MorphFabState extends State<MorphFab>
                       MemoriaGeometry.fabRadius,
                     ),
                     border: Border.all(
-                      color: widget.tokens.accentStrong.withValues(alpha: 0.62),
+                      color: widget.tokens.accentBorder,
                       width: MemoriaGeometry.fabBorderWidth,
                     ),
                     boxShadow: <BoxShadow>[
@@ -229,7 +231,7 @@ class _MorphFabState extends State<MorphFab>
                       Icon(
                         Icons.history_rounded,
                         size: iconSize,
-                        color: widget.tokens.accentStrong,
+                        color: widget.tokens.foreground,
                       ),
                       SizedBox(width: gap),
                       _label(_opacity(t), -5 + 5 * t, textWidth),

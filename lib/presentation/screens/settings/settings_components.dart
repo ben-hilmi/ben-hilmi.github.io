@@ -7,7 +7,6 @@ import '../../../core/constants/memoria_geometry.dart';
 import '../../../core/constants/theme_extras.dart';
 import '../../../core/constants/theme_tokens.dart';
 import '../../../core/i18n/app_strings.dart';
-import '../../../core/i18n/v120_copy.dart';
 import '../../../core/i18n/lock_strings.dart';
 import '../../../core/utils/memoria_feedback.dart';
 import '../../../domain/repositories/ad_repository.dart';
@@ -252,15 +251,6 @@ class SettingsThemeTile extends StatelessWidget {
                         height: 1.2,
                       ),
                     ),
-                    if (!unlocked)
-                      Text(
-                        V120Copy(strings.language).livePreview,
-                        style: TextStyle(
-                          color: theme.secondaryText,
-                          fontSize: 10,
-                          height: 1.2,
-                        ),
-                      ),
                   ],
                 ),
               ),

@@ -370,10 +370,10 @@ class _LegacyMigrationScreenState extends State<LegacyMigrationScreen>
       null => failed ? strings.migrationFailed : strings.migrationSuccess,
     };
 
-    // Aşırı erişilebilirlik ölçeğinde Even'ın taşmaması için üst sınır.
+    // WCAG 1.4.4: kullanıcı ölçeği 1.8'e kadar korunur; içerik kaydırılabilir.
     final TextScaler scaler = MediaQuery.textScalerOf(
       context,
-    ).clamp(minScaleFactor: .85, maxScaleFactor: 1.35);
+    ).clamp(minScaleFactor: .85, maxScaleFactor: 1.8);
 
     return Theme(
       data: theme,
@@ -516,7 +516,9 @@ class _LegacyMigrationScreenState extends State<LegacyMigrationScreen>
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(MemoriaGeometry.modalRadius),
         border: Border.all(
-          color: failed ? tokens.danger.withValues(alpha: .45) : tokens.accentBorder,
+          color: failed
+              ? tokens.danger.withValues(alpha: .45)
+              : tokens.accentBorder,
         ),
         gradient: LinearGradient(
           begin: Alignment.topLeft,
@@ -566,7 +568,9 @@ class _LegacyMigrationScreenState extends State<LegacyMigrationScreen>
                         color: loading
                             ? tokens.accentSoft
                             : statusColor.withValues(alpha: .14),
-                        border: Border.all(color: statusColor.withValues(alpha: .4)),
+                        border: Border.all(
+                          color: statusColor.withValues(alpha: .4),
+                        ),
                       ),
                       child: loading
                           ? Icon(statusIcon, size: 24, color: tokens.highlight)

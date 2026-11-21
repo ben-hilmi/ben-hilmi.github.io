@@ -523,7 +523,7 @@ class _HeaderButton extends StatelessWidget {
               color: tokens.navButtonBg,
               boxShadow: <BoxShadow>[
                 BoxShadow(
-                  color: tokens.cardShadow.withValues(alpha: 0.35),
+                  color: tokens.cardShadow,
                   blurRadius: 8,
                   offset: const Offset(0, 2),
                 ),
@@ -862,3 +862,4 @@ class _NoteRail extends CustomPainter {
       oldDelegate.color != color;
 }
 
+// Ray gölgesi artık doğrudan tema cardShadow token'ından geliyor.

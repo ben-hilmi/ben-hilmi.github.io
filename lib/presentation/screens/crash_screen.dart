@@ -63,10 +63,11 @@ class _CrashScreenState extends State<CrashScreen> {
     final Color onAccent = ThemeAccents.accessibleAccentFill(tokens.id).color;
     final Color success = MemoriaSemanticColors.success(tokens.id);
 
-    // Çok büyük erişilebilirlik ölçeklerinde düğmelerin taşmaması için üst sınır.
+    // WCAG 1.4.4: kullanıcı ölçeği 1.8'e kadar korunur; SingleChildScrollView
+    // taşmayı zaten yönetiyor, 1.35 limiti gereksizdi.
     final TextScaler scaler = MediaQuery.textScalerOf(
       context,
-    ).clamp(minScaleFactor: .85, maxScaleFactor: 1.35);
+    ).clamp(minScaleFactor: .85, maxScaleFactor: 1.8);
     final Duration entrance = motionDuration(
       context,
       MemoriaGeometry.cardOpacity,
@@ -206,7 +207,9 @@ class _CrashScreenState extends State<CrashScreen> {
                 setState(() => _detailsExpanded = expanded),
             iconColor: tokens.highlight,
             collapsedIconColor: tokens.secondaryText,
-            backgroundColor: tokens.accentSoft.withValues(alpha: .35),
+            // accentSoft zaten %12 aksan taşıyor; tekrar alpha çarpanı
+            // başarı vurgusunu neredeyse görünmez yapıyordu.
+            backgroundColor: tokens.accentSoft,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(
                 MemoriaGeometry.modalRadiusCompact * .7,

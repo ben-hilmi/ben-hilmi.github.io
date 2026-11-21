@@ -63,9 +63,9 @@ void main() {
     );
   });
 
-  test('cadenceDue ilk reklamda 3, tekrarda 5 gezinme ister', () {
+  test('cadenceDue ilk reklamda 5, tekrarda 8 gezinme ister', () {
     FullCardCadence c = fresh();
-    for (int i = 1; i <= 5; i++) {
+    for (int i = 1; i <= 8; i++) {
       c = visitDay(
         c,
         day: day,
@@ -73,13 +73,13 @@ void main() {
         to: '2026-11-${(19 + i).toString().padLeft(2, '0')}',
         axis: 'horizontal',
       );
-      expect(cadenceDue(c), i >= 3);
+      expect(cadenceDue(c), i >= 5);
     }
     final FullCardCadence shown = FullCardCadence(
       version: 2,
       day: day,
       visited: c.visited,
-      progress: 4,
+      progress: 7,
       hasShown: true,
     );
     expect(cadenceDue(shown), isFalse);
@@ -89,7 +89,7 @@ void main() {
           version: 2,
           day: day,
           visited: c.visited,
-          progress: 5,
+          progress: 8,
           hasShown: true,
         ),
       ),

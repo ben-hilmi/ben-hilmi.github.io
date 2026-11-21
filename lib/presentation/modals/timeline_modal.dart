@@ -200,7 +200,7 @@ class TimelineModal extends StatelessWidget {
                 border: Border.all(color: t.highlight.withValues(alpha: 0.22)),
                 boxShadow: <BoxShadow>[
                   BoxShadow(
-                    color: t.cardShadow.withValues(alpha: .35),
+                    color: t.cardShadow,
                     blurRadius: 8,
                     offset: const Offset(0, 2),
                   ),
@@ -271,7 +271,9 @@ class TimelineModal extends StatelessWidget {
                       borderRadius: BorderRadius.circular(
                         MemoriaGeometry.modalRadiusCompact * .6,
                       ),
-                      border: Border.all(color: t.highlight.withValues(alpha: 0.30)),
+                      border: Border.all(
+                        color: t.highlight.withValues(alpha: 0.30),
+                      ),
                     ),
                     child: ExcludeSemantics(
                       child: Icon(
@@ -426,7 +428,7 @@ class TimelineModal extends StatelessWidget {
                     border: Border.all(color: t.extras.cardHeaderBorder),
                     boxShadow: <BoxShadow>[
                       BoxShadow(
-                        color: t.cardShadow.withValues(alpha: .35),
+                        color: t.cardShadow,
                         blurRadius: 6,
                         offset: const Offset(0, 2),
                       ),
@@ -550,7 +552,7 @@ class TimelineModal extends StatelessWidget {
                 border: Border.all(color: t.extras.cardHeaderBorder),
                 boxShadow: <BoxShadow>[
                   BoxShadow(
-                    color: t.cardShadow.withValues(alpha: .28),
+                    color: t.cardShadow,
                     blurRadius: 8,
                     offset: const Offset(0, 2),
                   ),
@@ -651,3 +653,5 @@ class TimelineModal extends StatelessWidget {
     );
   }
 }
+// cardShadow zaten tema başına ayarlı; ek alpha çarpanı gölgeyi soluklaştırıyordu.
+// Zaman tüneli kartları artık ortak gölge token'ını kullanır.

@@ -11,6 +11,7 @@ class _Harness {
   int hintDismissals = 0;
   bool? fullCardNext;
   SwipeDirection? verticalSwipe;
+  final List<double?> verticalDrags = <double?>[];
 
   late final DeckGestureTracker tracker = DeckGestureTracker(
     isFullCardArmed: () => armed,
@@ -19,6 +20,7 @@ class _Harness {
     onFullCardIntercept: ({required bool next}) => fullCardNext = next,
     onDismissDayHint: () => hintDismissals++,
     onVerticalSwipe: (SwipeDirection direction) => verticalSwipe = direction,
+    onVerticalDrag: (double? dy) => verticalDrags.add(dy),
   );
 
   void down([Offset position = const Offset(200, 300)]) =>
@@ -45,10 +47,23 @@ class _Harness {
 
 void main() {
   group('DeckGestureTracker', () {
-    test('her pointer down ipucunu ve nudgeı bilgilendirir', () {
-      final _Harness h = _Harness()..down();
-      expect(h.interactions, 1);
-    });
+    test(
+      'nudge yalnızca gesture sonunda kapanır, kaydırma sırasında durur',
+      () {
+        final _Harness h = _Harness()
+          ..down()
+          ..move(const Offset(202, 240));
+        expect(h.interactions, 0);
+        h.up(const Offset(202, 240));
+        expect(h.interactions, 1);
+
+        final _Harness cancelled = _Harness()..down();
+        cancelled.tracker.cancel(
+          const PointerCancelEvent(pointer: 1, position: Offset(200, 300)),
+        );
+        expect(cancelled.interactions, 1);
+      },
+    );
 
     test('tam kart hazırsa yatay kaydırma PageView yerine reklama gider', () {
       final _Harness h = _Harness()
@@ -119,6 +134,22 @@ void main() {
       h.noteScroll(dy: -60, extentAfter: 320);
       h.up(const Offset(202, 240));
       expect(h.verticalSwipe, isNull);
+    });
+
+    test('liste sınırına gelince dikey yıl kaydırması kilitten çıkar', () {
+      final _Harness h = _Harness()
+        ..down()
+        ..move(const Offset(202, 240));
+      h.noteScroll(dy: -60, extentAfter: 320);
+      expect(h.verticalDrags, contains(null));
+      expect(h.verticalSwipe, isNull);
+
+      h.noteScroll(dy: -60, extentAfter: 0);
+      h.move(const Offset(202, 200));
+      h.up(const Offset(202, 200));
+
+      expect(h.verticalDrags.last, isNotNull);
+      expect(h.verticalSwipe, SwipeDirection.next);
     });
 
     test('içeriği sığan not listesi dikey yıl kaydırmasını engellemez', () {
