@@ -199,10 +199,8 @@ class _MemoriaPanel extends StatelessWidget {
         ],
       ),
       child: DefaultTextStyle(
-        style: Theme.of(context).textTheme.bodyMedium!.copyWith(
-          color: extras.modalText,
-          fontFamily: 'Outfit',
-        ),
+        style: Theme.of(context).textTheme.bodyMedium!
+            .copyWith(color: extras.modalText, fontFamily: 'Outfit'),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[child],

@@ -13,13 +13,7 @@ import '../../core/i18n/locale_row.dart';
 /// durumlarda ertelenir veya iptal edilir. Kaydırmanın kendisi asla engellenmez;
 /// yalnızca ipucu kapatılır (Vite `AppPhoneShell.onPointerDown` davranışı).
 class SwipeNudge {
-  SwipeNudge({
-    bool reduceMotion = false,
-    void Function()? onStart,
-    void Function()? onStop,
-  }) : _reduceMotion = reduceMotion,
-       _onStart = onStart,
-       _onStop = onStop;
+  SwipeNudge({this._reduceMotion = false, this._onStart, this._onStop});
 
   static const Duration startDelay = Duration(milliseconds: 900);
   static const Duration visibleDuration = Duration(milliseconds: 7600);

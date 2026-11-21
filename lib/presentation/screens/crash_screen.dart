@@ -65,9 +65,8 @@ class _CrashScreenState extends State<CrashScreen> {
 
     // WCAG 1.4.4: kullanıcı ölçeği 1.8'e kadar korunur; SingleChildScrollView
     // taşmayı zaten yönetiyor, 1.35 limiti gereksizdi.
-    final TextScaler scaler = MediaQuery.textScalerOf(
-      context,
-    ).clamp(minScaleFactor: .85, maxScaleFactor: 1.8);
+    final TextScaler scaler = MediaQuery.textScalerOf(context)
+        .clamp(minScaleFactor: .85, maxScaleFactor: 1.8);
     final Duration entrance = motionDuration(
       context,
       MemoriaGeometry.cardOpacity,

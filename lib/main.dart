@@ -1,7 +1,9 @@
 import 'dart:async';
+
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform;
 import 'package:material_ui/material_ui.dart';
+
 import 'app.dart';
 import 'app/app_dependencies.dart';
 import 'core/constants/ad_constants.dart';

@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+
 import '../../core/i18n/v120_copy.dart';
 import '../../core/utils/date_utils.dart';
 import '../../data/models/journal_entry.dart';

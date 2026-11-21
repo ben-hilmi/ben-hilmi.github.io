@@ -10,16 +10,15 @@ import '../../core/utils/swipe_threshold.dart';
 import '../../domain/entities/ad_native.dart';
 import '../../domain/services/full_card_ad_flow.dart';
 
-typedef FullCardGestureCallback =
-    void Function({
-      required String id,
-      required String action,
-      String? direction,
-      double progress,
-      bool finish,
-      int duration,
-      bool settled,
-    });
+typedef FullCardGestureCallback = void Function({
+  required String id,
+  required String action,
+  String? direction,
+  double progress,
+  bool finish,
+  int duration,
+  bool settled,
+});
 
 /// Vite `FullNativeAdCard.jsx` + `FullCardAdContainer.java` karşılığı.
 ///

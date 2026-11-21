@@ -197,30 +197,33 @@ void main() {
     await repository.close();
   });
 
-  test('yükleme beklerken yapılan yazma cache i eski veriyle ezilmez', () async {
-    final _GatedDayStore store = _GatedDayStore();
-    final JournalRepositoryImpl repository = _repository(store);
+  test(
+    'yükleme beklerken yapılan yazma cache i eski veriyle ezilmez',
+    () async {
+      final _GatedDayStore store = _GatedDayStore();
+      final JournalRepositoryImpl repository = _repository(store);
 
-    final Future<void> write = repository.upsertDay(dateKey, <JournalEntry>[
-      entry,
-    ]);
-    final Future<JournalEntries> snapshot = repository.snapshot();
+      final Future<void> write = repository.upsertDay(dateKey, <JournalEntry>[
+        entry,
+      ]);
+      final Future<JournalEntries> snapshot = repository.snapshot();
 
-    // Anahtar okuması da async; yükleme başlayana kadar bir mikrogörev beklenir.
-    await Future<void>.delayed(Duration.zero);
-    // Aynı yükleme future'ı paylaşılır; ikinci bir okuma yapılmaz.
-    expect(store.readCalls, 1);
-    store.gate.complete();
+      // Anahtar okuması da async; yükleme başlayana kadar bir mikrogörev beklenir.
+      await Future<void>.delayed(Duration.zero);
+      // Aynı yükleme future'ı paylaşılır; ikinci bir okuma yapılmaz.
+      expect(store.readCalls, 1);
+      store.gate.complete();
 
-    // Eşzamanlı snapshot eski anlık görüntüyü görebilir; önemli olan yükleme
-    // future'ının paylaşılması ve yazmanın load tarafından ezilmemesidir.
-    await snapshot;
-    await write;
-    final JournalEntries entries = await repository.snapshot();
-    expect(entries[dateKey]!.single, entry);
-    expect(store.readCalls, 1);
-    await repository.close();
-  });
+      // Eşzamanlı snapshot eski anlık görüntüyü görebilir; önemli olan yükleme
+      // future'ının paylaşılması ve yazmanın load tarafından ezilmemesidir.
+      await snapshot;
+      await write;
+      final JournalEntries entries = await repository.snapshot();
+      expect(entries[dateKey]!.single, entry);
+      expect(store.readCalls, 1);
+      await repository.close();
+    },
+  );
 
   test('bozuk şifreli extras günleri düşürmez', () async {
     final InMemoryDayStore store = InMemoryDayStore();

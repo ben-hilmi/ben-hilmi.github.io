@@ -88,9 +88,8 @@ void main() {
     await prefs.write(AppConstants.prefTheme, 'blossom');
     await prefs.write(CryptoConstants.legacyLocalEntriesKey, 'eski-veri');
 
-    await SafeModeService(
-      prefs,
-    ).reset(afterReset: () => theme.select(AppConstants.defaultThemeId));
+    await SafeModeService(prefs)
+        .reset(afterReset: () => theme.select(AppConstants.defaultThemeId));
 
     // Görsel tercihler sıfırlandı.
     expect(theme.current.id, AppConstants.defaultThemeId);

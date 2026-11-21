@@ -17,12 +17,12 @@ jobs:
 
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.38.9'
+          flutter-version: '3.50.1'
           channel: stable
           cache: true
 
       - name: Dependencies
-        run: flutter pub get
+        run: flutter pub get --enforce-lockfile
 
       - name: Format
         run: dart format --set-exit-if-changed lib test

@@ -140,12 +140,11 @@ class PrintingPdfSharing implements PdfSharing {
   @override
   Future<bool> share(Uint8List bytes, String fileName) async {
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
-      return await const MethodChannel(
-            'com.memoriacards.app/platform',
-          ).invokeMethod<bool>('document.savePdf', <String, Object>{
-            'bytes': bytes,
-            'name': fileName,
-          }) ??
+      return await const MethodChannel('com.memoriacards.app/platform')
+              .invokeMethod<bool>('document.savePdf', <String, Object>{
+                'bytes': bytes,
+                'name': fileName,
+              }) ??
           false;
     }
     return Printing.sharePdf(bytes: bytes, filename: fileName);

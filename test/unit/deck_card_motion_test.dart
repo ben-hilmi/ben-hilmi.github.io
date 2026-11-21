@@ -1,109 +1,69 @@
-import 'package:flutter_test/flutter_test.dart';
+import 'dart:ui';
 
+import 'package:flutter_test/flutter_test.dart';
 import 'package:memoria_flutter/presentation/utils/deck_card_motion.dart';
 
 void main() {
-  const int center = 100;
+  const Size card = Size(332, 460);
+  DeckCardMotion motion(DeckCardRole role, Offset drag) =>
+      DeckCardMotion.forCard(role: role, drag: drag, cardSize: card);
 
-  group('DeckCardMotion', () {
-    test('odak kartı tam ölçek, tam opaklık ve ek öteleme yok', () {
-      final DeckCardMotion motion = DeckCardMotion.forCard(
-        index: center,
-        page: center.toDouble(),
-        yearDy: 0,
-      );
+  test('v120 center follows both axes and tilts with drag', () {
+    expect(motion(DeckCardRole.current, const Offset(105, 0)).offset.dx, 105);
+    expect(motion(DeckCardRole.current, const Offset(105, 0)).rotateY, -3);
+    expect(motion(DeckCardRole.current, const Offset(0, -185)).offset.dy, -185);
+    expect(motion(DeckCardRole.current, const Offset(0, -185)).rotateX, -3);
+  });
 
-      expect(motion.scale, 1);
-      expect(motion.opacity, 1);
-      expect(motion.dx, 0);
-      expect(motion.dy, 0);
-    });
+  test('side cards reproduce v120 approach and retreat', () {
+    final DeckCardMotion next = motion(
+      DeckCardRole.nextDay,
+      const Offset(-210, 0),
+    );
+    final DeckCardMotion previous = motion(
+      DeckCardRole.previousDay,
+      const Offset(-210, 0),
+    );
+    expect(next.offset.dx, 171);
+    expect(next.scale, closeTo(.96, .001));
+    expect(next.opacity, closeTo(.64, .001));
+    expect(next.blur, 2);
+    expect(next.rotateY, 6);
+    expect(previous.offset.dx, -372);
+    expect(previous.opacity, closeTo(.14, .001));
+  });
 
-    test('komşu kartlar 14px boşlukla geri plana alınır', () {
-      final DeckCardMotion right = DeckCardMotion.forCard(
-        index: center + 1,
-        page: center.toDouble(),
-        yearDy: 0,
+  test(
+    'incoming year becomes visible faster and retains responsive spacing',
+    () {
+      final DeckCardMotion next = motion(
+        DeckCardRole.nextYear,
+        const Offset(0, -370),
       );
-      final DeckCardMotion left = DeckCardMotion.forCard(
-        index: center - 1,
-        page: center.toDouble(),
-        yearDy: 0,
+      final DeckCardMotion previous = motion(
+        DeckCardRole.previousYear,
+        const Offset(0, 370),
       );
+      expect(next.offset.dy, 237);
+      expect(previous.offset.dy, -237);
+      expect(next.opacity, closeTo(.82, .001));
+      expect(next.blur, 1);
+      expect(next.rotateX, -6);
+      expect(previous.rotateX, 6);
+    },
+  );
 
-      expect(right.dx, DeckCardMotion.neighborGap);
-      expect(left.dx, -DeckCardMotion.neighborGap);
-      expect(right.scale, closeTo(DeckCardMotion.neighborScale, 0.001));
-      expect(left.scale, closeTo(DeckCardMotion.neighborScale, 0.001));
-      expect(right.opacity, lessThan(1));
-      expect(left.opacity, lessThan(1));
-    });
-
-    test('gelecek karta kaydırınca gelen belirginleşir, giden solar', () {
-      final DeckCardMotion incoming = DeckCardMotion.forCard(
-        index: center + 1,
-        page: center + 0.25,
-        yearDy: 0,
-      );
-      final DeckCardMotion outgoing = DeckCardMotion.forCard(
-        index: center - 1,
-        page: center + 0.25,
-        yearDy: 0,
-      );
-      final DeckCardMotion focused = DeckCardMotion.forCard(
-        index: center,
-        page: center + 0.25,
-        yearDy: 0,
-      );
-
-      expect(incoming.opacity, greaterThan(DeckCardMotion.neighborOpacity));
-      expect(outgoing.opacity, lessThan(DeckCardMotion.neighborOpacity));
-      expect(incoming.dx, lessThan(DeckCardMotion.neighborGap));
-      expect(incoming.dx, greaterThan(0));
-      // Odak kartı yarı yola kadar parmağını saf PageView ile izler.
-      expect(focused.scale, 1);
-      expect(focused.opacity, 1);
-      expect(focused.dx, 0);
-    });
-
-    test('geçen karta kaydırınca yönler tersine döner', () {
-      final DeckCardMotion incoming = DeckCardMotion.forCard(
-        index: center - 1,
-        page: center - 0.25,
-        yearDy: 0,
-      );
-      final DeckCardMotion outgoing = DeckCardMotion.forCard(
-        index: center + 1,
-        page: center - 0.25,
-        yearDy: 0,
-      );
-
-      expect(incoming.opacity, greaterThan(DeckCardMotion.neighborOpacity));
-      expect(outgoing.opacity, lessThan(DeckCardMotion.neighborOpacity));
-      expect(incoming.dx, greaterThan(-DeckCardMotion.neighborGap));
-      expect(incoming.dx, lessThan(0));
-    });
-
-    test('dikey yıl ötelemesi tüm kartlara eşit uygulanır', () {
-      final DeckCardMotion focused = DeckCardMotion.forCard(
-        index: center,
-        page: center.toDouble(),
-        yearDy: -60,
-      );
-      final DeckCardMotion right = DeckCardMotion.forCard(
-        index: center + 1,
-        page: center.toDouble(),
-        yearDy: -60,
-      );
-      final DeckCardMotion left = DeckCardMotion.forCard(
-        index: center - 1,
-        page: center.toDouble(),
-        yearDy: -60,
-      );
-
-      expect(focused.dy, -60);
-      expect(right.dy, -60);
-      expect(left.dy, -60);
-    });
+  test('incoming date reaches the center fully rendered before selection', () {
+    for (final result in [
+      motion(DeckCardRole.nextDay, const Offset(-420, 0)),
+      motion(DeckCardRole.previousDay, const Offset(420, 0)),
+      motion(DeckCardRole.nextYear, const Offset(0, -740)),
+      motion(DeckCardRole.previousYear, const Offset(0, 740)),
+    ]) {
+      expect(result.offset, Offset.zero);
+      expect(result.opacity, 1);
+      expect(result.scale, 1);
+      expect(result.blur, 0);
+    }
   });
 }

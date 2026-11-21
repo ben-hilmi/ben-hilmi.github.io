@@ -1,203 +1,106 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
-
 import 'package:memoria_flutter/core/utils/swipe_threshold.dart';
 import 'package:memoria_flutter/presentation/utils/deck_gesture_tracker.dart';
 
 class _Harness {
-  bool armed = false;
-  bool hintVisible = false;
-  int interactions = 0;
+  final List<Offset?> drags = [];
+  (SwipeAxis, SwipeDirection)? navigation;
   int hintDismissals = 0;
-  bool? fullCardNext;
-  SwipeDirection? verticalSwipe;
-  final List<double?> verticalDrags = <double?>[];
+  int interactions = 0;
+  bool scrollEntries = false;
 
   late final DeckGestureTracker tracker = DeckGestureTracker(
-    isFullCardArmed: () => armed,
-    isDayHintVisible: () => hintVisible,
+    canScrollEntries: (_) => scrollEntries,
     onUserInteraction: () => interactions++,
-    onFullCardIntercept: ({required bool next}) => fullCardNext = next,
-    onDismissDayHint: () => hintDismissals++,
-    onVerticalSwipe: (SwipeDirection direction) => verticalSwipe = direction,
-    onVerticalDrag: (double? dy) => verticalDrags.add(dy),
+    onDrag: drags.add,
+    onSwipe: (axis, direction) => navigation = (axis, direction),
+    onHorizontalDrag: () => hintDismissals++,
   );
 
-  void down([Offset position = const Offset(200, 300)]) =>
-      tracker.down(PointerDownEvent(pointer: 1, position: position));
-
-  void move(Offset position) =>
-      tracker.move(PointerMoveEvent(pointer: 1, position: position));
-
-  void up([Offset position = const Offset(200, 300)]) =>
-      tracker.up(PointerUpEvent(pointer: 1, position: position));
-
-  void noteScroll({
-    required double dy,
-    double extentBefore = 0,
-    double extentAfter = 0,
-  }) {
-    tracker.markVerticalScrollInProgress(
-      dy: dy,
-      extentBefore: extentBefore,
-      extentAfter: extentAfter,
-    );
-  }
+  void down() => tracker.down(
+    const PointerDownEvent(pointer: 1, position: Offset(100, 100)),
+  );
+  void move(Offset delta) => tracker.move(
+    PointerMoveEvent(pointer: 1, position: const Offset(100, 100) + delta),
+  );
+  void up() => tracker.up(const PointerUpEvent(pointer: 1));
 }
 
 void main() {
-  group('DeckGestureTracker', () {
-    test(
-      'nudge yalnızca gesture sonunda kapanır, kaydırma sırasında durur',
-      () {
-        final _Harness h = _Harness()
-          ..down()
-          ..move(const Offset(202, 240));
-        expect(h.interactions, 0);
-        h.up(const Offset(202, 240));
-        expect(h.interactions, 1);
-
-        final _Harness cancelled = _Harness()..down();
-        cancelled.tracker.cancel(
-          const PointerCancelEvent(pointer: 1, position: Offset(200, 300)),
-        );
-        expect(cancelled.interactions, 1);
-      },
-    );
-
-    test('tam kart hazırsa yatay kaydırma PageView yerine reklama gider', () {
-      final _Harness h = _Harness()
-        ..armed = true
+  test('both directions on each axis track exactly and commit on release', () {
+    for (final (drag, axis, direction) in [
+      (const Offset(-60, 0), SwipeAxis.horizontal, SwipeDirection.next),
+      (const Offset(60, 0), SwipeAxis.horizontal, SwipeDirection.previous),
+      (const Offset(0, -60), SwipeAxis.vertical, SwipeDirection.next),
+      (const Offset(0, 60), SwipeAxis.vertical, SwipeDirection.previous),
+    ]) {
+      final h = _Harness()
         ..down()
-        ..move(const Offset(120, 305));
+        ..move(drag);
+      expect(h.drags, [drag]);
+      expect(h.navigation, isNull);
+      h.up();
+      expect(h.navigation, (axis, direction));
+      expect(h.interactions, 1);
+    }
+  });
 
-      expect(h.fullCardNext, true);
-      h.up(const Offset(120, 305));
-      expect(h.verticalSwipe, isNull);
-    });
+  test('diagonal movement waits for a clear direction then locks the axis', () {
+    final h = _Harness()
+      ..down()
+      ..move(const Offset(20, -19));
+    expect(h.drags, isEmpty);
+    h.move(const Offset(4, -28));
+    h.move(const Offset(90, -66));
+    expect(h.drags, [const Offset(0, -28), const Offset(0, -66)]);
+    expect(h.hintDismissals, 0);
+    h.up();
+    expect(h.navigation, (SwipeAxis.vertical, SwipeDirection.next));
+  });
 
-    test('sağa kaydırma geçmiş günü hedefler', () {
-      final _Harness h = _Harness()
-        ..armed = true
-        ..down()
-        ..move(const Offset(280, 305));
+  test('55 px and cancellation restore the card without changing the date', () {
+    final h = _Harness()
+      ..down()
+      ..move(const Offset(-55, 0))
+      ..up();
+    expect(h.drags, [const Offset(-55, 0), null]);
+    expect(h.navigation, isNull);
+    h.down();
+    h.move(const Offset(0, 160));
+    h.tracker.cancel(const PointerCancelEvent(pointer: 1));
+    expect(h.drags.last, isNull);
+    expect(h.navigation, isNull);
+  });
 
-      expect(h.fullCardNext, false);
-    });
+  test('scrollable notes consume vertical movement for the entire gesture', () {
+    final h = _Harness()..scrollEntries = true;
+    h.tracker.startOnEntries(1);
+    h.down();
+    h.move(const Offset(0, -60));
+    h.scrollEntries = false;
+    h.move(const Offset(0, -130));
+    h.up();
+    expect(h.drags, isEmpty);
+    expect(h.navigation, isNull);
+  });
 
-    test('reklam kapalıyken intercept yapılmaz', () {
-      final _Harness h = _Harness()..down();
-      h.move(const Offset(120, 305));
-      expect(h.fullCardNext, isNull);
-    });
+  test('notes at their scroll boundary allow a year swipe', () {
+    final h = _Harness();
+    h.tracker.startOnEntries(1);
+    h.down();
+    h.move(const Offset(0, 84));
+    h.up();
+    expect(h.navigation, (SwipeAxis.vertical, SwipeDirection.previous));
+  });
 
-    test('yatay ipucu hareketi ipucunu kapatır, dikey hareket kapatmaz', () {
-      final _Harness h = _Harness()
-        ..hintVisible = true
-        ..down()
-        ..move(const Offset(216, 302));
-      expect(h.hintDismissals, 1);
-
-      final _Harness vertical = _Harness()
-        ..hintVisible = true
-        ..down()
-        ..move(const Offset(202, 320));
-      expect(vertical.hintDismissals, 0);
-    });
-
-    test('dikey baskın kaydırma yılı değiştirir', () {
-      final _Harness next = _Harness()
-        ..down()
-        ..move(const Offset(202, 240))
-        ..up(const Offset(202, 240));
-      expect(next.verticalSwipe, SwipeDirection.next);
-
-      final _Harness previous = _Harness()
-        ..down()
-        ..move(const Offset(202, 370))
-        ..up(const Offset(202, 370));
-      expect(previous.verticalSwipe, SwipeDirection.previous);
-    });
-
-    test('yatay sayfa kaydırması yılı değiştirmez', () {
-      final _Harness h = _Harness()
-        ..down()
-        ..move(const Offset(120, 302))
-        ..up(const Offset(120, 302));
-      expect(h.verticalSwipe, isNull);
-    });
-
-    test('kaydırılabilir not listesi yılı değiştirmez', () {
-      final _Harness h = _Harness()
-        ..down()
-        ..move(const Offset(202, 240));
-      h.noteScroll(dy: -60, extentAfter: 320);
-      h.up(const Offset(202, 240));
-      expect(h.verticalSwipe, isNull);
-    });
-
-    test('liste sınırına gelince dikey yıl kaydırması kilitten çıkar', () {
-      final _Harness h = _Harness()
-        ..down()
-        ..move(const Offset(202, 240));
-      h.noteScroll(dy: -60, extentAfter: 320);
-      expect(h.verticalDrags, contains(null));
-      expect(h.verticalSwipe, isNull);
-
-      h.noteScroll(dy: -60, extentAfter: 0);
-      h.move(const Offset(202, 200));
-      h.up(const Offset(202, 200));
-
-      expect(h.verticalDrags.last, isNotNull);
-      expect(h.verticalSwipe, SwipeDirection.next);
-    });
-
-    test('içeriği sığan not listesi dikey yıl kaydırmasını engellemez', () {
-      final _Harness h = _Harness()
-        ..down()
-        ..move(const Offset(202, 240));
-      h.noteScroll(dy: -60);
-      h.up(const Offset(202, 240));
-      expect(h.verticalSwipe, SwipeDirection.next);
-    });
-
-    test('not listesi alt sınırdayken yukarı kaydırma yılı değiştirir', () {
-      final _Harness h = _Harness()
-        ..down()
-        ..move(const Offset(202, 240));
-      h.noteScroll(dy: -60, extentBefore: 320, extentAfter: 0);
-      h.up(const Offset(202, 240));
-      expect(h.verticalSwipe, SwipeDirection.next);
-    });
-
-    test('not listesi üst sınırdayken aşağı kaydırma yılı değiştirir', () {
-      final _Harness h = _Harness()
-        ..down()
-        ..move(const Offset(202, 370));
-      h.noteScroll(dy: 70, extentBefore: 0, extentAfter: 320);
-      h.up(const Offset(202, 370));
-      expect(h.verticalSwipe, SwipeDirection.previous);
-    });
-
-    test('tam kart hazırken dikey kaydırma reklamı tetiklemez', () {
-      final _Harness h = _Harness()
-        ..armed = true
-        ..down()
-        ..move(const Offset(202, 240))
-        ..up(const Offset(202, 240));
-      expect(h.fullCardNext, isNull);
-      expect(h.verticalSwipe, SwipeDirection.next);
-    });
-
-    test('cancel pointer durumunu temizler', () {
-      final _Harness h = _Harness()
-        ..armed = true
-        ..down();
-      h.tracker.cancel(
-        const PointerCancelEvent(pointer: 1, position: Offset(200, 300)),
-      );
-      h.move(const Offset(120, 305));
-      expect(h.fullCardNext, isNull);
-    });
+  test('a gesture from a control cannot navigate', () {
+    final h = _Harness();
+    h.tracker.excludePointer(1);
+    h.down();
+    h.move(const Offset(-120, 0));
+    h.up();
+    expect(h.drags, isEmpty);
+    expect(h.navigation, isNull);
   });
 }

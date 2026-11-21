@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import '../../../data/models/journal_entry.dart';
 
 sealed class JournalEvent {

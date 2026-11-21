@@ -23,9 +23,9 @@ uygulama boş defterle açılmaz. Ayrıntılar docs/PARITY_CONTRACT.md §12'dedi
 
 ## Geliştirme ortamı — yeni kaynak gereksinimi
 
-Yerel ve CI sürümü Flutter 3.38.9 / Dart 3.10.8 / JDK 17.
-AGP 8.13.2, Gradle 8.13, Kotlin 2.3.20, compile/target API36, min API24.
-in_app_purchase 3.3.0 + Android uygulaması 0.5.0, Billing 8.0.0 kullanır.
+Yerel ve CI sürümü Flutter 3.50.1 / Dart 3.14.0 / JDK 17.
+AGP 9.3.1, Gradle 9.5.0, Kotlin 2.4.20, compile/target API36, min API24.
+in_app_purchase 3.3.1 + Android uygulaması 0.5.0+2, Billing 8.0.0 kullanır.
 Android sürümü pubspec.yaml içindeki 12.1.0+121 değerinden gelir.
 
 Bağımlılıklar yeni SDK ile çözüldü ve pubspec.lock güncellendi. Android Studio
@@ -43,7 +43,7 @@ flutter test
 flutter test test/golden          # 6 tema + kart + composer + çöküş ekranı
 ```
 
-Golden PNG'ler Flutter 3.38.9 ile doğrulanan Flutter ekranlarını izler.
+Golden PNG'ler Flutter 3.50.1 ile doğrulanan Flutter ekranlarını izler.
 Cihazda görünüm veya font değişirse golden dosyalarını güncellemeden önce
 v120 referansıyla karşılaştırın.
 

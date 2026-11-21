@@ -1,5 +1,7 @@
 import 'dart:convert';
+
 import 'package:cryptography/cryptography.dart';
+
 import '../models/journal_entry.dart';
 
 /// Stable conflict IDs make interrupted migration retries idempotent.

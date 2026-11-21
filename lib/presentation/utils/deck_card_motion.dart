@@ -1,70 +1,93 @@
-/// Eski React destesindeki `cardStyle(role)` davranışının Flutter karşılığı.
-///
-/// `PageView` sayfaları zaten aynı `delta` kadar öteler; bu sınıf yalnızca
-/// komşu kartlara derinlik (ölçek/opaklık), 14px görsel boşluk ve dikey yıl
-/// hareketini tüm kartlara taşıyan dönüşümü üretir. Saf Dart olduğu için
-/// widget ağacı olmadan birim test edilebilir.
+import 'dart:math' as math;
+import 'dart:ui' show Offset, Size;
+
+enum DeckCardRole { previousDay, nextDay, previousYear, nextYear, current }
+
+/// Card positions and easing inputs from the v120 deck.
 final class DeckCardMotion {
-  const DeckCardMotion._({
+  const DeckCardMotion({
+    required this.offset,
     required this.scale,
     required this.opacity,
-    required this.dx,
-    required this.dy,
+    required this.blur,
+    required this.rotateX,
+    required this.rotateY,
   });
 
-  /// Vite `calc(±100% ± 14px + delta)` ifadesindeki sabit kart boşluğu.
-  static const double neighborGap = 14;
+  static const double horizontalTravel = 420;
+  static const double verticalTravel = 740;
+  static const double restHorizontal = 342;
+  static const double restVertical = 640;
+  static const double restScale = .92;
+  static const double restOpacity = .28;
+  static const double restBlur = 4;
+  static const double yearGhostParallax = .06;
 
-  /// Odaktan uzaklaştıkça kartın küçülme oranı (`restScale`'dan daha yumuşak).
-  static const double neighborScale = .93;
-
-  /// Vite `incoming` kartların 0.85 taban opaklığına yakın, okunabilir değer.
-  static const double neighborOpacity = .78;
-
-  /// Gelen kart parmakla birlikte opaklığını artırır; giden kart hafif solar.
-  static const double incomingOpacityBoost = .18;
-  static const double outgoingOpacityDrop = .12;
-
-  /// Hayalet yıl etiketleri kart destesinden daha yavaş hareket eder.
-  static const double yearGhostParallax = .35;
-
-  static const double _minOpacity = .45;
-
-  factory DeckCardMotion.forCard({
-    required int index,
-    required double page,
-    required double yearDy,
-  }) {
-    final double signed = index - page;
-    final double distance = signed.abs().clamp(0, 1).toDouble();
-    // Yalnızca komşu kartlar derinlik kazanır; odak kartı 400ms boyunca
-    // tam ölçek ve tam opaklıkta parmağını izler (React `role === center`).
-    final double neighborWeight = ((distance - .5) / .5).clamp(0, 1).toDouble();
-    final double pageDelta = (page - page.round()).clamp(-.5, .5).toDouble();
-    final double dragProgress = (pageDelta.abs() / .5).clamp(0, 1).toDouble();
-    final bool incoming =
-        (signed > 0 && pageDelta > 0) || (signed < 0 && pageDelta < 0);
-
-    final double scale = _lerp(1, neighborScale, neighborWeight);
-    final double baseOpacity = _lerp(1, neighborOpacity, neighborWeight);
-    final double opacityDelta = incoming
-        ? incomingOpacityBoost
-        : -outgoingOpacityDrop;
-    final double opacity =
-        (baseOpacity + opacityDelta * dragProgress * neighborWeight)
-            .clamp(_minOpacity, 1)
-            .toDouble();
-    final double dx = signed == 0
-        ? 0
-        : signed.sign * neighborGap * neighborWeight;
-
-    return DeckCardMotion._(scale: scale, opacity: opacity, dx: dx, dy: yearDy);
-  }
-
+  final Offset offset;
   final double scale;
   final double opacity;
-  final double dx;
-  final double dy;
+  final double blur;
+  final double rotateX;
+  final double rotateY;
 
-  static double _lerp(double a, double b, double t) => a + (b - a) * t;
+  factory DeckCardMotion.forCard({
+    required DeckCardRole role,
+    required Offset drag,
+    required Size cardSize,
+  }) {
+    if (role == DeckCardRole.current) {
+      return DeckCardMotion(
+        offset: drag,
+        scale: 1,
+        opacity: 1,
+        blur: 0,
+        rotateX: drag.dy / verticalTravel * 12,
+        rotateY: -drag.dx / horizontalTravel * 12,
+      );
+    }
+    final bool vertical =
+        role == DeckCardRole.previousYear || role == DeckCardRole.nextYear;
+    final bool previous =
+        role == DeckCardRole.previousDay || role == DeckCardRole.previousYear;
+    final double side = previous ? -1 : 1;
+    final double along = vertical ? drag.dy : drag.dx;
+    final double across = vertical ? drag.dx : drag.dy;
+    // Keep the v120 positions on large displays. On shorter screens the
+    // preview rests just outside the card so the next year can peek in early.
+    final double rest = vertical
+        ? math.min(restVertical, cardSize.height + 14)
+        : restHorizontal;
+    final double travel = vertical ? verticalTravel : horizontalTravel;
+    final double progress = (along.abs() / travel).clamp(0, 1);
+    final bool incoming = along * side < 0;
+    final double distance = incoming
+        ? rest * (1 - progress)
+        : rest + 60 * progress;
+    final double otherProgress =
+        (across.abs() / (vertical ? horizontalTravel : verticalTravel)).clamp(
+          0,
+          1,
+        );
+    // Year cards reveal faster than side cards, just as in v120.
+    final double reveal = vertical
+        ? 1 - (1 - progress) * (1 - progress)
+        : progress;
+    final double rotation = incoming ? 12 * (1 - progress) : 12 + 6 * progress;
+    return DeckCardMotion(
+      offset: vertical
+          ? Offset(0, side * distance)
+          : Offset(side * distance, 0),
+      scale: incoming
+          ? restScale + progress * (1 - restScale)
+          : restScale - .04 * progress,
+      opacity: incoming
+          ? restOpacity + reveal * (1 - restOpacity)
+          : restOpacity * (1 - math.max(progress, otherProgress)),
+      blur: incoming
+          ? restBlur * (1 - reveal)
+          : restBlur + 2 * math.max(progress, otherProgress),
+      rotateX: vertical ? -side * rotation : 0,
+      rotateY: vertical ? 0 : side * rotation,
+    );
+  }
 }

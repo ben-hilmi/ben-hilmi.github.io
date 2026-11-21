@@ -23,6 +23,107 @@ class _StubPdfExport implements PdfExportService {
 }
 
 void main() {
+  testWidgets('hayalet yıllar kart ile üst ve alt çubukları ortalar', (
+    WidgetTester tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.padding = const FakeViewPadding(top: 24, bottom: 16);
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(buildFaz3App().app);
+    await tester.pumpAndSettle();
+
+    final Rect card = tester.getRect(find.byKey(const Key('deck_card_stage')));
+    final Rect top = tester.getRect(
+      find.byKey(const Key('deck_top_safe_area')),
+    );
+    final Rect dock = tester.getRect(
+      find.byKey(const Key('deck_composer_dock')),
+    );
+    final Offset previousYear = tester.getCenter(
+      find.byKey(const Key('deck_prev_year')),
+    );
+    final Offset nextYear = tester.getCenter(
+      find.byKey(const Key('deck_next_year')),
+    );
+
+    expect(top.bottom, 24);
+    expect(card.top - top.bottom, 28);
+    expect(dock.top - card.bottom, 22);
+    expect(previousYear.dy, (top.bottom + card.top) / 2);
+    expect(nextYear.dy, (card.bottom + dock.top) / 2);
+  });
+
+  testWidgets('kaydırmada çapraz göstergeler ve kart düğmeleri gizlenir', (
+    WidgetTester tester,
+  ) async {
+    final bundle = buildFaz3App();
+    final DateTime today = JournalDateUtils.parse(JournalDateUtils.todayKey());
+    for (final date in [today, JournalDateUtils.addDays(today, 1)]) {
+      final String key = JournalDateUtils.key(date);
+      await bundle.journal.upsertDay(key, [
+        JournalEntry(id: key, time: '09:00', text: 'Odak testi notu'),
+      ]);
+    }
+    await tester.pumpWidget(bundle.app);
+    await tester.pumpAndSettle();
+
+    final Finder stage = find.byKey(const Key('deck_card_stage'));
+    final Finder settings = find.byKey(const Key('deck_settings'));
+    final Finder menu = find.byKey(const Key('entry-options-btn'));
+    final Finder todayButton = find.byKey(const Key('morph_fab_today'));
+    final Finder nextYear = find.byKey(const Key('deck_next_year'));
+    final double yearAtRest = tester.getCenter(nextYear).dy;
+    double opacity(String key) => tester
+        .widgetList<Opacity>(
+          find.ancestor(
+            of: find.byKey(Key(key)),
+            matching: find.byType(Opacity),
+          ),
+        )
+        .first
+        .opacity;
+
+    for (final Offset delta in [const Offset(-130, 0), const Offset(0, -36)]) {
+      expect(settings.hitTestable(), findsOneWidget);
+      expect(menu.hitTestable(), findsOneWidget);
+      final pointer = await tester.startGesture(tester.getCenter(stage));
+      await pointer.moveBy(delta);
+      await tester.pump();
+
+      final bool horizontal = delta.dx != 0;
+      for (final String key in ['deck_prev_year', 'deck_next_year']) {
+        expect(opacity(key), horizontal ? 0 : 1);
+      }
+      for (final String key in [
+        'deck_ghost_previous_day',
+        'deck_ghost_next_day',
+      ]) {
+        expect(opacity(key), horizontal ? greaterThan(0) : 0);
+      }
+      expect(settings.hitTestable(), findsNothing);
+      expect(menu.hitTestable(), findsNothing);
+      expect(todayButton.hitTestable(), findsNothing);
+      expect(
+        tester.getCenter(nextYear).dy,
+        closeTo(yearAtRest + delta.dy * .06, .1),
+      );
+
+      await pointer.up();
+      await tester.pumpAndSettle(const Duration(milliseconds: 20));
+      expect(settings.hitTestable(), findsNothing);
+      expect(menu.hitTestable(), findsNothing);
+      await tester.pump(const Duration(milliseconds: 450));
+      expect(settings.hitTestable(), findsNothing);
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pumpAndSettle();
+      expect(settings.hitTestable(), findsOneWidget);
+      expect(menu.hitTestable(), findsOneWidget);
+      expect(todayButton.hitTestable(), findsOneWidget);
+    }
+  });
+
   testWidgets('composer ile eklenen not karta ve repository ye yazılır', (
     WidgetTester tester,
   ) async {
@@ -308,7 +409,10 @@ void main() {
     );
     final DateTime before = JournalDateUtils.parse(bloc.state.selectedDateKey);
 
-    await tester.drag(find.byType(PageView), const Offset(0, -160));
+    await tester.drag(
+      find.byKey(const Key('deck_card_stage')),
+      const Offset(0, -160),
+    );
     await tester.pumpAndSettle();
 
     final DateTime after = JournalDateUtils.parse(bloc.state.selectedDateKey);
@@ -331,7 +435,10 @@ void main() {
     );
     final DateTime before = JournalDateUtils.parse(bloc.state.selectedDateKey);
 
-    await tester.drag(find.byType(PageView), const Offset(0, 160));
+    await tester.drag(
+      find.byKey(const Key('deck_card_stage')),
+      const Offset(0, 160),
+    );
     await tester.pumpAndSettle();
 
     final DateTime after = JournalDateUtils.parse(bloc.state.selectedDateKey);
@@ -350,136 +457,85 @@ void main() {
     );
     final DateTime before = JournalDateUtils.parse(bloc.state.selectedDateKey);
 
-    await tester.fling(find.byType(PageView), const Offset(-300, 0), 1200);
+    await tester.fling(
+      find.byKey(const Key('deck_card_stage')),
+      const Offset(-300, 0),
+      1200,
+    );
     await tester.pumpAndSettle();
 
     final DateTime after = JournalDateUtils.parse(bloc.state.selectedDateKey);
     expect(after, JournalDateUtils.addDays(before, 1));
   });
 
-  testWidgets('kart parmağı izler, tarih bırakılmadan değişmez', (
-    WidgetTester tester,
+  testWidgets('kart parmağı izler ve kısa hareket aynı güne döner', (
+    tester,
   ) async {
-    final Faz3AppBundle bundle = buildFaz3App();
+    final bundle = buildFaz3App();
     await tester.pumpWidget(bundle.app);
     await tester.pumpAndSettle();
-    final Finder deck = find.byType(PageView);
-    final JournalBloc bloc = tester.element(deck).read<JournalBloc>();
+    final Finder stage = find.byKey(const Key('deck_card_stage'));
+    final JournalBloc bloc = tester.element(stage).read<JournalBloc>();
     final String selected = bloc.state.selectedDateKey;
-    final PageController controller = tester.widget<PageView>(deck).controller!;
-    final double initialPixels = controller.position.pixels;
-    final Offset center = tester.getCenter(deck);
-
-    final TestGesture vertical = await tester.startGesture(center);
-    await vertical.moveBy(const Offset(0, -36));
-    await tester.pump();
-    final Finder yearMotion = find.byKey(Key('deck_year_motion_$selected'));
-    expect(
-      tester.widget<Transform>(yearMotion).transform.getTranslation().y,
-      -36,
-    );
-    expect(bloc.state.selectedDateKey, selected);
-    await vertical.up();
-    await tester.pumpAndSettle();
-    expect(
-      tester.widget<Transform>(yearMotion).transform.getTranslation().y,
-      0,
-    );
-    expect(bloc.state.selectedDateKey, selected);
-
-    final TestGesture horizontal = await tester.startGesture(center);
-    await horizontal.moveBy(const Offset(36, 0));
-    await tester.pump();
-    expect(controller.position.pixels, closeTo(initialPixels - 36, 1));
-    expect(bloc.state.selectedDateKey, selected);
-    await horizontal.up();
-    await tester.pumpAndSettle();
-    expect(controller.position.pixels, closeTo(initialPixels, 1));
-    expect(bloc.state.selectedDateKey, selected);
-
-    final TestGesture nextDay = await tester.startGesture(center);
-    await nextDay.moveBy(const Offset(-76, 0));
-    await tester.pump();
-    expect(controller.position.pixels, closeTo(initialPixels + 76, 1));
-    expect(bloc.state.selectedDateKey, selected);
-    await nextDay.up();
-    await tester.pumpAndSettle();
-    expect(
-      bloc.state.selectedDateKey,
-      JournalDateUtils.key(
-        JournalDateUtils.addDays(JournalDateUtils.parse(selected), 1),
-      ),
-    );
+    final Finder card = find.byKey(Key('deck_card_offset_$selected'));
+    for (final Offset delta in [
+      const Offset(-36, 0),
+      const Offset(36, 0),
+      const Offset(0, -36),
+      const Offset(0, 36),
+    ]) {
+      final TestGesture pointer = await tester.startGesture(
+        tester.getCenter(stage),
+      );
+      await pointer.moveBy(delta);
+      await tester.pump();
+      final Transform moving = tester.widget<Transform>(card);
+      expect(moving.transform.getTranslation().x, delta.dx);
+      expect(moving.transform.getTranslation().y, delta.dy);
+      expect(bloc.state.selectedDateKey, selected);
+      await pointer.up();
+      await tester.pumpAndSettle();
+      expect(tester.widget<Transform>(card).transform.getTranslation().x, 0);
+      expect(tester.widget<Transform>(card).transform.getTranslation().y, 0);
+      expect(bloc.state.selectedDateKey, selected);
+    }
   });
 
-  testWidgets('yatay destede komşu kartlar derinlik ve boşluk kazanır', (
-    WidgetTester tester,
+  testWidgets('iki yatay yönde hedef gün parmak basılıyken içeri girer', (
+    tester,
   ) async {
-    final Faz3AppBundle bundle = buildFaz3App();
+    final bundle = buildFaz3App();
     await tester.pumpWidget(bundle.app);
     await tester.pumpAndSettle();
-
-    final Finder deck = find.byType(PageView);
-    final JournalBloc bloc = tester.element(deck).read<JournalBloc>();
-    final PageController controller = tester.widget<PageView>(deck).controller!;
-    final DateTime parsed = JournalDateUtils.parse(bloc.state.selectedDateKey);
-    final String prevKey = JournalDateUtils.key(
-      JournalDateUtils.addDays(parsed, -1),
-    );
-    final String nextKey = JournalDateUtils.key(
-      JournalDateUtils.addDays(parsed, 1),
-    );
-    final Finder focused = find.byKey(
-      Key('deck_year_motion_${bloc.state.selectedDateKey}'),
-    );
-    final Finder previous = find.byKey(Key('deck_year_motion_$prevKey'));
-    final Finder next = find.byKey(Key('deck_year_motion_$nextKey'));
-
-    expect(tester.widget<Transform>(focused).transform.getTranslation().x, 0);
-    expect(
-      tester.widget<Transform>(previous).transform.getTranslation().x,
-      closeTo(-DeckCardMotion.neighborGap, 1),
-    );
-    expect(
-      tester.widget<Transform>(next).transform.getTranslation().x,
-      closeTo(DeckCardMotion.neighborGap, 1),
-    );
-    expect(
-      tester
-          .widget<Transform>(find.byKey(Key('deck_card_scale_$nextKey')))
-          .transform[0],
-      closeTo(DeckCardMotion.neighborScale, 0.001),
-    );
-    expect(
-      tester
-          .widget<Opacity>(find.byKey(Key('deck_card_opacity_$nextKey')))
-          .opacity,
-      closeTo(DeckCardMotion.neighborOpacity, 0.001),
-    );
-
-    final TestGesture gesture = await tester.startGesture(
-      tester.getCenter(deck),
-    );
-    await gesture.moveBy(const Offset(-36, 0));
-    await tester.pump();
-
-    final double page = controller.page!;
-    final int index = page.round();
-    final double expectedNextDx = DeckCardMotion.forCard(
-      index: index + 1,
-      page: page,
-      yearDy: 0,
-    ).dx;
-    expect(expectedNextDx, lessThan(DeckCardMotion.neighborGap));
-    expect(expectedNextDx, greaterThan(0));
-    expect(tester.widget<Transform>(focused).transform.getTranslation().x, 0);
-    expect(
-      tester.widget<Transform>(next).transform.getTranslation().x,
-      closeTo(expectedNextDx, 1),
-    );
-
-    await gesture.up();
-    await tester.pumpAndSettle();
+    final Finder stage = find.byKey(const Key('deck_card_stage'));
+    final JournalBloc bloc = tester.element(stage).read<JournalBloc>();
+    for (final int step in [-1, 1]) {
+      final String start = bloc.state.selectedDateKey;
+      final String next = JournalDateUtils.key(
+        JournalDateUtils.addDays(JournalDateUtils.parse(start), step),
+      );
+      final TestGesture pointer = await tester.startGesture(
+        tester.getCenter(stage),
+      );
+      await pointer.moveBy(Offset(-130.0 * step, 0));
+      await tester.pump();
+      final Finder incoming = find.byKey(Key('deck_card_offset_$next'));
+      final Transform target = tester.widget<Transform>(incoming);
+      expect(
+        target.transform.getTranslation().x.abs(),
+        lessThan(DeckCardMotion.restHorizontal),
+      );
+      expect(
+        tester
+            .widget<Opacity>(find.byKey(Key('deck_card_opacity_$next')))
+            .opacity,
+        greaterThan(DeckCardMotion.restOpacity),
+      );
+      expect(bloc.state.selectedDateKey, start);
+      await pointer.up();
+      await tester.pumpAndSettle();
+      expect(bloc.state.selectedDateKey, next);
+    }
   });
 
   testWidgets('kaydırılabilir not listesi dikey yıl kaydırmasını yer', (
@@ -507,94 +563,58 @@ void main() {
     );
     final String before = bloc.state.selectedDateKey;
 
-    await tester.drag(find.byType(PageView), const Offset(0, -160));
+    await tester.drag(
+      find.byKey(const Key('deck_card_stage')),
+      const Offset(0, -160),
+    );
     await tester.pumpAndSettle();
 
     expect(bloc.state.selectedDateKey, before);
   });
 
   testWidgets(
-    'dikey önizlemede tüm kartlar birlikte taşınır, yıl etiketleri paralaks yapar',
-    (WidgetTester tester) async {
-      final Faz3AppBundle bundle = buildFaz3App();
+    'iki dikey yönde hedef yıl bırakılmadan görünür ve tek geçiş yapılır',
+    (tester) async {
+      final bundle = buildFaz3App();
       await tester.pumpWidget(bundle.app);
       await tester.pumpAndSettle();
 
-      final JournalBloc bloc = BlocProvider.of<JournalBloc>(
-        tester.element(find.byType(HomeDeck)),
-      );
-      final String before = bloc.state.selectedDateKey;
-      final DateTime parsed = JournalDateUtils.parse(before);
-      final String prevKey = JournalDateUtils.key(
-        JournalDateUtils.addDays(parsed, -1),
-      );
-      final String nextKey = JournalDateUtils.key(
-        JournalDateUtils.addDays(parsed, 1),
-      );
-      final Finder focusedMotion = find.byKey(Key('deck_year_motion_$before'));
-      final Finder previousMotion = find.byKey(
-        Key('deck_year_motion_$prevKey'),
-      );
-      final Finder nextMotion = find.byKey(Key('deck_year_motion_$nextKey'));
-      final Offset previousGhost = tester.getTopLeft(
-        find.byKey(const Key('deck_ghost_previous_day')),
-      );
-      final Offset nextGhost = tester.getTopLeft(
-        find.byKey(const Key('deck_ghost_next_day')),
-      );
-      final Offset previousYear = tester.getTopLeft(
-        find.byKey(const Key('deck_prev_year')),
-      );
-      final Offset nextYear = tester.getTopLeft(
-        find.byKey(const Key('deck_next_year')),
-      );
+      final Finder stage = find.byKey(const Key('deck_card_stage'));
+      final JournalBloc bloc = tester.element(stage).read<JournalBloc>();
+      for (final int step in [-1, 1]) {
+        final String start = bloc.state.selectedDateKey;
+        final String yearKey = JournalDateUtils.key(
+          JournalDateUtils.addYears(JournalDateUtils.parse(start), step),
+        );
+        final Finder incoming = find.byKey(Key('deck_card_offset_$yearKey'));
+        final Finder current = find.byKey(Key('deck_card_offset_$start'));
+        final TestGesture pointer = await tester.startGesture(
+          tester.getCenter(stage),
+        );
+        await pointer.moveBy(Offset(0, -140.0 * step));
+        await tester.pump();
 
-      final TestGesture gesture = await tester.startGesture(
-        tester.getCenter(find.byType(PageView)),
-      );
-      await gesture.moveBy(const Offset(0, -60));
-      await tester.pump();
-
-      // React `cardStyle`: dikey delta tüm rollere aynı uygulanır.
-      expect(
-        tester.widget<Transform>(focusedMotion).transform.getTranslation().y,
-        -60,
-      );
-      expect(
-        tester.widget<Transform>(previousMotion).transform.getTranslation().y,
-        -60,
-      );
-      expect(
-        tester.widget<Transform>(nextMotion).transform.getTranslation().y,
-        -60,
-      );
-      // Gün göstergeleri kart destesine bağlı değildir; sabit kalır.
-      expect(
-        tester.getTopLeft(find.byKey(const Key('deck_ghost_previous_day'))),
-        previousGhost,
-      );
-      expect(
-        tester.getTopLeft(find.byKey(const Key('deck_ghost_next_day'))),
-        nextGhost,
-      );
-      // Hayalet yıllar daha yavaş hareket ederek derinlik hissi verir.
-      final double yearShift = -60 * DeckCardMotion.yearGhostParallax;
-      expect(
-        tester.getTopLeft(find.byKey(const Key('deck_prev_year'))).dy,
-        closeTo(previousYear.dy + yearShift, 1),
-      );
-      expect(
-        tester.getTopLeft(find.byKey(const Key('deck_next_year'))).dy,
-        closeTo(nextYear.dy + yearShift, 1),
-      );
-
-      await gesture.up();
-      await tester.pumpAndSettle();
-
-      expect(
-        bloc.state.selectedDateKey,
-        JournalDateUtils.key(JournalDateUtils.addYears(parsed, 1)),
-      );
+        expect(
+          tester.getRect(incoming).overlaps(tester.getRect(stage)),
+          isTrue,
+        );
+        expect(
+          tester.widget<Transform>(current).transform.getTranslation().y,
+          -140 * step,
+        );
+        expect(
+          tester
+              .widget<Opacity>(find.byKey(Key('deck_card_opacity_$yearKey')))
+              .opacity,
+          greaterThan(DeckCardMotion.restOpacity),
+        );
+        expect(bloc.state.selectedDateKey, start);
+        await pointer.up();
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(bloc.state.selectedDateKey, start);
+        await tester.pumpAndSettle();
+        expect(bloc.state.selectedDateKey, yearKey);
+      }
     },
   );
 

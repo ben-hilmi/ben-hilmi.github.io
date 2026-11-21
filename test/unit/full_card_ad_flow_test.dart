@@ -27,8 +27,7 @@ class _Fixture {
     prefs = InMemoryPreferencesStore(<String, String>{
       // Eski kullanıcı: 24 saatlik kurulum nezaketi zaten dolmuş.
       'memoria_last_ad_shown': '1',
-      AppConstants.prefFullCardCadence:
-          '{"version":2,"day":"2026-11-19","visited":["2026-11-19","2026-11-18","2026-11-17","2026-11-16","2026-11-15"],"progress":5,"hasShown":false}',
+      AppConstants.prefFullCardCadence: '{"version":2,"day":"2026-11-19","visited":["2026-11-19","2026-11-18","2026-11-17","2026-11-16","2026-11-15"],"progress":5,"hasShown":false}',
     });
     ads = FakeAdRepository(nativeReady: true);
     commits = <Map<String, String>>[];
@@ -194,12 +193,12 @@ void main() {
   });
 
   test('engel durumuyken yerel reklam ön yüklemesi durmaz', () {
-    final InMemoryPreferencesStore
-    prefs = InMemoryPreferencesStore(<String, String>{
-      'memoria_last_ad_shown': '1',
-      AppConstants.prefFullCardCadence:
-          '{"version":2,"day":"2026-11-19","visited":["2026-11-19","2026-11-18","2026-11-17","2026-11-16","2026-11-15"],"progress":5,"hasShown":false}',
-    });
+    final InMemoryPreferencesStore prefs = InMemoryPreferencesStore(
+      <String, String>{
+        'memoria_last_ad_shown': '1',
+        AppConstants.prefFullCardCadence: '{"version":2,"day":"2026-11-19","visited":["2026-11-19","2026-11-18","2026-11-17","2026-11-16","2026-11-15"],"progress":5,"hasShown":false}',
+      },
+    );
     final FakeAdRepository ads = FakeAdRepository(nativeReady: false);
     final FullCardAdFlow flow = FullCardAdFlow(
       preferences: prefs,

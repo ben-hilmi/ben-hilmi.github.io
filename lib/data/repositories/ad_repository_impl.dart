@@ -550,8 +550,8 @@ class FakeAdRepository implements AdRepository {
     this.interstitialSucceeds = true,
     this.rewardedSucceeds = true,
     this.nativeReady = false,
-    bool nativeAutoReady = true,
-  }) : _nativeAutoReady = nativeAutoReady;
+    this._nativeAutoReady = true,
+  });
 
   bool consent;
   bool interstitialReady;

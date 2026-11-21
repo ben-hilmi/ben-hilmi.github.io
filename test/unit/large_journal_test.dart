@@ -110,9 +110,9 @@ void main() {
     expect(indexed.image, startsWith('memoria-photo:'));
     expect(store.photoRead, isFalse);
     expect(
-      BackupCodec.decode(
-        (await repository.exportBackup()).content,
-      ).entries[date]!.single,
+      BackupCodec.decode((await repository.exportBackup()).content)
+          .entries[date]!
+          .single,
       source,
     );
     final summary = await repository.importBackup(

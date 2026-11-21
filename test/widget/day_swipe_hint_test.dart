@@ -113,7 +113,10 @@ void main() {
     );
     expect(find.byKey(const Key('day_swipe_hint')), findsOneWidget);
 
-    await tester.drag(find.byType(PageView), const Offset(-80, 0));
+    await tester.drag(
+      find.byKey(const Key('deck_card_stage')),
+      const Offset(-80, 0),
+    );
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('day_swipe_hint')), findsNothing);

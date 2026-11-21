@@ -371,9 +371,8 @@ class _SearchModalState extends State<SearchModal> {
                               onTap: () {
                                 MemoriaFeedback.light();
                                 widget.onSelectedDate(result.result.dateKey);
-                                Navigator.of(
-                                  context,
-                                ).pop(result.result.dateKey);
+                                Navigator.of(context)
+                                    .pop(result.result.dateKey);
                               },
                             );
                           },

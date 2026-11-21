@@ -377,9 +377,8 @@ class _EntryMenuPanel extends StatelessWidget {
                 shape: BoxShape.circle,
                 border: active
                     ? Border.all(
-                        color: ThemeAccents.accessibleAccentFill(
-                          tokens.id,
-                        ).color,
+                        color: ThemeAccents.accessibleAccentFill(tokens.id)
+                            .color,
                         width: 2,
                       )
                     : null,

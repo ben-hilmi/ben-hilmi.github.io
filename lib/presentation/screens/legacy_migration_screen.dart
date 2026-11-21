@@ -371,9 +371,8 @@ class _LegacyMigrationScreenState extends State<LegacyMigrationScreen>
     };
 
     // WCAG 1.4.4: kullanıcı ölçeği 1.8'e kadar korunur; içerik kaydırılabilir.
-    final TextScaler scaler = MediaQuery.textScalerOf(
-      context,
-    ).clamp(minScaleFactor: .85, maxScaleFactor: 1.8);
+    final TextScaler scaler = MediaQuery.textScalerOf(context)
+        .clamp(minScaleFactor: .85, maxScaleFactor: 1.8);
 
     return Theme(
       data: theme,

@@ -33,6 +33,7 @@ class ComposerBar extends StatefulWidget {
     this.editing = false,
     this.onCancelEdit,
     this.dateHint,
+    this.topPadding = MemoriaGeometry.composerTopPadding,
   });
 
   final ThemeTokens tokens;
@@ -64,6 +65,7 @@ class ComposerBar extends StatefulWidget {
   final bool editing;
   final VoidCallback? onCancelEdit;
   final String? dateHint;
+  final double topPadding;
 
   @override
   State<ComposerBar> createState() => _ComposerBarState();
@@ -164,7 +166,7 @@ class _ComposerBarState extends State<ComposerBar> {
     final Widget bar = Padding(
       padding: EdgeInsets.fromLTRB(
         MemoriaGeometry.composerHorizontalPadding,
-        MemoriaGeometry.composerTopPadding,
+        widget.topPadding,
         MemoriaGeometry.composerHorizontalPadding,
         bottomInset + MemoriaGeometry.composerBottomGap,
       ),
@@ -376,9 +378,10 @@ class _ComposerBarState extends State<ComposerBar> {
                 ),
                 switchInCurve: motionCurve(context, smoothOutCurve),
                 switchOutCurve: motionCurve(context, smoothOutCurve),
-                transitionBuilder:
-                    (Widget child, Animation<double> animation) =>
-                        FadeTransition(opacity: animation, child: child),
+                transitionBuilder: (
+                  Widget child,
+                  Animation<double> animation,
+                ) => FadeTransition(opacity: animation, child: child),
                 child: image == null
                     ? const SizedBox.shrink(key: ValueKey<String>('no_image'))
                     : KeyedSubtree(

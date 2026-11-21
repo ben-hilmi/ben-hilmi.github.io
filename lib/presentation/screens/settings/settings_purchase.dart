@@ -1,0 +1,99 @@
+part of 'settings_components.dart';
+
+/// Uygulama içi satın alma bölümü.
+class SettingsPurchaseSection extends StatelessWidget {
+  const SettingsPurchaseSection({
+    super.key,
+    required this.tokens,
+    required this.strings,
+    this.themeId,
+    this.onWatchReward,
+  });
+
+  final ThemeTokens tokens;
+  final AppStrings strings;
+  final String? themeId;
+  final VoidCallback? onWatchReward;
+
+  @override
+  Widget build(BuildContext context) {
+    final IapRepository iap = context.read<IapRepository>();
+    return StreamBuilder<Set<String>>(
+      stream: iap.purchased,
+      initialData: iap.purchasedSkus,
+      builder: (BuildContext context, AsyncSnapshot<Set<String>> snapshot) {
+        final Set<String> purchased = snapshot.data ?? <String>{};
+        return Column(
+          children: <Widget>[
+            if (onWatchReward != null)
+              TextButton.icon(
+                key: const Key('reward_unlock'),
+                onPressed: onWatchReward,
+                icon: const Icon(Icons.play_circle_outline),
+                label: Text(strings.watchReward),
+              ),
+            for (final String sku in AdConstants.premiumSkus.where(
+              (String sku) =>
+                  themeId == null || AdConstants.themeIdForSku(sku) == themeId,
+            ))
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Row(
+                  children: <Widget>[
+                    Icon(
+                      Icons.workspace_premium_outlined,
+                      size: 15,
+                      color: tokens.secondaryText,
+                    ),
+                    const SizedBox(width: 7),
+                    Expanded(
+                      child: Text(
+                        sku == AdConstants.sageSku
+                            ? strings.sageTheme
+                            : strings.blossomTheme,
+                        style: TextStyle(
+                          color: tokens.entryText,
+                          fontSize: 12.5,
+                        ),
+                      ),
+                    ),
+                    if (purchased.contains(sku))
+                      Icon(
+                        Icons.check_circle,
+                        size: 16,
+                        color: tokens.highlight,
+                      )
+                    else
+                      TextButton(
+                        key: Key('buy_button_$sku'),
+                        onPressed: () => iap.buy(sku),
+                        child: Text(
+                          strings.buy,
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                key: const Key('iap_restore'),
+                onPressed: () => iap.restore(),
+                icon: Icon(
+                  Icons.restore_rounded,
+                  size: 15,
+                  color: tokens.highlight,
+                ),
+                label: Text(
+                  strings.restorePurchases,
+                  style: TextStyle(fontSize: 12, color: tokens.highlight),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}

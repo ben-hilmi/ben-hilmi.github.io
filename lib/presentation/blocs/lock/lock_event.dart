@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'lock_mode.dart';
 
 sealed class LockEvent {

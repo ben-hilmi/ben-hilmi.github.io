@@ -135,12 +135,10 @@ class MemoriaToastHost extends StatelessWidget {
                           ),
                           switchInCurve: motionCurve(context, smoothOutCurve),
                           switchOutCurve: motionCurve(context, smoothOutCurve),
-                          transitionBuilder:
-                              (Widget child, Animation<double> animation) =>
-                                  FadeTransition(
-                                    opacity: animation,
-                                    child: child,
-                                  ),
+                          transitionBuilder: (
+                            Widget child,
+                            Animation<double> animation,
+                          ) => FadeTransition(opacity: animation, child: child),
                           child: _ToastCard(
                             key: ValueKey<String>('card_${toast.id}'),
                             toast: toast,

@@ -4,6 +4,7 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+
 import '../../domain/repositories/journal_repository.dart';
 
 import '../../core/constants/memoria_geometry.dart';

@@ -1,12 +1,49 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/constants/memoria_geometry.dart';
 import '../../core/constants/theme_extras.dart';
 import '../../core/constants/theme_tokens.dart';
 import '../../core/utils/date_labels.dart';
+import '../../core/utils/motion.dart';
+
+class DeckControlVisibility extends StatelessWidget {
+  const DeckControlVisibility({
+    super.key,
+    required this.visible,
+    required this.child,
+  });
+
+  final ValueListenable<bool>? visible;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final ValueListenable<bool>? visibility = visible;
+    if (visibility == null) return child;
+    return ValueListenableBuilder<bool>(
+      valueListenable: visibility,
+      builder: (context, show, child) => ExcludeFocus(
+        excluding: !show,
+        child: IgnorePointer(
+          ignoring: !show,
+          child: AnimatedOpacity(
+            opacity: show ? 1 : 0,
+            duration: show
+                ? motionDuration(context, const Duration(milliseconds: 380))
+                : Duration.zero,
+            curve: motionCurve(context, const Cubic(.16, 1, .3, 1)),
+            child: child,
+          ),
+        ),
+      ),
+      child: child,
+    );
+  }
+}
 
 /// Bugüne dönüş kapsül FAB'ı.
 class MorphFab extends StatefulWidget {

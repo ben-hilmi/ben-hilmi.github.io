@@ -12,6 +12,7 @@ import '../../core/i18n/timeline_strings.dart';
 import '../../core/utils/date_labels.dart';
 import '../../core/utils/date_utils.dart';
 import '../../core/utils/motion.dart';
+import 'deck_widgets.dart';
 import '../../data/models/journal_entry.dart';
 import '../../domain/services/swipe_nudge.dart';
 import 'day_entry_menu.dart';
@@ -41,6 +42,11 @@ class DayCard extends StatelessWidget {
     this.onColorChanged,
     this.onCopyEntry,
     this.isFocused = false,
+    this.animateDeckOpacity = true,
+    this.controlsVisible,
+    this.entriesController,
+    this.onEntriesPointerDown,
+    this.onControlPointerDown,
     this.isNudging = false,
     this.nudgeProgress,
     this.highlightedEntryId,
@@ -65,6 +71,11 @@ class DayCard extends StatelessWidget {
   /// Vite `onCopy`: panoya kopyalama + başarı toast'ı.
   final void Function(JournalEntry entry)? onCopyEntry;
   final bool isFocused;
+  final bool animateDeckOpacity;
+  final ValueListenable<bool>? controlsVisible;
+  final ScrollController? entriesController;
+  final PointerDownEventListener? onEntriesPointerDown;
+  final PointerDownEventListener? onControlPointerDown;
 
   /// Vite `useSwipeNudge`: yalnızca odaktaki kart kaydırılırken gösterilir.
   final bool isNudging;
@@ -131,15 +142,21 @@ class DayCard extends StatelessWidget {
             top: MemoriaGeometry.navTopOffset,
             left: MemoriaGeometry.navInset,
             right: MemoriaGeometry.navInset,
-            child: _HeaderNavigation(
-              tokens: tokens,
-              language: language,
-              date: date,
-              isFocused: isFocused,
-              onSettings: onSettings,
-              onCalendar: onCalendar,
-              onSearch: onSearch,
-              onToggleTimeline: onToggleTimeline,
+            child: DeckControlVisibility(
+              visible: controlsVisible,
+              child: Listener(
+                onPointerDown: onControlPointerDown,
+                child: _HeaderNavigation(
+                  tokens: tokens,
+                  language: language,
+                  date: date,
+                  isFocused: isFocused,
+                  onSettings: onSettings,
+                  onCalendar: onCalendar,
+                  onSearch: onSearch,
+                  onToggleTimeline: onToggleTimeline,
+                ),
+              ),
             ),
           ),
           Positioned.fill(
@@ -181,28 +198,37 @@ class DayCard extends StatelessWidget {
                                 text: strings.emptyPrompt,
                                 isFocused: isFocused,
                               )
-                            : ListView.separated(
-                                padding: EdgeInsets.zero,
-                                itemCount: entries.length,
-                                separatorBuilder: (_, _) => const SizedBox(
-                                  height: MemoriaGeometry.entryGap,
+                            : Listener(
+                                onPointerDown: onEntriesPointerDown,
+                                child: ListView.separated(
+                                  controller: entriesController,
+                                  primary: false,
+                                  padding: EdgeInsets.zero,
+                                  itemCount: entries.length,
+                                  separatorBuilder: (_, _) => const SizedBox(
+                                    height: MemoriaGeometry.entryGap,
+                                  ),
+                                  itemBuilder:
+                                      (BuildContext context, int index) =>
+                                          _EntryTile(
+                                            entry: entries[index],
+                                            showRail:
+                                                index < entries.length - 1,
+                                            tokens: tokens,
+                                            isFocused: isFocused,
+                                            isHighlighted:
+                                                entries[index].id ==
+                                                highlightedEntryId,
+                                            onDelete: onDelete,
+                                            onEditEntry: onEditEntry,
+                                            onColorChanged: onColorChanged,
+                                            onCopyEntry: onCopyEntry,
+                                            strings: strings,
+                                            onControlPointerDown:
+                                                onControlPointerDown,
+                                            controlsVisible: controlsVisible,
+                                          ),
                                 ),
-                                itemBuilder:
-                                    (BuildContext context, int index) =>
-                                        _EntryTile(
-                                          entry: entries[index],
-                                          showRail: index < entries.length - 1,
-                                          tokens: tokens,
-                                          isFocused: isFocused,
-                                          isHighlighted:
-                                              entries[index].id ==
-                                              highlightedEntryId,
-                                          onDelete: onDelete,
-                                          onEditEntry: onEditEntry,
-                                          onColorChanged: onColorChanged,
-                                          onCopyEntry: onCopyEntry,
-                                          strings: strings,
-                                        ),
                               ),
                       ),
                     ),
@@ -228,12 +254,14 @@ class DayCard extends StatelessWidget {
       );
     }
 
-    final Widget visibleCard = AnimatedOpacity(
-      duration: motionDuration(context, MemoriaGeometry.cardOpacity),
-      curve: motionCurve(context, smoothOutCurve),
-      opacity: isFocused ? 1.0 : 0.6,
-      child: card,
-    );
+    final Widget visibleCard = !animateDeckOpacity
+        ? card
+        : AnimatedOpacity(
+            duration: motionDuration(context, MemoriaGeometry.cardOpacity),
+            curve: motionCurve(context, smoothOutCurve),
+            opacity: isFocused ? 1.0 : 0.6,
+            child: card,
+          );
     if (!isNudging || nudgeProgress == null) return visibleCard;
     return ValueListenableBuilder<double>(
       valueListenable: nudgeProgress!,
@@ -559,9 +587,13 @@ class _EntryTile extends StatefulWidget {
     required this.onColorChanged,
     required this.onCopyEntry,
     required this.strings,
+    this.onControlPointerDown,
+    this.controlsVisible,
   });
 
   final JournalEntry entry;
+  final PointerDownEventListener? onControlPointerDown;
+  final ValueListenable<bool>? controlsVisible;
   final ThemeTokens tokens;
   final bool isFocused;
   final bool isHighlighted;
@@ -672,22 +704,28 @@ class _EntryTileState extends State<_EntryTile> {
               ],
               const Spacer(),
               if (widget.isFocused)
-                Semantics(
-                  button: true,
-                  label: widget.strings.settingsMoreOptions,
-                  child: GestureDetector(
-                    key: _menuButtonKey,
-                    behavior: HitTestBehavior.opaque,
-                    onTap: _openMenu,
-                    child: SizedBox(
-                      width: MemoriaGeometry.minimumTouchTarget,
-                      height: MemoriaGeometry.minimumTouchTarget,
-                      child: Center(
-                        child: Icon(
-                          Icons.more_horiz_rounded,
-                          key: const Key('entry-options-btn'),
-                          size: 20,
-                          color: tokens.extras.iconStroke,
+                DeckControlVisibility(
+                  visible: widget.controlsVisible,
+                  child: Semantics(
+                    button: true,
+                    label: widget.strings.settingsMoreOptions,
+                    child: Listener(
+                      onPointerDown: widget.onControlPointerDown,
+                      child: GestureDetector(
+                        key: _menuButtonKey,
+                        behavior: HitTestBehavior.opaque,
+                        onTap: _openMenu,
+                        child: SizedBox(
+                          width: MemoriaGeometry.minimumTouchTarget,
+                          height: MemoriaGeometry.minimumTouchTarget,
+                          child: Center(
+                            child: Icon(
+                              Icons.more_horiz_rounded,
+                              key: const Key('entry-options-btn'),
+                              size: 20,
+                              color: tokens.extras.iconStroke,
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -761,16 +799,23 @@ class _EntryTileState extends State<_EntryTile> {
   }
 
   Widget _body(ThemeTokens tokens, String text) {
-    return SelectableText(
-      text,
-      style: TextStyle(
-        color: tokens.entryText,
-        fontSize: 15,
-        height: 1.6,
-        fontWeight: (tokens.id == 'dim' || tokens.id == 'midnight')
-            ? FontWeight.w400
-            : FontWeight.w500,
-        letterSpacing: -0.12,
+    return Listener(
+      onPointerDown: (event) {
+        if (event.kind == PointerDeviceKind.mouse) {
+          widget.onControlPointerDown?.call(event);
+        }
+      },
+      child: SelectableText(
+        text,
+        style: TextStyle(
+          color: tokens.entryText,
+          fontSize: 15,
+          height: 1.6,
+          fontWeight: (tokens.id == 'dim' || tokens.id == 'midnight')
+              ? FontWeight.w400
+              : FontWeight.w500,
+          letterSpacing: -0.12,
+        ),
       ),
     );
   }
