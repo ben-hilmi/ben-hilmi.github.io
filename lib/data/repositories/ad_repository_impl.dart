@@ -61,6 +61,41 @@ class AdMobAdRepository implements AdRepository {
   final Map<AdNativePlacement, int> _nativeGenerations =
       <AdNativePlacement, int>{};
 
+  static const int _maxRetryAttempts = 3;
+
+  int _interstitialRetryAttempts = 0;
+  int _rewardedRetryAttempts = 0;
+  final Map<AdNativePlacement, int> _nativeRetryAttempts =
+      <AdNativePlacement, int>{};
+
+  Timer? _interstitialRetryTimer;
+  Timer? _rewardedRetryTimer;
+  final Map<AdNativePlacement, Timer> _nativeRetryTimers =
+      <AdNativePlacement, Timer>{};
+
+  bool _interstitialLoading = false;
+  bool _rewardedLoading = false;
+
+  static Duration _retryDelay(int attempt) => switch (attempt) {
+    0 => const Duration(seconds: 5),
+    1 => const Duration(seconds: 15),
+    _ => const Duration(seconds: 30),
+  };
+
+  void _cancelRetryTimers() {
+    _interstitialRetryTimer?.cancel();
+    _interstitialRetryTimer = null;
+    _rewardedRetryTimer?.cancel();
+    _rewardedRetryTimer = null;
+    for (final Timer timer in _nativeRetryTimers.values) {
+      timer.cancel();
+    }
+    _nativeRetryTimers.clear();
+    _interstitialRetryAttempts = 0;
+    _rewardedRetryAttempts = 0;
+    _nativeRetryAttempts.clear();
+  }
+
   /// UMP akışları ayrı bir nesil kullanır: form açıkken arka planda çalışan
   /// native ön yükleme kendi neslini ilerletse bile onay geri çağrısı geçerli
   /// kalır.
@@ -181,6 +216,7 @@ class AdMobAdRepository implements AdRepository {
 
   /// Onay geri çekildiğinde önbellekteki hiçbir reklam gösterilmemeli.
   void _clearCachedAdsForConsentWithdrawal() {
+    _cancelRetryTimers();
     final Map<AdNativePlacement, String> slots =
         Map<AdNativePlacement, String>.from(_nativeSlotIds);
     final Set<AdNativePlacement> placements = <AdNativePlacement>{
@@ -212,7 +248,9 @@ class AdMobAdRepository implements AdRepository {
 
   @override
   Future<void> loadInterstitial() async {
-    if (_disposed || !canRequestAds) return;
+    if (_disposed || !canRequestAds || _interstitial != null || _interstitialLoading) return;
+    _interstitialLoading = true;
+    _interstitialRetryTimer?.cancel();
     final int generation = ++_interstitialGeneration;
     bool timedOut = false;
     bool isCurrent() =>
@@ -223,29 +261,55 @@ class AdMobAdRepository implements AdRepository {
         request: const AdRequest(),
         adLoadCallback: InterstitialAdLoadCallback(
           onAdLoaded: (InterstitialAd ad) {
+            _interstitialLoading = false;
             if (!isCurrent() || timedOut || !canRequestAds) {
               ad.dispose();
               return;
             }
+            _interstitialRetryAttempts = 0;
             final InterstitialAd? old = _interstitial;
             _interstitial = ad;
             if (old != null && old != ad) old.dispose();
           },
           onAdFailedToLoad: (LoadAdError error) {
-            if (isCurrent() && !timedOut) _interstitial = null;
+            _interstitialLoading = false;
+            if (isCurrent() && !timedOut) {
+              _interstitial = null;
+              _scheduleInterstitialRetry();
+            }
           },
         ),
       ).timeout(
         const Duration(seconds: 15),
         onTimeout: () {
           timedOut = true;
-          if (isCurrent()) _interstitial = null;
+          _interstitialLoading = false;
+          if (isCurrent()) {
+            _interstitial = null;
+            _scheduleInterstitialRetry();
+          }
         },
       );
     } on Object catch (error, stack) {
+      _interstitialLoading = false;
       AppLogger.warn(_adTag, error, stack);
-      if (isCurrent()) _interstitial = null;
+      if (isCurrent()) {
+        _interstitial = null;
+        _scheduleInterstitialRetry();
+      }
     }
+  }
+
+  void _scheduleInterstitialRetry() {
+    if (_disposed || !canRequestAds || _interstitial != null) return;
+    if (_interstitialRetryAttempts >= _maxRetryAttempts) return;
+    final Duration delay = _retryDelay(_interstitialRetryAttempts++);
+    _interstitialRetryTimer?.cancel();
+    _interstitialRetryTimer = Timer(delay, () {
+      if (!_disposed && canRequestAds && _interstitial == null && !_interstitialLoading) {
+        unawaited(loadInterstitial());
+      }
+    });
   }
 
   @override
@@ -284,7 +348,9 @@ class AdMobAdRepository implements AdRepository {
 
   @override
   Future<void> loadRewarded() async {
-    if (_disposed || !canRequestAds) return;
+    if (_disposed || !canRequestAds || _rewarded != null || _rewardedLoading) return;
+    _rewardedLoading = true;
+    _rewardedRetryTimer?.cancel();
     final int generation = ++_rewardedGeneration;
     bool timedOut = false;
     bool isCurrent() => _isCurrentGeneration(generation, _rewardedGeneration);
@@ -294,29 +360,55 @@ class AdMobAdRepository implements AdRepository {
         request: const AdRequest(),
         rewardedAdLoadCallback: RewardedAdLoadCallback(
           onAdLoaded: (RewardedAd ad) {
+            _rewardedLoading = false;
             if (!isCurrent() || timedOut || !canRequestAds) {
               ad.dispose();
               return;
             }
+            _rewardedRetryAttempts = 0;
             final RewardedAd? old = _rewarded;
             _rewarded = ad;
             if (old != null && old != ad) old.dispose();
           },
           onAdFailedToLoad: (LoadAdError error) {
-            if (isCurrent() && !timedOut) _rewarded = null;
+            _rewardedLoading = false;
+            if (isCurrent() && !timedOut) {
+              _rewarded = null;
+              _scheduleRewardedRetry();
+            }
           },
         ),
       ).timeout(
         const Duration(seconds: 15),
         onTimeout: () {
           timedOut = true;
-          if (isCurrent()) _rewarded = null;
+          _rewardedLoading = false;
+          if (isCurrent()) {
+            _rewarded = null;
+            _scheduleRewardedRetry();
+          }
         },
       );
     } on Object catch (error, stack) {
+      _rewardedLoading = false;
       AppLogger.warn(_adTag, error, stack);
-      if (isCurrent()) _rewarded = null;
+      if (isCurrent()) {
+        _rewarded = null;
+        _scheduleRewardedRetry();
+      }
     }
+  }
+
+  void _scheduleRewardedRetry() {
+    if (_disposed || !canRequestAds || _rewarded != null) return;
+    if (_rewardedRetryAttempts >= _maxRetryAttempts) return;
+    final Duration delay = _retryDelay(_rewardedRetryAttempts++);
+    _rewardedRetryTimer?.cancel();
+    _rewardedRetryTimer = Timer(delay, () {
+      if (!_disposed && canRequestAds && _rewarded == null && !_rewardedLoading) {
+        unawaited(loadRewarded());
+      }
+    });
   }
 
   @override
@@ -392,6 +484,9 @@ class AdMobAdRepository implements AdRepository {
               if (isCurrent()) _nativeLoading.remove(placement);
               return;
             }
+            _nativeRetryAttempts[placement] = 0;
+            _nativeRetryTimers[placement]?.cancel();
+            _nativeRetryTimers.remove(placement);
             final NativeAd? old = _nativeAds[placement];
             _nativeAds[placement] = native;
             _nativeReadyAt[placement] = DateTime.now();
@@ -412,6 +507,11 @@ class AdMobAdRepository implements AdRepository {
             _nativeLoading.remove(placement);
             _nativeAds.remove(placement);
             _nativeReadyAt.remove(placement);
+            _scheduleNativeRetry(
+              placement: placement,
+              slotId: slotId,
+              style: style,
+            );
             _emit(
               AdNativeEvent(
                 placement: placement,
@@ -444,6 +544,11 @@ class AdMobAdRepository implements AdRepository {
           _nativeLoading.remove(placement);
           _nativeAds.remove(placement);
           _nativeReadyAt.remove(placement);
+          _scheduleNativeRetry(
+            placement: placement,
+            slotId: slotId,
+            style: style,
+          );
           _emit(
             AdNativeEvent(
               placement: placement,
@@ -458,6 +563,11 @@ class AdMobAdRepository implements AdRepository {
       AppLogger.warn(_adTag, error, stack);
       if (!isCurrent() || !canRequestAds) return;
       _nativeLoading.remove(placement);
+      _scheduleNativeRetry(
+        placement: placement,
+        slotId: slotId,
+        style: style,
+      );
       _emit(
         AdNativeEvent(
           placement: placement,
@@ -467,6 +577,30 @@ class AdMobAdRepository implements AdRepository {
         ),
       );
     }
+  }
+
+  void _scheduleNativeRetry({
+    required AdNativePlacement placement,
+    required String slotId,
+    required AdNativeStyle style,
+  }) {
+    if (_disposed || !canRequestAds || isNativeReady(placement)) return;
+    final int attempts = _nativeRetryAttempts[placement] ?? 0;
+    if (attempts >= _maxRetryAttempts) return;
+    final Duration delay = _retryDelay(attempts);
+    _nativeRetryAttempts[placement] = attempts + 1;
+    _nativeRetryTimers[placement]?.cancel();
+    _nativeRetryTimers[placement] = Timer(delay, () {
+      if (!_disposed && canRequestAds && !isNativeReady(placement)) {
+        unawaited(
+          loadNative(
+            placement: placement,
+            slotId: slotId,
+            style: style,
+          ),
+        );
+      }
+    });
   }
 
   void _emit(AdNativeEvent event) {
@@ -524,6 +658,7 @@ class AdMobAdRepository implements AdRepository {
   @override
   void dispose() {
     _disposed = true;
+    _cancelRetryTimers();
     // _isCurrentGeneration / _isCurrentConsent artık `false` döner; ayrıca
     // nesil artışı gerekmez.
     _interstitial?.dispose();
