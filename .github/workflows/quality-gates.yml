@@ -29,7 +29,7 @@ jobs:
         run: flutter pub get --enforce-lockfile
 
       - name: Format
-        run: dart format --set-exit-if-changed lib test
+        run: dart format --set-exit-if-changed lib test tools
 
       - name: Analyze
         # Legacy color APIs preserve the v120 opacity rounding until the
@@ -48,8 +48,8 @@ jobs:
           if-no-files-found: error
 
       - name: Coverage gate
-        # Ratchet: son ölçüm %77,57; eşik kırılgan %77 yerine %76'da tutulur.
-        run: dart run tools/check_coverage.dart coverage/lcov.info --min 76
+        # Ratchet eşiği tools/check_coverage.dart içinde tek kaynaktan yönetilir.
+        run: dart run tools/check_coverage.dart coverage/lcov.info
 
       - name: Golden regression suite
         # Goldens ayrı adımda çalıştırılır; piksel farkı görünür ve tek PR'da izlenir.

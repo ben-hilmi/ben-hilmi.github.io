@@ -1,9 +1,11 @@
 import 'dart:io';
 
-/// Varsayılan taban, son ölçülen %77,57'nin altında kalacak şekilde seçildi.
-/// Eşik, kırılgan %77 yuvarlaması yerine bilinçli olarak %76'da tutulur.
-/// Ölçüm arttığında yükseltilmelidir (ratchet policy).
-const double kDefaultMinimumCoverage = 76.0;
+/// Ratchet eşiği: son ölçüm %79,34 (9621/12126 satır), eşik %79.
+///
+/// Kırılgan tam %80 yuvarlamasından kaçınılır. Eşik yalnızca ölçüm arttığında
+/// yükseltilir; asla düşürülmez. CI ve dokümanlar `--min` geçirmediği için bu
+/// sabit tek doğruluk kaynağıdır.
+const double kDefaultMinimumCoverage = 79.0;
 
 /// LCOV dosyasındaki toplam satır ve kapsanan satır sayısı.
 class CoverageSummary {

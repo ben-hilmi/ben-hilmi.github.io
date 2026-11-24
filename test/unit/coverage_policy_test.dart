@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../tools/check_coverage.dart';
@@ -42,6 +44,38 @@ end_of_record
       expect(
         meetsMinimum(const CoverageSummary(found: 100, hit: 75), 76),
         isFalse,
+      );
+    });
+
+    test('ratchet tabanı önceki %76 seviyesinin üzerindedir', () {
+      expect(kDefaultMinimumCoverage, greaterThan(76.0));
+      expect(kDefaultMinimumCoverage, lessThanOrEqualTo(100.0));
+    });
+  });
+
+  group('kalite kapıları tutarlılığı', () {
+    final String workflow = File('.github/workflows/quality-gates.yml')
+        .readAsStringSync();
+    final String docs = File('docs/quality-gates.md').readAsStringSync();
+
+    test('CI ve doküman aynı biçim komutunu kullanır', () {
+      const String command = 'dart format --set-exit-if-changed lib test tools';
+      expect(workflow, contains(command));
+      expect(docs, contains(command));
+    });
+
+    test('CI ve doküman eşiği araç varsayılanına devreder', () {
+      const String command =
+          'dart run tools/check_coverage.dart coverage/lcov.info';
+      expect(workflow, contains(command));
+      expect(docs, contains(command));
+      expect(
+        workflow,
+        isNot(contains('check_coverage.dart coverage/lcov.info --min')),
+      );
+      expect(
+        docs,
+        isNot(contains('check_coverage.dart coverage/lcov.info --min')),
       );
     });
   });

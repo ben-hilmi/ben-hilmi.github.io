@@ -29,15 +29,17 @@ CI şu komutu çalıştırır:
 
 ```bash
 flutter test --no-pub --coverage --concurrency=4 --reporter compact
-dart run tools/check_coverage.dart coverage/lcov.info --min 76
+dart run tools/check_coverage.dart coverage/lcov.info
 ```
 
 - CI `ubuntu-24.04` ve Flutter `3.50.1` üzerinde pinlidir; testler `--no-pub`
   ve `--concurrency=4` ile çalışır.
 - `coverage/lcov.info` derleme çıktısıdır; commit edilmez ve CI artifact olarak
   14 gün saklanır.
-- Varsayılan ve CI eşiği **%76**'dır. Son ölçüm %77,57'dir; eşik, tam %77'ye
-  yuvarlayıp kırılgan hale getirmemek için bilinçli olarak %76'da tutulur.
+- Varsayılan ve CI eşiği **%79**'dur. Son ölçüm %79,34'tür (9621/12126 satır);
+  tam %80'e yuvarlayıp kırılgan hale getirmemek için bilinçli olarak %79 seçildi.
+- Eşik `tools/check_coverage.dart` içindeki `kDefaultMinimumCoverage` sabitinde
+  tek kaynak olarak tutulur; CI ve yerel komut `--min` geçirmez.
 - Eşik bir **ratchet** gibi davranır: kapsam arttığında eşik yükseltilir,
   azaldığında asla düşürülmez.
 - Yeni özellik ve refactor'lar eşiği düşürmemelidir. Kapsam düşüşü, ya eksik
@@ -51,7 +53,7 @@ Yerel kontrol:
 
 ```bash
 flutter test --coverage
-dart run tools/check_coverage.dart coverage/lcov.info --min 76
+dart run tools/check_coverage.dart coverage/lcov.info
 ```
 
 ## 3. Golden görüntü politikası
