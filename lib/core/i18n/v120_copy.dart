@@ -1,8 +1,23 @@
-// Published v120 copy; language order is independent of AppStrings rows.
+import 'app_locale.dart';
+
+// Published v120 copy; language order is independent of AppStrings rows,
+// but locale normalization is shared with every other catalog.
 class V120Copy {
   const V120Copy(this.language);
   final String language;
-  String _get(String key) => (_copy[language] ?? _copy['en']!)[key]!;
+
+  String get _code => AppLocale.canonical(language);
+
+  String _get(String key) =>
+      (_copy[_code] ?? _copy[AppLocale.fallback]!)[key] ??
+      _copy[AppLocale.fallback]![key]!;
+
+  /// Bakım ve testler için tüm anahtarlar (TR tablosundan türetilir).
+  static List<String> get keys =>
+      _copy[AppLocale.fallback]!.keys.toList(growable: false);
+
+  /// Anahtara göre ham metin; eksik anahtar TR'ye düşer.
+  String value(String key) => _get(key);
   String get reminderTitle => _get('reminderTitle');
   String get reminderBody => _get('reminderBody');
   String get onThisDayTitle => _get('onThisDayTitle');

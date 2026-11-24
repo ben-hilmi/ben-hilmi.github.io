@@ -13,6 +13,13 @@ class BackupStrings {
     return row.values[AppLocale.index(language)];
   }
 
+  /// Bakım ve testler için tüm anahtarlar.
+  static List<String> get keys =>
+      _rows.map((_Row row) => row.key).toList(growable: false);
+
+  /// Anahtara göre ham çeviri (doğrulama ve bakım için).
+  String value(String key) => _v(key);
+
   String get invalid => _v('invalid');
   String get empty => _v('empty');
   String get tooLarge => _v('tooLarge');

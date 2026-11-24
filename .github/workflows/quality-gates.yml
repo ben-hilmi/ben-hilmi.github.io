@@ -6,9 +6,13 @@ on:
 
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    # Pinned runner image keeps golden rendering stable across CI updates.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-java@v4
         with:
@@ -32,10 +36,52 @@ jobs:
         # visual migration is complete. Errors and warnings remain blocking.
         run: flutter analyze --no-fatal-infos
 
-      - name: Unit and widget tests
-        run: flutter test
+      - name: Unit and widget tests with coverage
+        run: flutter test --no-pub --coverage --concurrency=4 --reporter compact
+
+      - name: Publish coverage report
+        uses: actions/upload-artifact@v4
+        with:
+          name: lcov
+          path: coverage/lcov.info
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Coverage gate
+        # Ratchet: son ölçüm %77,57; eşik kırılgan %77 yerine %76'da tutulur.
+        run: dart run tools/check_coverage.dart coverage/lcov.info --min 76
+
+      - name: Golden regression suite
+        # Goldens ayrı adımda çalıştırılır; piksel farkı görünür ve tek PR'da izlenir.
+        # Güncelleme politikası: docs/quality-gates.md
+        run: flutter test test/golden --no-pub --reporter expanded
+
+      - name: Upload golden failure images
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: golden-failures
+          path: test/**/failures/**/*.png
+          retention-days: 14
+          if-no-files-found: ignore
+
+      - name: Golden update guard
+        if: github.event_name == 'pull_request'
+        env:
+          GOLDEN_LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+        run: |
+          changed=$(git diff --name-only "${{ github.event.pull_request.base.sha }}" HEAD -- test/golden)
+          if printf '%s\n' "$changed" | grep -Eq '\.png$'; then
+            echo "Golden PNGs changed in this PR:"
+            printf '%s\n' "$changed"
+            if ! printf '%s' "$GOLDEN_LABELS" | grep -q 'golden-update'; then
+              echo "Add the 'golden-update' label and regenerate on pinned Flutter 3.50.1 / ubuntu-24.04." >&2
+              exit 1
+            fi
+          fi
 
       - name: Release bundle
+        # AGP 9.3.2 pinli (lintVitalAnalyze düzeltmesi, Issue #522845800).
         # Üretim AAB'sinde gerçek AdMob ID'leri kullanılır; test ID'leri kapalı.
         # CI'da upload key yok: yalnızca derleme doğrulaması için debug imzaya
         # açıkça izin verilir. Bu artifact yayına gönderilmez.

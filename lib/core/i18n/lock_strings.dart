@@ -13,6 +13,13 @@ class LockStrings {
     return row.values[AppLocale.index(language)];
   }
 
+  /// Bakım ve testler için tüm anahtarlar.
+  static List<String> get keys =>
+      _rows.map((_Row row) => row.key).toList(growable: false);
+
+  /// Anahtara göre ham çeviri (doğrulama ve bakım için).
+  String value(String key) => _v(key);
+
   /// Vite `AppLockSettings.jsx:26` — `dict.pinDisabledHint` hiçbir dilde
   /// tanımlı olmadığı için tüm dillerde aynı fallback metni kullanılır.
   String get pinDisabledHint => _v('pinDisabledHint');

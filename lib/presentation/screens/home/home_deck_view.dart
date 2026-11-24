@@ -16,23 +16,18 @@ class _DeckViewportClip extends CustomClipper<Rect> {
       oldClipper.bottomReveal != bottomReveal;
 }
 
-const double _twoPaneMinWidth = 840;
-const double _wideDeckMaxWidth = 560;
+const double _twoPaneMinWidth = HomeDeckLayout.twoPaneMinWidth;
+const double _wideDeckMaxWidth = HomeDeckLayout.wideDeckMaxWidth;
 
-double _deckCardWidth(double availableWidth, bool twoPane) => twoPane
-    ? math.min(_wideDeckMaxWidth, availableWidth * .90)
-    : MemoriaGeometry.cardWidth(availableWidth);
+double _deckCardWidth(double availableWidth, bool twoPane) =>
+    HomeDeckLayout.cardWidth(availableWidth, twoPane);
 
 extension _HomeDeckView on _HomeDeckState {
   String _yearDateLabel(DateTime date) =>
-      '${date.day} ${DateLabels.monthName(date.month, _language)}';
+      HomeDeckLayout.yearDateLabel(date, _language);
 
   /// Vite `DateGhostIndicators`: ja/zh `年`, ko `년` soneki.
-  String get _yearSuffix => switch (_language) {
-    'ja' || 'zh' => '年',
-    'ko' => '년',
-    _ => '',
-  };
+  String get _yearSuffix => HomeDeckLayout.yearSuffix(_language);
 
   Widget _buildDeck(BuildContext context) {
     return BlocConsumer<JournalBloc, JournalState>(

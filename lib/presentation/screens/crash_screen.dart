@@ -232,15 +232,16 @@ class _CrashScreenState extends State<CrashScreen> {
                 child: Text(
                   widget.report.detailsText,
                   key: const Key('crash_details'),
+                  // `monospace` resolves to a host-OS font and breaks
+                  // cross-platform goldens. Inherit the themed font family;
+                  // golden tests override it with Ahem deterministically.
                   style:
                       theme.textTheme.bodySmall?.copyWith(
                         color: tokens.secondaryText,
-                        fontFamily: 'monospace',
                         fontSize: _kDetailFontSize,
                       ) ??
                       TextStyle(
                         color: tokens.secondaryText,
-                        fontFamily: 'monospace',
                         fontSize: _kDetailFontSize,
                       ),
                 ),

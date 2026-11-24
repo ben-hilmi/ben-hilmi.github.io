@@ -188,11 +188,11 @@ hatasına karşı unit test ile korunur.
   geçiş kaydıdır. `LegacyMigrationService` davranışı değişmeden ilk adım olarak
   eklenmiştir; başarısız adımın bayrağı yazılmaz.
 - `.github/workflows/quality-gates.yml` (mevcut): `dart format --set-exit-if-changed`,
-  `flutter analyze`, `flutter test`, golden diff (golden varsa) ve
-  `flutter build appbundle --release --dart-define=MEMORIA_AD_TEST=false -PallowDebugSigning=true`
+  `flutter analyze`, `flutter test --coverage` + %76 ratchet kapısı, ayrı golden
+  regression adımı ve `flutter build appbundle --release --dart-define=MEMORIA_AD_TEST=false`
   kapıları — release derlemesinde üretim reklam ID'leri zorunludur; CI'da upload
-  key bulunmadığından `-PallowDebugSigning=true` yalnızca derleme doğrulaması
-  içindir, yayın artifact'ı değildir.
+  key bulunmadığından `allowDebugSigning=true` yalnızca derleme doğrulaması
+  içindir, yayın artifact'ı değildir. Politika ayrıntıları `docs/quality-gates.md`.
 - `core / data / domain / presentation` katmanlı düzeni korunur. Feature-first
   klasör taşıması yalnızca yol değiştirttiği için değil, parite riski artsın
   diye yapılmaz; bunun yerine kararlar saf modüllere (`interaction_policy`,

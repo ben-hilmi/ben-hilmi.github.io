@@ -19,24 +19,31 @@ Future<void>? _navigationFont;
 /// - `TextScaler.noScaling`: cihaz yazı boyutu ayarından etkilenmez.
 /// - Sabit fiziksel boyut ve `devicePixelRatio = 1`: piksel piksel aynı çıktı.
 ///
-/// Not: Golden PNG'ler `pubspec.yaml` içindeki Flutter SDK kısıtı
-/// (`flutter: >=3.38.9`) ile uyumlu bir toolchain'de üretilir. Piksel farkı
-/// oluştuğunda `flutter test --update-goldens test/golden` ile yenileyin;
-/// yalnızca kasıtlı UI değişikliklerini commit'leyin.
+/// Not: Golden PNG'ler CI ile aynı toolchain'de (Flutter 3.50.1,
+/// ubuntu-24.04) doğrulanır. Piksel farkı oluştuğunda
+/// `flutter test --update-goldens test/golden` ile yenileyin; yalnızca kasıtlı
+/// UI değişikliklerini commit'leyin.
 Future<void> pumpGolden(
   WidgetTester tester,
   Widget child, {
   Size size = const Size(400, 780),
   ThemeTokens? tokens,
 }) async {
-  await tester.runAsync(() {
-    return _navigationFont ??=
+  await tester.runAsync(() async {
+    _navigationFont ??=
         (FontLoader(NavigationSymbols.fontFamily)..addFont(
               rootBundle.load(
                 'assets/fonts/MaterialSymbolsRounded-Navigation.ttf',
               ),
             ))
             .load();
+    try {
+      await _navigationFont!;
+    } on Object {
+      // Başarısız font future'ı sonraki testleri zehirlemesin.
+      _navigationFont = null;
+      rethrow;
+    }
   });
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1.0;

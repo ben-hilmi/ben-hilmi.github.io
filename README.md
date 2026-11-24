@@ -24,7 +24,8 @@ uygulama boş defterle açılmaz. Ayrıntılar docs/PARITY_CONTRACT.md §12'dedi
 ## Geliştirme ortamı — yeni kaynak gereksinimi
 
 Yerel ve CI sürümü Flutter 3.50.1 / Dart 3.14.0 / JDK 17.
-AGP 9.3.1, Gradle 9.5.0, Kotlin 2.4.20, compile/target API36, min API24.
+AGP 9.3.2 (9.3.1 lint çökmesi düzeltmesi, Issue #522845800), Gradle 9.5.0,
+Kotlin 2.4.20, compile/target API36, min API24.
 in_app_purchase 3.3.1 + Android uygulaması 0.5.0+2, Billing 8.0.0 kullanır.
 Android sürümü pubspec.yaml içindeki 12.1.0+121 değerinden gelir.
 
@@ -39,13 +40,18 @@ NDK 28.2.13676358 ve CMake 3.22.1 kullanılır.
 
 ```powershell
 flutter analyze --no-fatal-infos
-flutter test
-flutter test test/golden          # 6 tema + kart + composer + çöküş ekranı
+flutter test --coverage
+dart run tools/check_coverage.dart coverage/lcov.info --min 76
+flutter test test/golden          # 6 tema + kart + composer + çöküş ekranı + font kilitleri
 ```
 
-Golden PNG'ler Flutter 3.50.1 ile doğrulanan Flutter ekranlarını izler.
-Cihazda görünüm veya font değişirse golden dosyalarını güncellemeden önce
-v120 referansıyla karşılaştırın.
+Golden PNG'ler CI ile aynı toolchain'de (Flutter 3.50.1 / ubuntu-24.04)
+doğrulanır. Görünüm veya font değişirse golden'ları güncellemeden önce v120
+referansıyla karşılaştırın; PR'da `golden-update` etiketini kullanın. Coverage
+eşiği yalnızca ölçüm arttığında yükseltilir (ratchet). Ayrıntılar:
+[`docs/quality-gates.md`](docs/quality-gates.md).
+
+Desteklenen platform katmanları: [`docs/SUPPORTED_PLATFORMS.md`](docs/SUPPORTED_PLATFORMS.md).
 
 ## Yayın
 

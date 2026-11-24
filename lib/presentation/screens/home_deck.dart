@@ -24,7 +24,6 @@ import '../../core/utils/motion.dart';
 import '../../core/utils/swipe_threshold.dart';
 import '../../data/datasources/preferences.dart';
 import '../../data/models/journal_entry.dart';
-import '../../data/models/backup_model.dart';
 import '../../domain/entities/ad_native.dart';
 import '../../domain/repositories/ad_repository.dart';
 import '../../domain/repositories/journal_repository.dart';
@@ -34,7 +33,6 @@ import '../../domain/services/full_card_ad_diagnostics.dart';
 import '../../domain/services/full_card_ad_flow.dart';
 import '../../domain/services/interaction_policy.dart';
 import '../../domain/services/pdf_export_service.dart';
-import '../../domain/services/review_prompt.dart';
 import '../../domain/services/swipe_nudge.dart';
 import '../../domain/services/journal_reminders.dart';
 import '../../core/utils/presentation_preferences.dart';
@@ -59,8 +57,14 @@ import '../widgets/full_card_native_ad.dart';
 import '../widgets/ghost_year.dart';
 import '../widgets/memoria_blobs.dart';
 import '../widgets/memoria_toast.dart';
+import '../controllers/home/home_deck_ad_invalidator.dart';
+import '../controllers/home/home_deck_draft_controller.dart';
+import '../controllers/home/home_deck_reminders_controller.dart';
+import '../controllers/home/home_deck_review_controller.dart';
 import '../utils/deck_card_motion.dart';
 import '../utils/deck_gesture_tracker.dart';
+import '../utils/home_ad_style.dart';
+import '../utils/home_deck_layout.dart';
 import '../widgets/deck_widgets.dart';
 import '../widgets/storage_error_notice.dart';
 import 'settings_screen.dart';
@@ -91,8 +95,7 @@ class _HomeDeckState extends State<HomeDeck>
 
   /// Her `setState` sonrası post-frame kuyruğuna yeni callback eklenmesin;
   /// kare başına en fazla bir güncelleme planlanır.
-  bool _adBlockedDirty = false;
-  bool _adBlockedPostFrameScheduled = false;
+  late final AdBlockedInvalidator _adInvalidator;
 
   late final AdCadenceEngine _cadence;
   late final FullCardAdFlow _fullCardAd;
@@ -124,8 +127,7 @@ class _HomeDeckState extends State<HomeDeck>
   /// bekletilir ve not ile birlikte tek girdi olarak kaydedilir.
   String? _pendingImage;
   bool _pickingImage = false;
-  StreamSubscription<ReminderNavigation>? _reminderSub;
-  Timer? _reminderTimer;
+  late final HomeDeckRemindersController _reminders;
   JournalEntries? _reminderEntries;
   bool get _navigationBlocked =>
       _savingEntry ||
@@ -137,27 +139,13 @@ class _HomeDeckState extends State<HomeDeck>
     if (mounted) setState(() {});
   }
 
-  void _refreshReminders() {
-    if (!mounted) return;
-    if (context.read<JournalBloc>().state.status != JournalStatus.ready) return;
-    final lock.LockState privacy = context.read<LockBloc>().state;
-    unawaited(
-      JournalReminders.instance.configure(
-        context.read<JournalBloc>().state.entries,
-        _language,
-        privacy.mode.value != 'off',
-      ),
-    );
-  }
+  void _refreshReminders() => _reminders.refresh();
 
-  void _consumeReminder() {
-    if (!mounted ||
-        _navigationBlocked ||
-        context.read<LockBloc>().state.status != lock.LockStatus.unlocked) {
-      return;
-    }
-    final ReminderNavigation? event = JournalReminders.instance.takePending();
-    if (event == null) return;
+  void _consumeReminder() => _reminders.consume();
+
+  /// Hatırlatıcıdan gelen navigasyonu widget katmanında uygular: mevcut
+  /// rota yığını temizlenir, tarih seçilir ve varsa not 7 sn vurgulanır.
+  void _handleReminderNavigation(ReminderNavigation event) {
     Navigator.of(context).popUntil((Route<dynamic> route) => route.isFirst);
     context.read<JournalBloc>().add(JournalDateSelected(event.dateKey));
     if (event.entryId != null) {
@@ -170,8 +158,7 @@ class _HomeDeckState extends State<HomeDeck>
   }
 
   Future<void> _afterSaved(bool isNew) async {
-    final bool prompted = await JournalReminders.instance
-        .requestPermissionAfterSave();
+    final bool prompted = await _reminders.requestPermissionAfterSave();
     if (!mounted) return;
     _refreshReminders();
     if (isNew) await _recordNoteAndMaybeReview(allowPrompt: !prompted);
@@ -184,14 +171,8 @@ class _HomeDeckState extends State<HomeDeck>
   /// Vite `useOnboardingFlow`: rehberden gelen ilham metniyle composer'ı
   /// programatik olarak doldurur (`editToken` ile birlikte kullanılır).
   String? _composerText;
-  late final DraftJournalRepository? _draftRepository;
-  String? _draftDateKey;
-  String? _draftStoredEntryId;
-  Timer? _draftTimer;
-  bool _draftDirty = false;
+  late final HomeDeckDraftController _draft;
   bool _restoredComposer = false;
-  bool _draftErrorShown = false;
-  int _draftRevision = 0;
 
   /// Vite `useRandomMemory`: son seçilen id bir sonraki seçimde dışlanır.
   /// `highlightedEntryId` 7 sn sonra otomatik temizlenir.
@@ -215,7 +196,7 @@ class _HomeDeckState extends State<HomeDeck>
 
   /// Vite `useReviewPrompt`: 5. yeni notta 1200 ms sonra, etkileşim engelleri
   /// yoksa değerlendirme isteği gösterilir.
-  Timer? _reviewTimer;
+  late final HomeDeckReviewController _review;
   final FocusNode _composerFocus = FocusNode();
   final GlobalKey _calendarPaneKey = GlobalKey();
   bool _composerFocused = false;
@@ -234,27 +215,20 @@ class _HomeDeckState extends State<HomeDeck>
   @override
   void setState(VoidCallback fn) {
     super.setState(fn);
-    if (_adDisposed || !mounted) return;
-    _markAdBlockedDirty();
-  }
-
-  void _markAdBlockedDirty() {
-    if (_adDisposed || _adBlockedDirty) return;
-    _adBlockedDirty = true;
-    if (_adBlockedPostFrameScheduled) return;
-    _adBlockedPostFrameScheduled = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _adBlockedPostFrameScheduled = false;
-      if (_adDisposed || !mounted) return;
-      if (!_adBlockedDirty) return;
-      _adBlockedDirty = false;
-      _updateAdBlocked();
-    });
+    _adInvalidator.markDirty();
   }
 
   @override
   void initState() {
     super.initState();
+    _adInvalidator = AdBlockedInvalidator(
+      addPostFrameCallback: (VoidCallback callback) =>
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            callback();
+          }),
+      isActive: () => !_adDisposed && mounted,
+      flush: _updateAdBlocked,
+    );
     WidgetsBinding.instance.addObserver(this);
     _deckAnimation = AnimationController.unbounded(vsync: this)
       ..addListener(() {
@@ -277,13 +251,41 @@ class _HomeDeckState extends State<HomeDeck>
     _swipeNudge.isNudging.addListener(_handleNudgeState);
     _language = widget.language;
     PresentationPreferences.themePreview.addListener(_previewChanged);
-    _reminderSub = JournalReminders.instance.opened.listen(
-      (_) => _consumeReminder(),
+    _reminders = HomeDeckRemindersController(
+      opened: JournalReminders.instance.opened,
+      configure: JournalReminders.instance.configure,
+      takePending: JournalReminders.instance.takePending,
+      requestPermissionAfterSave:
+          JournalReminders.instance.requestPermissionAfterSave,
+      setPrivacy: JournalReminders.instance.setPrivacy,
+      entries: () => context.read<JournalBloc>().state.entries,
+      language: () => _language,
+      isRedacted: () => context.read<LockBloc>().state.mode.value != 'off',
+      isActive: () => mounted && !_adDisposed,
+      isJournalReady: () =>
+          context.read<JournalBloc>().state.status == JournalStatus.ready,
+      canConsume: () =>
+          mounted &&
+          !_navigationBlocked &&
+          context.read<LockBloc>().state.status == lock.LockStatus.unlocked,
+      onNavigate: _handleReminderNavigation,
     );
-    _reminderTimer = Timer.periodic(
-      const Duration(minutes: 1),
-      (_) => _refreshReminders(),
+    _review = HomeDeckReviewController(
+      prefs: context.read<PreferencesStore>(),
+      isActive: () => mounted && !_adDisposed,
+      isBlocked: _reviewBlocked,
+      language: () => _language,
+      tokens: () => context.read<ThemeBloc>().state.tokens,
+      showModal:
+          (AppStrings strings, ThemeTokens tokens, PreferencesStore prefs) =>
+              showReviewModal(
+                context: context,
+                tokens: tokens,
+                strings: strings,
+                prefs: prefs,
+              ),
     );
+    _reminders.attach();
     _toasts = MemoriaToastController();
     final PreferencesStore prefs = context.read<PreferencesStore>();
     final AdRepository ads = context.read<AdRepository>();
@@ -311,20 +313,27 @@ class _HomeDeckState extends State<HomeDeck>
     _lockSub = context.read<LockBloc>().stream.listen((lock.LockState state) {
       if (mounted && !_adDisposed) {
         _updateAdBlocked();
-        unawaited(
-          JournalReminders.instance.setPrivacy(state.mode.value != 'off').then((
-            _,
-          ) {
-            if (!mounted) return;
-            _refreshReminders();
-            _consumeReminder();
-          }),
-        );
+        _reminders.handlePrivacyChange(state.mode.value != 'off');
       }
     });
     _currentPageKey = context.read<JournalBloc>().state.selectedDateKey;
     final JournalRepository journal = context.read<JournalRepository>();
-    _draftRepository = journal is DraftJournalRepository ? journal : null;
+    _draft = HomeDeckDraftController(
+      repository: journal is DraftJournalRepository ? journal : null,
+      snapshot: () => HomeDeckDraftSnapshot(
+        text: _composerText,
+        image: _pendingImage,
+        editingEntry: _editingEntry,
+      ),
+      currentDateKey: () => _currentPageKey,
+      isActive: () => mounted && !_adDisposed,
+      onStorageError: () {
+        _toasts.show(
+          AppStrings(_language).draftSaveError,
+          type: MemoriaToastType.error,
+        );
+      },
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _refreshReminders();
@@ -340,18 +349,10 @@ class _HomeDeckState extends State<HomeDeck>
     });
   }
 
-  AdNativeStyle _adStyle(ThemeTokens t) {
-    final AppStrings s = AppStrings(_language);
-    final AdNativeStyle style = AdNativeStyle(
-      background: t.cardBg.toARGB32(),
-      surface: t.cardBgFocus.toARGB32(),
-      textPrimary: t.entryText.toARGB32(),
-      textSecondary: t.secondaryText.toARGB32(),
-      accent: t.accentStrong.toARGB32(),
-      accentSoft: t.accentSoft.toARGB32(),
-      border: t.extras.cardHeaderBorder.toARGB32(),
-      sponsored: s.sponsoredContentLabel,
-      dismissLabel: s.close,
+  AdNativeStyle _adStyle(ThemeTokens tokens) {
+    final AdNativeStyle style = HomeDeckAdStyle.fromTokens(
+      tokens,
+      AppStrings(_language),
     );
     _currentAdStyle = style;
     return style;
@@ -444,12 +445,11 @@ class _HomeDeckState extends State<HomeDeck>
 
   @override
   void dispose() {
-    _draftTimer?.cancel();
+    _draft.dispose();
     _flushDraft();
     _adDisposed = true;
     PresentationPreferences.themePreview.removeListener(_previewChanged);
-    unawaited(_reminderSub?.cancel());
-    _reminderTimer?.cancel();
+    _reminders.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _swipeNudge.isNudging.removeListener(_handleNudgeState);
     _swipeNudge.dispose();
@@ -463,10 +463,11 @@ class _HomeDeckState extends State<HomeDeck>
     _composerFocus.dispose();
     _themeSub?.cancel();
     _lockSub?.cancel();
+    _adInvalidator.dispose();
     _fullCardAd.state.removeListener(_handleFullCardState);
     _fullCardAd.dispose();
     _dayHintTimer?.cancel();
-    _reviewTimer?.cancel();
+    _review.dispose();
     _highlightTimer?.cancel();
     _toasts.dispose();
     super.dispose();
@@ -510,7 +511,9 @@ class _HomeDeckState extends State<HomeDeck>
   }
 
   bool _savingEntry = false;
-  String? _pendingEntryId;
+  String? get _pendingEntryId => _draft.pendingEntryId;
+  set _pendingEntryId(String? value) => _draft.pendingEntryId = value;
+
   Future<bool> _submitText(String text) async {
     if (_savingEntry) return false;
     final String trimmed = text.trim();
@@ -524,11 +527,8 @@ class _HomeDeckState extends State<HomeDeck>
     final String dateKey = bloc.state.selectedDateKey;
     final JournalEntry? editing = _editingEntry;
     final Completer<bool> completion = Completer<bool>();
-    if (_draftDateKey != null && _pendingEntryId == null) {
-      _pendingEntryId = const Uuid().v4();
-      _draftDirty = true;
-    }
-    _flushDraft();
+    _draft.prepareForSubmit();
+    _draft.flush();
     setState(() => _savingEntry = true);
     try {
       if (editing != null) {
@@ -584,39 +584,8 @@ class _HomeDeckState extends State<HomeDeck>
   // Vite `reviewPrompt.js` / `useReviewPrompt.js` — değerlendirme isteği
   // ---------------------------------------------------------------------------
 
-  Future<void> _recordNoteAndMaybeReview({bool allowPrompt = true}) async {
-    try {
-      final PreferencesStore prefs = context.read<PreferencesStore>();
-      final ReviewState state = ReviewState.fromRaw(
-        await prefs.read(ReviewPrompt.storageKey),
-      );
-      if (state.done) return;
-      final ReviewState next = state.recordNote();
-      await prefs.write(ReviewPrompt.storageKey, next.raw);
-      if (allowPrompt && ReviewPrompt.shouldPrompt(next)) _requestReview();
-    } catch (_) {
-      // Tercih yazılamazsa değerlendirme isteği günlüğü engellemez.
-    }
-  }
-
-  void _requestReview() {
-    final AppStrings strings = AppStrings(_language);
-    _reviewTimer?.cancel();
-    _reviewTimer = Timer(const Duration(milliseconds: 1200), () async {
-      if (!mounted || _reviewBlocked()) return;
-      try {
-        final ThemeTokens tokens = context.read<ThemeBloc>().state.tokens;
-        await showReviewModal(
-          context: context,
-          tokens: tokens,
-          strings: strings,
-          prefs: context.read<PreferencesStore>(),
-        );
-      } catch (_) {
-        // Play Store açılamasa bile durum işaretlenir; akış devam eder.
-      }
-    });
-  }
+  Future<void> _recordNoteAndMaybeReview({bool allowPrompt = true}) =>
+      _review.recordNoteAndMaybeReview(allowPrompt: allowPrompt);
 
   /// Vite `appInteractionPolicy.isReviewPromptBlocked` + modal/kilit kontrolü.
   bool _reviewBlocked() =>
