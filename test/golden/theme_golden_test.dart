@@ -7,7 +7,7 @@ import 'package:memoria_flutter/core/constants/theme_tokens.dart';
 import 'golden_helpers.dart';
 
 void main() {
-  testWidgets('6 tema golden görüntüsü v120 tokenlarıyla birebir', (
+  testWidgets('6 tema onaylı golden görüntülerini korur', (
     WidgetTester tester,
   ) async {
     expect(AppThemes.all, hasLength(AppConstants.themeIds.length));

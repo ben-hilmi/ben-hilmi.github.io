@@ -19,10 +19,16 @@ const Map<String, String> _stringsDe = <String, String>{
   'watchReward': 'Werbung ansehen',
   'rewardFailed': 'Belohnungsad konnte nicht abgeschlossen werden',
   'composerHint': 'Etwas schreiben...',
+  'composerOtherDateHint': 'Eine Notiz für dieses Datum schreiben…',
   'inspiration': 'Inspiration',
   'randomMemory': 'Zufällige Erinnerung',
   'attachFile': 'Datei hinzufügen',
   'send': 'Senden',
+  'draftSaveError':
+      'Der Entwurf konnte auf diesem Gerät nicht gespeichert werden.',
+  'saveNote': 'Notiz speichern',
+  'finishDraft':
+      'Speichere oder lösche deine Notiz, bevor du das Datum wechselst.',
   'deleteEntry': 'Löschen',
   'timeline': 'Zeitstrahl',
   'dicePrompt1': 'Was hat dich heute am meisten erfreut?',
@@ -81,8 +87,9 @@ const Map<String, String> _stringsDe = <String, String>{
   'imported':
       'Importiert: {added} neu, {duplicates} doppelt, {conflicts} Konflikte',
   'photoAttached': 'Foto hinzugefügt',
-  'searchTitle': 'Suchergebnisse',
+  'searchTitle': 'Suchen',
   'searchPlaceholder': 'Notizen durchsuchen...',
+  'searchClear': 'Suche leeren',
   'searchNoQuery': 'Geben Sie einen Suchbegriff ein',
   'searchNoResult': 'Keine Ergebnisse für „{query}“',
   'searchLoading': 'Erinnerungen werden geladen...',

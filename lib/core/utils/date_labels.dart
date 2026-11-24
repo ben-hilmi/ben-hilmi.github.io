@@ -128,6 +128,20 @@ abstract final class DateLabels {
     return list[date.weekday - 1];
   }
 
+  static String longDate(DateTime date, String language) {
+    final String month = monthName(date.month, language);
+    final int day = date.day;
+    final int year = date.year;
+    return switch (AppLocale.canonical(language)) {
+      'en' => '$month $day, $year',
+      'de' => '$day. $month $year',
+      'pt' => '$day de ${month.toLowerCase()} de $year',
+      'ja' || 'zh' => '$year年$month$day日',
+      'ko' => '$year년 $month $day일',
+      _ => '$day $month $year',
+    };
+  }
+
   /// PRD §11: ja/zh/ko → Y.M.D, en → M.D.Y, diğer → D.M.Y.
   static String format(String dateKey, String language) {
     final List<String> parts = dateKey.split('-');

@@ -144,26 +144,7 @@ class BackupCodec {
       final Map<String, DraftModel> drafts = <String, DraftModel>{};
       rawDrafts.forEach((Object? key, Object? draft) {
         final String date = key.toString();
-        if (!validDateKey(date) || draft is! Map || draft['text'] is! String) {
-          throw const InvalidBackupException('Invalid draft.');
-        }
-        final Map<String, dynamic> map = draft.cast<String, dynamic>();
-        _validateEntries(<String, dynamic>{
-          date: <dynamic>[
-            <String, dynamic>{
-              'id': 'draft',
-              'time': '00:00',
-              'text': map['text'],
-              if (map['image'] != null) 'image': map['image'],
-            },
-          ],
-        });
-        if (map['editingEntry'] != null) {
-          _validateEntries(<String, dynamic>{
-            date: <dynamic>[map['editingEntry']],
-          });
-        }
-        drafts[date] = DraftModel.fromJson(map, fallbackId: 'draft');
+        drafts[date] = validateDraft(date, draft);
       });
 
       final List<TrashItem> trash = <TrashItem>[];
@@ -235,6 +216,21 @@ class BackupCodec {
     return date.year == parts[0] &&
         date.month == parts[1] &&
         date.day == parts[2];
+  }
+
+  static DraftModel validateDraft(String dateKey, Object? draft) {
+    if (!validDateKey(dateKey) || draft is! Map || draft['text'] is! String) {
+      throw const InvalidBackupException('Invalid draft.');
+    }
+    final Map<String, dynamic> map = draft.cast<String, dynamic>();
+    _validateEntry(<String, dynamic>{
+      'id': 'draft',
+      'time': '00:00',
+      'text': map['text'],
+      'image': map['image'],
+    });
+    if (map['editingEntry'] != null) _validateEntry(map['editingEntry']);
+    return DraftModel.fromJson(map, fallbackId: 'draft');
   }
 
   static JournalEntries _validateEntries(Object? data) {

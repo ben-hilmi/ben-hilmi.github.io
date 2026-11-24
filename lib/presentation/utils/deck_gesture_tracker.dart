@@ -17,7 +17,8 @@ class DeckGestureTracker {
   final bool Function(double dy) canScrollEntries;
   final void Function() onUserInteraction;
   final void Function(Offset? drag) onDrag;
-  final void Function(SwipeAxis axis, SwipeDirection direction) onSwipe;
+  final void Function(SwipeAxis axis, SwipeDirection direction, double velocity)
+  onSwipe;
   final void Function() onHorizontalDrag;
 
   int? _pointer;
@@ -26,6 +27,8 @@ class DeckGestureTracker {
   Offset _start = Offset.zero;
   Offset _drag = Offset.zero;
   SwipeAxis? _axis;
+  VelocityTracker? _velocity;
+  Duration _lastMove = Duration.zero;
   bool _listScrolling = false;
   bool _overEntries = false;
 
@@ -41,10 +44,14 @@ class DeckGestureTracker {
     _overEntries = overEntries;
     _pointer = event.pointer;
     _start = event.position;
+    _velocity = VelocityTracker.withKind(event.kind)
+      ..addPosition(event.timeStamp, event.position);
   }
 
   void move(PointerMoveEvent event) {
     if (event.pointer != _pointer || _listScrolling) return;
+    _lastMove = event.timeStamp;
+    _velocity?.addPosition(event.timeStamp, event.position);
     final Offset delta = event.position - _start;
     if (_axis == null) {
       final double x = delta.dx.abs();
@@ -74,17 +81,33 @@ class DeckGestureTracker {
     final SwipeAxis? axis = _axis;
     final Offset drag = _drag;
     final bool trackedDrag = axis != null && !_listScrolling;
+    final bool movingAtRelease =
+        event.timeStamp - _lastMove < const Duration(milliseconds: 75);
+    final Offset speed = movingAtRelease
+        ? _velocity?.getVelocity().pixelsPerSecond ?? Offset.zero
+        : Offset.zero;
     reset();
     onUserInteraction();
     if (!trackedDrag) return;
 
+    final bool horizontal = axis == SwipeAxis.horizontal;
+    final double velocity = horizontal ? speed.dx : speed.dy;
+    final double crossVelocity = horizontal ? speed.dy : speed.dx;
+    final double displacement = horizontal ? drag.dx : drag.dy;
+    final bool quickRelease =
+        drag.distance >= 24 &&
+        velocity.abs() >= 750 &&
+        velocity.abs() > crossVelocity.abs() &&
+        velocity.sign == displacement.sign;
     final SwipeDirection? direction = SwipeThreshold.resolve(
       axis,
       drag.dx,
       drag.dy,
+      threshold: quickRelease ? 24 : SwipeThreshold.notch,
     );
-    if (direction != null && drag.distance > SwipeThreshold.notch) {
-      onSwipe(axis, direction);
+    if (direction != null &&
+        (quickRelease || drag.distance > SwipeThreshold.notch)) {
+      onSwipe(axis, direction, velocity);
     } else {
       onDrag(null);
     }
@@ -104,6 +127,7 @@ class DeckGestureTracker {
     _excludedPointer = null;
     _drag = Offset.zero;
     _axis = null;
+    _velocity = null;
     _listScrolling = false;
     _overEntries = false;
   }

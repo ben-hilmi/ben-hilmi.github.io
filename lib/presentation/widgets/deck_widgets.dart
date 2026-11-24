@@ -284,34 +284,39 @@ class _MorphFabState extends State<MorphFab>
   }
 }
 
-/// Dikey yıl geçişinde gösterilen hayalet gün numarası.
+/// Gün kartının arkasında görünen komşu gün numarası.
 class GhostDayIndicator extends StatelessWidget {
   const GhostDayIndicator({
     super.key,
     required this.date,
     required this.language,
     required this.tokens,
+    this.compact = false,
   });
 
   final DateTime date;
   final String language;
   final ThemeTokens tokens;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
+    final Widget number = Text(
+      date.day.toString(),
+      maxLines: 1,
+      style: TextStyle(
+        color: tokens.extras.ghostNum,
+        fontSize: compact ? 13 : 34,
+        fontWeight: compact ? FontWeight.w600 : FontWeight.w300,
+        height: 1,
+        fontFamily: 'Outfit',
+      ),
+    );
+    if (compact) return FittedBox(fit: BoxFit.scaleDown, child: number);
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
-        Text(
-          '${date.day}',
-          style: TextStyle(
-            color: tokens.extras.ghostNum,
-            fontSize: 42,
-            fontWeight: FontWeight.w300,
-            height: 1,
-            fontFamily: 'Outfit',
-          ),
-        ),
+        number,
         const SizedBox(height: 2),
         Text(
           DateLabels.weekday(date, language).toUpperCase(),

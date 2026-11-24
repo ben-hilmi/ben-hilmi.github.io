@@ -23,6 +23,7 @@ import '../models/journal_entry.dart';
 class JournalRepositoryImpl
     implements
         AtomicJournalRepository,
+        DraftJournalRepository,
         RecoverableJournalRepository,
         PhotoJournalRepository {
   JournalRepositoryImpl({
@@ -209,6 +210,94 @@ class JournalRepositoryImpl
       await _upsertDay(dateKey, remaining);
     },
   );
+
+  @override
+  Future<JournalDraft?> latestDraft() => _serialize(() async {
+    await _ensureLoaded();
+    if (_extrasUnreadable) return null;
+    for (final item in _drafts.entries.toList().reversed) {
+      final DraftModel draft = item.value;
+      if (draft.text.isEmpty &&
+          draft.image == null &&
+          draft.editingEntry == null) {
+        continue;
+      }
+      final List<JournalEntry> day = _cache[item.key] ?? const <JournalEntry>[];
+      if (draft.editingEntry != null) {
+        final JournalEntry? entry = day
+            .where((entry) => entry.id == draft.editingEntry!.id)
+            .firstOrNull;
+        if (entry != null &&
+            entry.text == draft.text.trim() &&
+            await _matchesDraftImage(entry.image, draft.image)) {
+          continue;
+        }
+      } else if (draft.entryId != null &&
+          _cache.values.any((entries) {
+            return entries.any((entry) => entry.id == draft.entryId);
+          })) {
+        continue;
+      }
+      return (dateKey: item.key, draft: draft);
+    }
+    return null;
+  });
+
+  @override
+  Future<void> storeDraft(String dateKey, DraftModel draft) =>
+      _serialize(() async {
+        await _ensureLoaded();
+        final JournalEntry? editing = draft.editingEntry;
+        final JournalEntry? portableEditing = editing == null
+            ? null
+            : await _resolveEntry(editing);
+        final String? image = draft.image;
+        final DraftModel portableDraft = DraftModel(
+          text: draft.text,
+          image: image == editing?.image
+              ? portableEditing?.image
+              : image == null
+              ? null
+              : await resolvePhoto(image),
+          editingEntry: portableEditing,
+          entryId: draft.entryId,
+        );
+        BackupCodec.validateDraft(dateKey, portableDraft.toJson());
+        final next = Map<String, DraftModel>.of(_drafts)..remove(dateKey);
+        next[dateKey] = portableDraft;
+        await _replaceDrafts(next);
+      });
+
+  @override
+  Future<void> clearDraft(String dateKey, {required String? entryId}) =>
+      _serialize(() async {
+        await _ensureLoaded();
+        final DraftModel? existing = _drafts[dateKey];
+        if (existing == null || existing.entryId != entryId) return;
+        await _replaceDrafts(
+          Map<String, DraftModel>.of(_drafts)..remove(dateKey),
+        );
+      });
+
+  Future<bool> _matchesDraftImage(String? image, String? draftImage) async {
+    if (image == draftImage) return true;
+    if (image == null || draftImage == null) return false;
+    try {
+      return await resolvePhoto(image) == draftImage;
+    } on Object {
+      return false;
+    }
+  }
+
+  Future<void> _replaceDrafts(Map<String, DraftModel> next) async {
+    if (_extrasUnreadable) {
+      throw const BackupException('UNREADABLE_EXTRAS_PROTECTED');
+    }
+    final List<int> key = await _existingKey();
+    await dayStore.setMeta(_extrasKey, await _sealExtras(key, next, _trash));
+    _drafts = next;
+    _extrasNeedReencrypt = false;
+  }
 
   @override
   Future<BackupResult> exportBackup() => _serialize(() async {
@@ -571,18 +660,11 @@ class JournalRepositoryImpl
     Map<String, DraftModel> drafts,
     List<TrashItem> trash,
   ) async {
-    final String plain = jsonEncode(<String, dynamic>{
-      // Şifreli zarfın içi de v120 yedek biçiminde tutulur; _loadExtras
-      // aynı BackupCodec doğrulamasını uygular.
-      'format': 'memoria-full',
-      'version': 1,
-      'entries': <String, dynamic>{},
-      'drafts': drafts.map(
-        (String date, DraftModel draft) =>
-            MapEntry<String, dynamic>(date, draft.toJson()),
-      ),
-      'trash': trash.map((TrashItem item) => item.toJson()).toList(),
-    });
+    final String plain = BackupCodec.encode(
+      const <String, List<JournalEntry>>{},
+      drafts: drafts,
+      trash: trash,
+    );
     final SealedDay sealed = await _cipher.seal(
       dateKey: CryptoConstants.extrasAad,
       plainText: plain,

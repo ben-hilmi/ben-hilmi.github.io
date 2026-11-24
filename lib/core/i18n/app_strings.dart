@@ -101,11 +101,15 @@ class AppStrings {
   String get watchReward => _v('watchReward');
   String get rewardFailed => _v('rewardFailed');
   String get composerHint => _v('composerHint');
+  String get composerOtherDateHint => _v('composerOtherDateHint');
   String get inspiration => _v('inspiration');
   String get randomMemory => _v('randomMemory');
   String get attachFile => _v('attachFile');
   String get photoAttached => _v('photoAttached');
   String get send => _v('send');
+  String get saveNote => _v('saveNote');
+  String get finishDraft => _v('finishDraft');
+  String get draftSaveError => _v('draftSaveError');
   String get deleteEntry => _v('deleteEntry');
   String get timeline => _v('timeline');
 
@@ -194,6 +198,7 @@ class AppStrings {
 
   String get searchTitle => _v('searchTitle');
   String get searchPlaceholder => _v('searchPlaceholder');
+  String get searchClear => _v('searchClear');
   String get searchNoQuery => _v('searchNoQuery');
   String searchNoResult(String query) =>
       _v('searchNoResult').replaceFirst('{query}', query);

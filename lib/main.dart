@@ -213,13 +213,22 @@ class _StartupGateState extends State<_StartupGate> {
     debugShowCheckedModeBanner: false,
     theme: AppThemes.midnight.toThemeData(),
     home: Scaffold(
+      backgroundColor: const Color(0xFF121218),
       body: Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              const Text('Memoria', style: TextStyle(fontSize: 24)),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(24),
+                child: Image.asset(
+                  'assets/branding/memoria-launch.png',
+                  width: 144,
+                  height: 144,
+                  semanticLabel: 'Memoria',
+                ),
+              ),
               const SizedBox(height: 20),
               if (!failed)
                 const CircularProgressIndicator()

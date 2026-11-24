@@ -146,68 +146,77 @@ extension _CalendarChrome on _CalendarModalState {
           ),
           const SizedBox(width: 10),
           Expanded(child: Text(_s.goToDate, style: titleStyle)),
-          SizedBox(
-            width: MemoriaGeometry.modalCloseHit,
-            height: MemoriaGeometry.modalCloseHit,
-            child: Semantics(
-              button: true,
-              label: _s.close,
-              child: ExcludeSemantics(
-                child: IconButton(
-                  key: const Key('calendar_close'),
-                  padding: EdgeInsets.zero,
-                  tooltip: _s.close,
-                  onPressed: () => Navigator.of(context).pop(),
-                  icon: Icon(
-                    Icons.close_rounded,
-                    size: 16,
-                    color: t.foreground,
+          if (!widget.embedded)
+            SizedBox(
+              width: MemoriaGeometry.modalCloseHit,
+              height: MemoriaGeometry.modalCloseHit,
+              child: Semantics(
+                button: true,
+                label: _s.close,
+                child: ExcludeSemantics(
+                  child: IconButton(
+                    key: const Key('calendar_close'),
+                    padding: EdgeInsets.zero,
+                    tooltip: _s.close,
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: Icon(
+                      Icons.close_rounded,
+                      size: 16,
+                      color: t.foreground,
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
         ],
       ),
     );
   }
 
   Widget _footer(ThemeTokens t) {
-    final List<Widget> buttons = <Widget>[
-      Expanded(
-        child: _footerButton(
-          t,
-          key: const Key('calendar_month_summary'),
-          icon: Icons.view_agenda_outlined,
-          label: _s.monthSummary,
-          onPressed: () {
-            widget.onSelected(
-              JournalDateUtils.key(DateTime(_month.year, _month.month, 1)),
-            );
-            widget.onMonthSummary?.call();
-          },
-        ),
-      ),
-    ];
-    if (widget.onExportPdf != null) {
-      buttons
-        ..add(const SizedBox(width: 8))
-        ..add(Expanded(child: _pdfFooterButton(t)));
-    }
-    buttons
-      ..add(const SizedBox(width: 8))
-      ..add(
-        Expanded(
-          child: _footerButton(
-            t,
-            key: const Key('calendar_today'),
-            icon: Icons.today_outlined,
-            label: _s.todayBtn,
-            onPressed: _selectToday,
-          ),
-        ),
-      );
-    return Row(children: buttons);
+    final Widget summary = _footerButton(
+      t,
+      key: const Key('calendar_month_summary'),
+      icon: Icons.view_agenda_outlined,
+      label: _s.monthSummary,
+      onPressed: () {
+        widget.onSelected(
+          JournalDateUtils.key(DateTime(_month.year, _month.month, 1)),
+        );
+        widget.onMonthSummary?.call();
+      },
+    );
+    final Widget today = _footerButton(
+      t,
+      key: const Key('calendar_today'),
+      icon: Icons.today_outlined,
+      label: _s.todayBtn,
+      onPressed: _selectToday,
+    );
+    final Widget? pdf = widget.onExportPdf == null ? null : _pdfFooterButton(t);
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final bool stacked = pdf != null && constraints.maxWidth < 340;
+        final Widget actions = Row(
+          children: <Widget>[
+            Expanded(child: summary),
+            if (pdf != null) ...<Widget>[
+              const SizedBox(width: 8),
+              Expanded(child: pdf),
+            ],
+            if (!stacked) ...<Widget>[
+              const SizedBox(width: 8),
+              Expanded(child: today),
+            ],
+          ],
+        );
+        if (!stacked) return actions;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[actions, const SizedBox(height: 8), today],
+        );
+      },
+    );
   }
 
   Widget _pdfFooterButton(ThemeTokens t) {
@@ -219,7 +228,9 @@ extension _CalendarChrome on _CalendarModalState {
       enabled: !_pdfBusy,
       label: label,
       child: Material(
-        color: t.entryBg.withValues(alpha: _pdfBusy ? .7 : 1),
+        color: _pdfBusy
+            ? t.entryBg.withValues(alpha: t.entryBg.a * .7)
+            : t.entryBg,
         borderRadius: BorderRadius.circular(
           MemoriaGeometry.modalRadiusCompact * .6,
         ),
@@ -262,10 +273,9 @@ extension _CalendarChrome on _CalendarModalState {
                 const SizedBox(width: 6),
                 Flexible(
                   child: Text(
-                    label,
+                    widget.embedded && !_pdfBusy ? 'PDF' : label,
                     key: const Key('calendar_pdf_button_label'),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
                     style: TextStyle(
                       color: t.entryText,
                       fontFamily: 'Outfit',
@@ -354,8 +364,7 @@ extension _CalendarChrome on _CalendarModalState {
                 Flexible(
                   child: Text(
                     label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
                     style: TextStyle(
                       color: t.entryText,
                       fontFamily: 'Outfit',

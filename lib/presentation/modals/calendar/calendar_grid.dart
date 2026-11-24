@@ -50,10 +50,25 @@ extension _CalendarGrid on _CalendarModalState {
                   padding: const EdgeInsets.symmetric(vertical: 6),
                   child: Column(
                     children: <Widget>[
-                      Text(
-                        '${DateLabels.monthName(_month.month, widget.language)} ${_month.year}',
-                        textAlign: TextAlign.center,
-                        style: monthStyle,
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: <Widget>[
+                          Flexible(
+                            child: Text(
+                              '${DateLabels.monthName(_month.month, widget.language)} ${_month.year}',
+                              textAlign: TextAlign.center,
+                              style: monthStyle,
+                            ),
+                          ),
+                          if (widget.embedded) ...<Widget>[
+                            const SizedBox(width: 4),
+                            Icon(
+                              Icons.expand_more_rounded,
+                              size: 17,
+                              color: t.secondaryText,
+                            ),
+                          ],
+                        ],
                       ),
                       const SizedBox(height: 2),
                       if (_monthNotes > 0)
@@ -155,18 +170,20 @@ extension _CalendarGrid on _CalendarModalState {
           },
         ),
       ),
-      const SizedBox(height: 6),
-      Text(
-        _s.calendarHint,
-        key: const Key('calendar_nav_hint'),
-        textAlign: TextAlign.center,
-        style: TextStyle(
-          color: t.secondaryText,
-          fontFamily: 'Outfit',
-          fontSize: 11,
-          height: 1.4,
+      if (!widget.embedded) ...<Widget>[
+        const SizedBox(height: 6),
+        Text(
+          _s.calendarHint,
+          key: const Key('calendar_nav_hint'),
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: t.secondaryText,
+            fontFamily: 'Outfit',
+            fontSize: 11,
+            height: 1.4,
+          ),
         ),
-      ),
+      ],
       const SizedBox(height: 8),
       _footer(t),
     ];
@@ -186,6 +203,7 @@ extension _CalendarGrid on _CalendarModalState {
     required bool isFuture,
   }) {
     final Color accent = t.highlight;
+    final bool solidSelection = selected && t.id == 'blossom';
     final Color indicatorColor = selected
         ? _selectedTextColor(t)
         : t.foreground;
@@ -195,7 +213,12 @@ extension _CalendarGrid on _CalendarModalState {
     double borderWidth = 1;
     List<BoxShadow>? shadows;
 
-    if (selected) {
+    if (isToday && !selected) {
+      borderColor = t.accentStrong;
+    } else if (solidSelection) {
+      background = t.sendBg;
+      borderColor = t.accentStrong;
+    } else if (selected) {
       background = accent.withValues(alpha: t.id == 'dim' ? .25 : .18);
       borderColor = t.accentStrong.withValues(alpha: .9);
       borderWidth = 1.5;
@@ -225,9 +248,6 @@ extension _CalendarGrid on _CalendarModalState {
     } else if (hasNotes) {
       background = accent.withValues(alpha: .07);
       borderColor = accent.withValues(alpha: .30);
-    } else if (isToday) {
-      background = accent.withValues(alpha: .06);
-      borderColor = accent.withValues(alpha: .45);
     } else if (isWeekend) {
       background = accent.withValues(alpha: .04);
       borderColor = accent.withValues(alpha: .16);
@@ -272,7 +292,7 @@ extension _CalendarGrid on _CalendarModalState {
         // semantik facilere eklenmesini engelle (aynı gün two kez okunmasın).
         child: ExcludeSemantics(
           child: Opacity(
-            opacity: isFuture ? (isWeekend ? .9 : .84) : 1,
+            opacity: isFuture && !solidSelection ? (isWeekend ? .9 : .84) : 1,
             child: Container(
               key: Key('calendar_cell_$key'),
               width: double.infinity,
@@ -377,8 +397,9 @@ extension _CalendarGrid on _CalendarModalState {
   );
 
   /// Seçili gün / gösterge dolgusunun üzerinde kontrastı garanti edilen yazı.
-  Color _selectedTextColor(ThemeTokens t) =>
-      ThemeAccents.accessibleAccentFill(t.id).color;
+  Color _selectedTextColor(ThemeTokens t) => t.id == 'blossom'
+      ? Colors.white
+      : ThemeAccents.accessibleAccentFill(t.id).color;
 
   Widget _yearGrid(BuildContext context, ThemeTokens t) {
     final List<int> years = <int>[
@@ -442,12 +463,13 @@ extension _CalendarGrid on _CalendarModalState {
             itemBuilder: (BuildContext context, int index) {
               final int year = years[index];
               final bool selected = year == _month.year;
+              final bool solidSelection = selected && t.id == 'blossom';
               final bool current = year == currentYear;
               final Color borderColor = selected
                   ? t.accentStrong
                   : (current ? t.accentBorder : t.navBorder);
               final Color background = selected
-                  ? t.accentSoft
+                  ? (solidSelection ? t.sendBg : t.accentSoft)
                   : (current ? t.entryBg : Colors.transparent);
               final String label =
                   '$year'
@@ -472,7 +494,7 @@ extension _CalendarGrid on _CalendarModalState {
                         color: borderColor,
                         width: selected ? 1.5 : 1,
                       ),
-                      boxShadow: selected
+                      boxShadow: selected && !solidSelection
                           ? <BoxShadow>[
                               BoxShadow(
                                 color: t.highlight.withValues(alpha: .12),
@@ -494,7 +516,9 @@ extension _CalendarGrid on _CalendarModalState {
                           '$year',
                           style: TextStyle(
                             color: selected
-                                ? t.accentStrong
+                                ? (solidSelection
+                                      ? _selectedTextColor(t)
+                                      : t.accentStrong)
                                 : t.extras.modalText,
                             fontFamily: 'Outfit',
                             fontSize: 14,

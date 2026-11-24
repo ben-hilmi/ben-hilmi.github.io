@@ -18,10 +18,9 @@ class GhostYear extends StatelessWidget {
     this.revealDateLabel,
     this.revealPast = false,
     this.revealColor,
-    this.compact = false,
   });
 
-  static const double _bandHeight = 28;
+  static const double _bandHeight = 22;
   static const double _fontSize = 18;
 
   final int year;
@@ -33,7 +32,11 @@ class GhostYear extends StatelessWidget {
   final String? revealDateLabel;
   final bool revealPast;
   final Color? revealColor;
-  final bool compact;
+
+  static double bandHeight(BuildContext context) => math.max(
+    _bandHeight,
+    MediaQuery.textScalerOf(context).scale(_fontSize) + 4,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -50,10 +53,6 @@ class GhostYear extends StatelessWidget {
       ),
     );
 
-    final double height = math.max(
-      compact ? 22 : _bandHeight,
-      MediaQuery.textScalerOf(context).scale(_fontSize) + (compact ? 4 : 8),
-    );
     final ValueListenable<double>? progress = revealProgress;
     final String? date = revealDateLabel;
     final Widget content = progress == null || date == null
@@ -85,7 +84,7 @@ class GhostYear extends StatelessWidget {
           );
 
     return SizedBox(
-      height: height,
+      height: bandHeight(context),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,

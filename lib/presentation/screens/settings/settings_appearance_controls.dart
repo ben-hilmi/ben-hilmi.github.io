@@ -35,6 +35,7 @@ class SettingsThemeTile extends StatelessWidget {
   Widget build(BuildContext context) => Semantics(
     button: true,
     selected: selected,
+    hint: previewing ? V120Copy(strings.language).livePreview : null,
     label: strings.themeLabel(theme.id),
     child: Material(
       color: theme.cardBg,
@@ -56,9 +57,9 @@ class SettingsThemeTile extends StatelessWidget {
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
               color: selected || previewing
-                  ? tokens.highlight
+                  ? theme.accentStrong
                   : tokens.extras.cardHeaderBorder,
-              width: selected ? 1.4 : 1,
+              width: selected || previewing ? 1.5 : 1,
             ),
           ),
           child: Row(
@@ -77,7 +78,7 @@ class SettingsThemeTile extends StatelessWidget {
               Expanded(
                 child: Text(
                   strings.themeLabel(theme.id),
-                  maxLines: 1,
+                  maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: theme.entryText,
@@ -89,13 +90,17 @@ class SettingsThemeTile extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(left: 4, right: 6),
                 child: Icon(
-                  !unlocked
-                      ? Icons.lock_outline
-                      : selected
+                  selected
                       ? Icons.check_circle
+                      : previewing
+                      ? Icons.visibility_outlined
+                      : !unlocked
+                      ? Icons.lock_outline
                       : Icons.circle_outlined,
                   size: 12,
-                  color: selected ? tokens.highlight : theme.secondaryText,
+                  color: selected || previewing
+                      ? theme.foreground
+                      : theme.secondaryText,
                 ),
               ),
             ],

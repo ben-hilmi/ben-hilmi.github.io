@@ -1,5 +1,28 @@
 part of '../home_deck.dart';
 
+class _DeckViewportClip extends CustomClipper<Rect> {
+  const _DeckViewportClip(this.topReveal, this.bottomReveal);
+
+  final double topReveal;
+  final double bottomReveal;
+
+  @override
+  Rect getClip(Size size) =>
+      Rect.fromLTRB(0, -topReveal, size.width, size.height + bottomReveal);
+
+  @override
+  bool shouldReclip(_DeckViewportClip oldClipper) =>
+      oldClipper.topReveal != topReveal ||
+      oldClipper.bottomReveal != bottomReveal;
+}
+
+const double _twoPaneMinWidth = 840;
+const double _wideDeckMaxWidth = 560;
+
+double _deckCardWidth(double availableWidth, bool twoPane) => twoPane
+    ? math.min(_wideDeckMaxWidth, availableWidth * .90)
+    : MemoriaGeometry.cardWidth(availableWidth);
+
 extension _HomeDeckView on _HomeDeckState {
   String _yearDateLabel(DateTime date) =>
       '${date.day} ${DateLabels.monthName(date.month, _language)}';
@@ -28,6 +51,7 @@ extension _HomeDeckView on _HomeDeckState {
             final ThemeTokens t =
                 PresentationPreferences.themePreview.value ?? theme.tokens;
             final AppStrings s = AppStrings(_language);
+            final bool blossom = t.id == 'blossom';
             final DateTime currentDate = JournalDateUtils.parse(
               _currentPageKey,
             );
@@ -40,56 +64,69 @@ extension _HomeDeckView on _HomeDeckState {
               JournalDateUtils.addYears(currentDate, 1),
             );
 
-            return Scaffold(
-              body: Stack(
-                children: <Widget>[
-                  // Vite `body` arka planı (tema rengi + glass gradyanı).
-                  Positioned.fill(
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: t.appBg,
-                        gradient: t.appBgGradient == null
-                            ? null
-                            : LinearGradient(
-                                colors: t.appBgGradient!,
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                              ),
-                      ),
+            final double topYearBandHeight = GhostYear.bandHeight(context);
+            final bool twoPane =
+                MediaQuery.sizeOf(context).width >= _twoPaneMinWidth;
+
+            final Widget deck = Stack(
+              children: <Widget>[
+                // Vite `body` arka planı (tema rengi + glass gradyanı).
+                Positioned.fill(
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: blossom ? const Color(0xFFF7CFE2) : t.appBg,
+                      gradient: t.appBgGradient == null
+                          ? null
+                          : LinearGradient(
+                              colors: t.appBgGradient!,
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            ),
                     ),
                   ),
-                  // Vite `AnimatedBlobs` (z-index 0): arka plan üstü, içerik altı.
-                  Positioned.fill(child: MemoriaBlobs(tokens: t)),
-                  Column(
-                    children: <Widget>[
-                      const SafeArea(
-                        key: Key('deck_top_safe_area'),
-                        bottom: false,
-                        child: SizedBox.shrink(),
-                      ),
-                      // Üst Hayalet Yıl (Örn: 2025)
-                      _swipeIndicator(
-                        hiddenOn: SwipeAxis.horizontal,
-                        child: YearParallax(
-                          yearMotion: _deckDrag,
-                          factor: DeckCardMotion.yearGhostParallax,
-                          past: true,
-                          child: GhostYear(
-                            year: prevYear,
-                            yearSuffix: _yearSuffix,
-                            color: t.year.past,
-                            glow: t.year.pastGlow,
-                            key: const Key('deck_prev_year'),
-                            onTap: () => _shiftYear(SwipeDirection.previous),
-                            revealProgress: _swipeNudge.progress,
-                            revealDateLabel: prevYearDate,
-                            revealPast: false,
-                            revealColor: t.dateText,
+                ),
+                // Yalnızca `glass` temasında kartın arkasına canlı gradyan
+                // lekeleri yerleştirilir; `BackdropFilter(blur:16)` bunları
+                // kırarak buzlu cam derinliği verir. Diğer temaların v120
+                // arka planı birebir korunur (`hasGradient` yalnızca glass'te).
+                if (t.hasGradient)
+                  Positioned.fill(
+                    child: MemoriaBlobs(
+                      key: const Key('deck_ambient_blobs'),
+                      tokens: t,
+                    ),
+                  ),
+                if (!blossom)
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: DecoratedBox(
+                        key: const Key('deck_dock_backdrop'),
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: <Color>[
+                              t.cardBgFocus.withValues(alpha: 0),
+                              t.cardBgFocus,
+                            ],
+                            stops: const <double>[.55, .98],
                           ),
                         ),
                       ),
-                      // Orta Alan (Gün Kartları)
-                      Expanded(
+                    ),
+                  ),
+                Column(
+                  children: <Widget>[
+                    const SafeArea(
+                      key: Key('deck_top_safe_area'),
+                      bottom: false,
+                      child: SizedBox.shrink(),
+                    ),
+                    SizedBox(height: topYearBandHeight),
+                    // Orta Alan (Gün Kartları)
+                    Expanded(
+                      child: _deckNavigationSemantics(
+                        currentDate,
                         child: Listener(
                           behavior: HitTestBehavior.translucent,
                           onPointerDown: _onPointerDown,
@@ -102,18 +139,18 @@ extension _HomeDeckView on _HomeDeckState {
                                   BuildContext context,
                                   BoxConstraints constraints,
                                 ) {
-                                  final double cardWidth =
-                                      MemoriaGeometry.cardWidth(
-                                        constraints.maxWidth,
-                                      );
-                                  final double edge =
-                                      math.max<double>(
-                                        0,
-                                        constraints.maxWidth / 2 -
-                                            cardWidth / 2 -
-                                            30,
-                                      ) -
-                                      16;
+                                  final double cardWidth = _deckCardWidth(
+                                    constraints.maxWidth,
+                                    twoPane,
+                                  );
+                                  final double gutter =
+                                      (constraints.maxWidth - cardWidth) / 2;
+                                  final bool compactGhosts = gutter < 40;
+                                  final double ghostWidth = math.min(
+                                    gutter,
+                                    64,
+                                  );
+                                  final double edge = gutter - ghostWidth;
                                   final bool lightMode =
                                       t.id == 'light' ||
                                       t.id == 'glass' ||
@@ -124,30 +161,23 @@ extension _HomeDeckView on _HomeDeckState {
                                   return Stack(
                                     clipBehavior: Clip.none,
                                     children: <Widget>[
-                                      Positioned.fill(
-                                        child: _buildCardStage(
-                                          currentDate,
-                                          t,
-                                          journal,
-                                          constraints.biggest,
-                                          cardWidth,
-                                        ),
-                                      ),
-                                      // 42px gün numarası + 12px kısaltılmış gün.
+                                      // Yan günler kart destesinin arkasında kalır.
                                       Positioned(
                                         left: edge,
                                         top: 0,
                                         bottom: 0,
-                                        width: 64,
+                                        width: ghostWidth,
                                         child: IgnorePointer(
                                           child: Center(
-                                            child: _swipeIndicator(
-                                              hiddenOn: SwipeAxis.vertical,
+                                            child: _animatedGhostDay(
+                                              previous: true,
+                                              cardWidth: cardWidth,
                                               opacity: ghostOpacity,
                                               child: GhostDayIndicator(
                                                 key: const Key(
                                                   'deck_ghost_previous_day',
                                                 ),
+                                                compact: compactGhosts,
                                                 date: JournalDateUtils.addDays(
                                                   currentDate,
                                                   -1,
@@ -163,16 +193,18 @@ extension _HomeDeckView on _HomeDeckState {
                                         right: edge,
                                         top: 0,
                                         bottom: 0,
-                                        width: 64,
+                                        width: ghostWidth,
                                         child: IgnorePointer(
                                           child: Center(
-                                            child: _swipeIndicator(
-                                              hiddenOn: SwipeAxis.vertical,
+                                            child: _animatedGhostDay(
+                                              previous: false,
+                                              cardWidth: cardWidth,
                                               opacity: ghostOpacity,
                                               child: GhostDayIndicator(
                                                 key: const Key(
                                                   'deck_ghost_next_day',
                                                 ),
+                                                compact: compactGhosts,
                                                 date: JournalDateUtils.addDays(
                                                   currentDate,
                                                   1,
@@ -184,6 +216,61 @@ extension _HomeDeckView on _HomeDeckState {
                                           ),
                                         ),
                                       ),
+                                      if (!_swipeNudge.isNudging.value)
+                                        Positioned.fill(
+                                          child: IgnorePointer(
+                                            child: ValueListenableBuilder<SwipeAxis?>(
+                                              valueListenable: _deckSwipeAxis,
+                                              builder: (context, axis, child) =>
+                                                  axis == null
+                                                  ? child!
+                                                  : const SizedBox.shrink(),
+                                              child: Center(
+                                                child: SizedBox(
+                                                  width: cardWidth,
+                                                  height: constraints.maxHeight,
+                                                  child: DecoratedBox(
+                                                    decoration: BoxDecoration(
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                            MemoriaGeometry
+                                                                .cardRadius,
+                                                          ),
+                                                      boxShadow:
+                                                          DayCard.shadows(
+                                                            t,
+                                                            focused: true,
+                                                          ),
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      Positioned.fill(
+                                        child: _buildCardStage(
+                                          context,
+                                          currentDate,
+                                          t,
+                                          journal,
+                                          constraints.biggest,
+                                          cardWidth,
+                                          topYearBandHeight,
+                                        ),
+                                      ),
+                                      if (compactGhosts)
+                                        Positioned(
+                                          left: 16,
+                                          right: 16,
+                                          bottom: 12,
+                                          child: IgnorePointer(
+                                            child: _dragDateHint(
+                                              currentDate,
+                                              t,
+                                            ),
+                                          ),
+                                        ),
                                       // Vite `.day-swipe-preview-hint` (z 61).
                                       if (_dayHintVisible)
                                         DaySwipeHint(
@@ -230,107 +317,148 @@ extension _HomeDeckView on _HomeDeckState {
                           ),
                         ),
                       ),
-                      // Alt Hayalet Yıl (Örn: 2027)
-                      _swipeIndicator(
-                        hiddenOn: SwipeAxis.horizontal,
-                        child: YearParallax(
-                          yearMotion: _deckDrag,
-                          factor: DeckCardMotion.yearGhostParallax,
-                          past: false,
-                          child: GhostYear(
-                            year: nextYear,
-                            yearSuffix: _yearSuffix,
-                            color: t.year.future,
-                            glow: t.year.futureGlow,
-                            key: const Key('deck_next_year'),
-                            onTap: () => _shiftYear(SwipeDirection.next),
-                            revealProgress: _swipeNudge.progress,
-                            revealDateLabel: nextYearDate,
-                            revealPast: true,
-                            revealColor: t.dateText,
-                            compact: true,
-                          ),
+                    ),
+                    // Alt Hayalet Yıl (Örn: 2027)
+                    _swipeIndicator(
+                      hiddenOn: SwipeAxis.horizontal,
+                      child: YearParallax(
+                        yearMotion: _deckDrag,
+                        factor: DeckCardMotion.yearGhostParallax,
+                        past: false,
+                        child: GhostYear(
+                          year: nextYear,
+                          yearSuffix: _yearSuffix,
+                          color: t.year.future,
+                          glow: t.year.futureGlow,
+                          key: const Key('deck_next_year'),
+                          onTap: () => _shiftYear(SwipeDirection.next),
+                          revealProgress: _swipeNudge.progress,
+                          revealDateLabel: nextYearDate,
+                          revealPast: true,
+                          revealColor: t.dateText,
                         ),
                       ),
-                      // Composer Bar
-                      ComposerBar(
-                        key: const Key('deck_composer_dock'),
-                        topPadding: 0,
-                        tokens: t,
-                        strings: s,
-                        onSave: _submitText,
-                        keyboardVisible:
-                            MediaQuery.viewInsetsOf(context).bottom > 0,
-                        dateHint:
-                            journal.selectedDateKey ==
-                                JournalDateUtils.todayKey()
-                            ? null
-                            : BackupStrings(_language).dateHint(
-                                DateLabels.format(
-                                  journal.selectedDateKey,
-                                  _language,
-                                ),
+                    ),
+                    // Composer Bar
+                    ComposerBar(
+                      key: const Key('deck_composer_dock'),
+                      maxWidth: twoPane ? _wideDeckMaxWidth : 460,
+                      focusNode: _composerFocus,
+                      topPadding: 0,
+                      floating: true,
+                      tokens: t,
+                      strings: s,
+                      onSave: _submitText,
+                      keyboardVisible:
+                          MediaQuery.viewInsetsOf(context).bottom > 0,
+                      dateHint:
+                          journal.selectedDateKey == JournalDateUtils.todayKey()
+                          ? null
+                          : BackupStrings(_language).dateHint(
+                              DateLabels.longDate(
+                                JournalDateUtils.parse(journal.selectedDateKey),
+                                _language,
                               ),
-                        editing: _editingEntry != null,
-                        onCancelEdit: () => setState(() {
-                          _editingEntry = null;
-                          _pendingImage = null;
-                          _composerText = null;
-                          _pendingEntryId = null;
-                        }),
-                        onTextChanged: (String value) =>
-                            setState(() => _composerText = value),
-                        onAttachment: _pickImage,
-                        onRandomMemory: _handleRandomMemory,
-                        image: _pendingImage,
-                        onClearImage: () =>
-                            setState(() => _pendingImage = null),
-                        editToken: _editToken,
-                        editText: _composerText ?? _editingEntry?.text,
-                        onFocusChanged: (bool focused) {
-                          _composerFocused = focused;
-                          _swipeNudge.setFocused(focused);
-                          _cadence.setKeyboardVisible(focused);
-                        },
-                        autoFocus: !_guideWillPlay,
-                      ),
-                      if (journal.message != null && journal.message != s.saved)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 4),
-                          child: Text(
-                            journal.message!,
-                            style: TextStyle(
-                              color: t.secondaryText,
-                              fontSize: 12,
                             ),
+                      editing: _editingEntry != null,
+                      onCancelEdit: _cancelComposerEdit,
+                      onTextChanged: _onComposerDraftTextChanged,
+                      onAttachment: _pickImage,
+                      onRandomMemory: _handleRandomMemory,
+                      image: _pendingImage,
+                      onClearImage: _clearComposerImage,
+                      editToken: _editToken,
+                      editText: _composerText ?? _editingEntry?.text,
+                      onFocusChanged: (bool focused) {
+                        _composerFocused = focused;
+                        if (!focused) _flushDraft();
+                        _swipeNudge.setFocused(focused);
+                        _cadence.setKeyboardVisible(focused);
+                      },
+                      autoFocus: !_guideWillPlay && !_restoredComposer,
+                    ),
+                    if (journal.message != null && journal.message != s.saved)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 4),
+                        child: Text(
+                          journal.message!,
+                          style: TextStyle(
+                            color: t.secondaryText,
+                            fontSize: 12,
                           ),
                         ),
+                      ),
+                  ],
+                ),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  top: MediaQuery.paddingOf(context).top,
+                  height: topYearBandHeight,
+                  child: Center(
+                    child: _swipeIndicator(
+                      hiddenOn: SwipeAxis.horizontal,
+                      child: YearParallax(
+                        yearMotion: _deckDrag,
+                        factor: DeckCardMotion.yearGhostParallax,
+                        past: true,
+                        child: GhostYear(
+                          year: prevYear,
+                          yearSuffix: _yearSuffix,
+                          color: t.year.past,
+                          glow: t.year.pastGlow,
+                          key: const Key('deck_prev_year'),
+                          onTap: () => _shiftYear(SwipeDirection.previous),
+                          revealProgress: _swipeNudge.progress,
+                          revealDateLabel: prevYearDate,
+                          revealPast: false,
+                          revealColor: t.dateText,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                // Vite z-index: toast 10050 → storageNotice 10060.
+                MemoriaToastHost(controller: _toasts, tokens: t),
+                if (journal.status == JournalStatus.failure ||
+                    journal.needsRecovery)
+                  StorageErrorNotice(
+                    backgroundColor: t.cardBgFocus,
+                    textColor: t.entryText,
+                    buttonColor: t.foreground,
+                    shadowColor: t.cardShadow,
+                    message: journal.needsRecovery
+                        ? '${s.unreadable}\n${s.recoveryHelp}'
+                        : (journal.error == s.saveError
+                              ? s.saveError
+                              : s.loadError),
+                    retryLabel: s.retry,
+                    onRetry: _retryLoad,
+                    recoveryLabel: s.recoveryExport,
+                    onRecovery:
+                        context.read<JournalRepository>()
+                            is RecoverableJournalRepository
+                        ? _exportRecovery
+                        : null,
+                  ),
+              ],
+            );
+            return Scaffold(
+              backgroundColor: t.appBg,
+              body: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1180),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      if (twoPane) _buildCalendarPane(journal, t),
+                      Expanded(
+                        key: const Key('home_journal_pane'),
+                        child: deck,
+                      ),
                     ],
                   ),
-                  // Vite z-index: toast 10050 → storageNotice 10060.
-                  MemoriaToastHost(controller: _toasts, tokens: t),
-                  if (journal.status == JournalStatus.failure ||
-                      journal.needsRecovery)
-                    StorageErrorNotice(
-                      backgroundColor: t.cardBgFocus,
-                      textColor: t.entryText,
-                      buttonColor: t.foreground,
-                      shadowColor: t.cardShadow,
-                      message: journal.needsRecovery
-                          ? '${s.unreadable}\n${s.recoveryHelp}'
-                          : (journal.error == s.saveError
-                                ? s.saveError
-                                : s.loadError),
-                      retryLabel: s.retry,
-                      onRetry: _retryLoad,
-                      recoveryLabel: s.recoveryExport,
-                      onRecovery:
-                          context.read<JournalRepository>()
-                              is RecoverableJournalRepository
-                          ? _exportRecovery
-                          : null,
-                    ),
-                ],
+                ),
               ),
             );
           },
@@ -339,18 +467,164 @@ extension _HomeDeckView on _HomeDeckState {
     );
   }
 
-  Widget _swipeIndicator({
-    required SwipeAxis hiddenOn,
+  Widget _buildCalendarPane(JournalState journal, ThemeTokens tokens) {
+    final AppStrings strings = AppStrings(_language);
+    return SizedBox(
+      width: 410,
+      child: SafeArea(
+        right: false,
+        minimum: const EdgeInsets.fromLTRB(18, 22, 8, 16),
+        child: SingleChildScrollView(
+          key: const Key('home_calendar_pane'),
+          primary: false,
+          child: Material(
+            color: tokens.cardBgFocus,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(MemoriaGeometry.modalRadius),
+              side: BorderSide(color: tokens.navBorder),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Semantics(
+                container: true,
+                label: strings.goToDate,
+                child: CalendarModal(
+                  key: _calendarPaneKey,
+                  selectedDateKey: journal.selectedDateKey,
+                  tokens: tokens,
+                  language: _language,
+                  entries: journal.entries,
+                  embedded: true,
+                  onSelected: _selectCalendarDate,
+                  onToday: () =>
+                      _selectCalendarDate(JournalDateUtils.todayKey()),
+                  onMonthSummary: () => unawaited(_openTimeline(tokens)),
+                  onExportPdf: (month) async {
+                    await _exportCalendarMonth(month);
+                  },
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _deckNavigationSemantics(DateTime selected, {required Widget child}) {
+    final String action = AppStrings(_language).goToDate;
+    String label(DateTime date) =>
+        '$action · ${DateLabels.format(JournalDateUtils.key(date), _language)}';
+    void navigate(SwipeAxis axis, SwipeDirection direction) =>
+        unawaited(_settleDeckSwipe(axis, direction));
+    return Semantics(
+      container: true,
+      customSemanticsActions: <CustomSemanticsAction, VoidCallback>{
+        CustomSemanticsAction(
+          label: label(JournalDateUtils.addDays(selected, -1)),
+        ): () =>
+            navigate(SwipeAxis.horizontal, SwipeDirection.previous),
+        CustomSemanticsAction(
+          label: label(JournalDateUtils.addDays(selected, 1)),
+        ): () =>
+            navigate(SwipeAxis.horizontal, SwipeDirection.next),
+        CustomSemanticsAction(
+          label: label(JournalDateUtils.addYears(selected, -1)),
+        ): () =>
+            navigate(SwipeAxis.vertical, SwipeDirection.previous),
+        CustomSemanticsAction(
+          label: label(JournalDateUtils.addYears(selected, 1)),
+        ): () =>
+            navigate(SwipeAxis.vertical, SwipeDirection.next),
+      },
+      child: child,
+    );
+  }
+
+  Widget _dragDateHint(DateTime selected, ThemeTokens tokens) {
+    return ValueListenableBuilder<Offset>(
+      valueListenable: _deckDrag,
+      builder: (context, drag, _) {
+        if (drag.dx.abs() < 24) return const SizedBox.shrink();
+        final DateTime date = JournalDateUtils.addDays(
+          selected,
+          drag.dx > 0 ? -1 : 1,
+        );
+        return Center(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: tokens.cardBgFocus,
+              border: Border.all(color: tokens.navBorder),
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+              child: Text(
+                DateLabels.format(JournalDateUtils.key(date), _language),
+                style: TextStyle(
+                  color: tokens.dateText,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+                textAlign: TextAlign.center,
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _animatedGhostDay({
+    required bool previous,
+    required double cardWidth,
+    required double opacity,
     required Widget child,
-    double opacity = 1,
   }) {
+    final bool reduced = reduceMotion(context);
+    return _swipeIndicator(
+      hiddenOn: SwipeAxis.vertical,
+      child: ValueListenableBuilder<Offset>(
+        valueListenable: _deckDrag,
+        child: child,
+        builder: (context, drag, child) {
+          final double direction = previous ? 1 : -1;
+          final double distance = drag.dx * direction;
+          if (distance <= 0 || cardWidth <= 0) {
+            return Opacity(opacity: opacity, child: child);
+          }
+          final double progress = distance / cardWidth;
+          final double growth = Curves.easeOut.transform(
+            (progress / .12).clamp(0.0, 1.0),
+          );
+          final double fade = Curves.easeInOut.transform(
+            ((progress - .20) / .28).clamp(0.0, 1.0),
+          );
+          final double emphasis = reduced
+              ? opacity
+              : opacity + (.9 - opacity) * growth;
+          final Widget indicator = Opacity(
+            opacity: emphasis * (1 - fade),
+            child: child,
+          );
+          if (reduced) return indicator;
+          return Transform.translate(
+            offset: Offset(direction * 20 * growth, -2 * growth),
+            child: Transform.scale(scale: 1 + 1.2 * growth, child: indicator),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _swipeIndicator({required SwipeAxis hiddenOn, required Widget child}) {
     return ValueListenableBuilder<SwipeAxis?>(
       valueListenable: _deckSwipeAxis,
       builder: (context, axis, child) {
         final bool hidden = axis == hiddenOn;
         return IgnorePointer(
           ignoring: hidden,
-          child: Opacity(opacity: hidden ? 0 : opacity, child: child),
+          child: Opacity(opacity: hidden ? 0 : 1, child: child),
         );
       },
       child: child,
@@ -358,13 +632,16 @@ extension _HomeDeckView on _HomeDeckState {
   }
 
   Widget _buildCardStage(
+    BuildContext context,
     DateTime currentDate,
     ThemeTokens tokens,
     JournalState journal,
     Size stageSize,
     double cardWidth,
+    double topReveal,
   ) {
     final Size cardSize = Size(cardWidth, stageSize.height);
+    final double bottomReveal = GhostYear.bandHeight(context);
     final Map<DeckCardRole, DateTime> dates = {
       DeckCardRole.previousDay: JournalDateUtils.addDays(currentDate, -1),
       DeckCardRole.nextDay: JournalDateUtils.addDays(currentDate, 1),
@@ -372,8 +649,16 @@ extension _HomeDeckView on _HomeDeckState {
       DeckCardRole.nextYear: JournalDateUtils.addYears(currentDate, 1),
       DeckCardRole.current: currentDate,
     };
-    return ClipRect(
-      key: const Key('deck_card_stage'),
+    return ValueListenableBuilder<SwipeAxis?>(
+      valueListenable: _deckSwipeAxis,
+      builder: (context, axis, child) => ClipRect(
+        key: const Key('deck_card_stage'),
+        clipper: _DeckViewportClip(
+          topReveal,
+          axis == SwipeAxis.vertical ? bottomReveal : 0,
+        ),
+        child: child,
+      ),
       child: Stack(
         alignment: Alignment.center,
         clipBehavior: Clip.none,
@@ -384,6 +669,8 @@ extension _HomeDeckView on _HomeDeckState {
               JournalDateUtils.key(date.value),
               cardSize,
               stageSize,
+              topReveal,
+              bottomReveal,
               tokens,
               journal,
             ),
@@ -397,10 +684,14 @@ extension _HomeDeckView on _HomeDeckState {
     String key,
     Size cardSize,
     Size stageSize,
+    double topReveal,
+    double bottomReveal,
     ThemeTokens tokens,
     JournalState journal,
   ) {
     final bool focused = role == DeckCardRole.current;
+    final bool nudging = focused && _swipeNudge.isNudging.value;
+
     return SizedBox.fromSize(
       key: ValueKey(key),
       size: cardSize,
@@ -410,6 +701,9 @@ extension _HomeDeckView on _HomeDeckState {
         drag: _deckDrag,
         cardSize: cardSize,
         stageSize: stageSize,
+        topReveal: topReveal,
+        bottomReveal: bottomReveal,
+        hideRestingPreviews: cardSize.width > MemoriaGeometry.cardMaxWidth,
         child: IgnorePointer(
           ignoring: _deckSettling,
           child: DayCard(
@@ -418,6 +712,7 @@ extension _HomeDeckView on _HomeDeckState {
             tokens: tokens,
             language: _language,
             isFocused: focused,
+            paintShadow: !focused || nudging,
             controlsVisible: focused
                 ? _deckControlsVisible
                 : const AlwaysStoppedAnimation<bool>(false),
@@ -430,13 +725,17 @@ extension _HomeDeckView on _HomeDeckState {
                 ? (event) => _gestures.excludePointer(event.pointer)
                 : null,
             highlightedEntryId: focused ? _highlightedEntryId : null,
-            isNudging: focused && _swipeNudge.isNudging.value,
+            revealEntryId: focused && key == _revealAnchorDate
+                ? _revealAnchorId
+                : null,
+            isNudging: nudging,
             nudgeProgress: _swipeNudge.progress,
             onDelete: (entry) => _onDeleteEntry(key, entry),
             onEditEntry: _onEditEntry,
             onColorChanged: (entry, color) =>
                 _onColorChanged(key, entry, color),
             onCopyEntry: _onCopyEntry,
+            onCompose: focused ? _composerFocus.requestFocus : null,
             onSettings: _openSettings,
             onCalendar: () => _openCalendar(tokens, key),
             onSearch: () => _openSearch(tokens, journal.entries),

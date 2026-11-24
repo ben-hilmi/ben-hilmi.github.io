@@ -5,8 +5,14 @@ class DraftModel {
   final String text;
   final String? image;
   final JournalEntry? editingEntry;
+  final String? entryId;
 
-  const DraftModel({required this.text, this.image, this.editingEntry});
+  const DraftModel({
+    required this.text,
+    this.image,
+    this.editingEntry,
+    this.entryId,
+  });
 
   factory DraftModel.fromJson(
     Map<String, dynamic> json, {
@@ -16,6 +22,10 @@ class DraftModel {
     return DraftModel(
       text: (json['text'] as String?) ?? '',
       image: json['image'] as String?,
+      entryId: switch (json['entryId']) {
+        final String id => id,
+        _ => null,
+      },
       editingEntry: editing is Map
           ? JournalEntry.fromJson(
               editing.cast<String, dynamic>(),
@@ -28,6 +38,7 @@ class DraftModel {
   Map<String, dynamic> toJson() => <String, dynamic>{
     'text': text,
     if (image != null) 'image': image,
+    if (entryId != null) 'entryId': entryId,
     if (editingEntry != null) 'editingEntry': editingEntry!.toJson(),
   };
 }

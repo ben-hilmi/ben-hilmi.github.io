@@ -506,7 +506,9 @@ class TimelineModal extends StatelessWidget {
   ) {
     final bool hasImage = entry.image != null && entry.image!.isNotEmpty;
     final bool sideBySide = hasImage && entry.text.isNotEmpty;
-    final Color background = EntryAccent.background(entry.color, t);
+    final Color background = EntryAccent.of(entry.color) == null
+        ? t.noteBackground
+        : EntryAccent.background(entry.color, t);
     final double weight = (t.id == 'dim' || t.id == 'midnight') ? 450 : 480;
     final TextStyle textStyle = TextStyle(
       color: t.entryText,

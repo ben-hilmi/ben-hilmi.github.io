@@ -37,6 +37,40 @@ JournalRepositoryImpl _repository(
 );
 
 void main() {
+  test('taslaklar şifreli kalır ve kaydedilen taslak geri gelmez', () async {
+    final InMemoryDayStore store = InMemoryDayStore();
+    final KeyManager keys = KeyManager(InMemoryKeyStore());
+    final JournalRepositoryImpl first = _repository(store, keyManager: keys);
+    const String oldDay = '2026-11-19';
+    const String recentDay = '2026-11-20';
+    const String draftText = 'Yayımlanmamış günlük metni';
+    await first.storeDraft(oldDay, const DraftModel(text: 'Eski taslak'));
+    await first.storeDraft(
+      recentDay,
+      const DraftModel(text: draftText, entryId: 'composer-id'),
+    );
+    await first.clearDraft(recentDay, entryId: 'another-composer');
+    expect(store.meta[CryptoConstants.extrasAad], isNot(contains(draftText)));
+    await first.close();
+
+    final JournalRepositoryImpl second = _repository(store, keyManager: keys);
+    final JournalDraft? recent = await second.latestDraft();
+    expect(recent?.dateKey, recentDay);
+    expect(recent?.draft.text, draftText);
+    expect(recent?.draft.entryId, 'composer-id');
+    await SaveEntry(second)(
+      recentDay,
+      const JournalEntry(id: 'composer-id', time: '12:00', text: draftText),
+    );
+    await second.close();
+
+    final JournalRepositoryImpl third = _repository(store, keyManager: keys);
+    expect((await third.latestDraft())?.dateKey, oldDay);
+    await third.clearDraft(oldDay, entryId: null);
+    expect(await third.latestDraft(), isNull);
+    await third.close();
+  });
+
   test('eşzamanlı eklemeler aynı günde iki notu da korur', () async {
     final InMemoryDayStore store = InMemoryDayStore();
     final JournalRepositoryImpl repository = _repository(store);

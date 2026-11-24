@@ -5,7 +5,6 @@ import '../../core/constants/theme_extras.dart';
 import '../../core/constants/theme_tokens.dart';
 import '../../core/i18n/app_strings.dart';
 import '../../core/utils/date_labels.dart';
-import '../../core/utils/date_utils.dart';
 import '../../core/utils/memoria_feedback.dart';
 import '../../core/utils/motion.dart';
 import '../../data/models/journal_entry.dart';
@@ -20,6 +19,9 @@ class SearchModal extends StatefulWidget {
     required this.strings,
     required this.language,
     required this.onSelectedDate,
+    this.onSelectedEntry,
+    this.viewState,
+    this.onViewStateChanged,
   });
 
   final JournalEntries entries;
@@ -27,10 +29,15 @@ class SearchModal extends StatefulWidget {
   final AppStrings strings;
   final String language;
   final ValueChanged<String> onSelectedDate;
+  final void Function(String dateKey, String entryId)? onSelectedEntry;
+  final SearchViewState? viewState;
+  final ValueChanged<SearchViewState>? onViewStateChanged;
 
   @override
   State<SearchModal> createState() => _SearchModalState();
 }
+
+typedef SearchViewState = ({String query, double offset, int limit});
 
 class _SearchResult {
   const _SearchResult(this.dateKey, this.entry);
@@ -67,17 +74,29 @@ class _SearchModalState extends State<SearchModal> {
     growable: false,
   );
 
-  final TextEditingController _controller = TextEditingController();
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.viewState?.query,
+  );
+  late final ScrollController _scroll = ScrollController(
+    initialScrollOffset: _savedOffset,
+    keepScrollOffset: false,
+  );
+  late double _savedOffset = widget.viewState?.offset ?? 0;
   final FocusNode _focus = FocusNode();
-  int _limit = _pageSize;
+  late int _limit = widget.viewState?.limit ?? _pageSize;
   late List<_IndexedEntry> _index;
 
   @override
   void initState() {
     super.initState();
     _rebuildIndex();
+    _scroll.addListener(() => _savedOffset = _scroll.offset);
     // Vite: data-autofocus — modal açılır açılmaz arama alanına odaklanılır.
-    WidgetsBinding.instance.addPostFrameCallback((_) => _focus.requestFocus());
+    if (_controller.text.isEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _focus.requestFocus();
+      });
+    }
   }
 
   @override
@@ -88,9 +107,27 @@ class _SearchModalState extends State<SearchModal> {
 
   @override
   void dispose() {
+    widget.onViewStateChanged?.call((
+      query: _controller.text,
+      offset: _savedOffset,
+      limit: _limit,
+    ));
+    _scroll.dispose();
     _controller.dispose();
     _focus.dispose();
     super.dispose();
+  }
+
+  void _queryChanged(String _) {
+    _savedOffset = 0;
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+    setState(() => _limit = _pageSize);
+  }
+
+  void _clearQuery() {
+    _controller.clear();
+    _queryChanged('');
+    _focus.requestFocus();
   }
 
   void _rebuildIndex() {
@@ -232,9 +269,9 @@ class _SearchModalState extends State<SearchModal> {
           controller: _controller,
           focusNode: _focus,
           cursorColor: t.caret ?? t.highlight,
-          onChanged: (_) => setState(() => _limit = _pageSize),
+          onChanged: _queryChanged,
           style: TextStyle(
-            color: t.extras.inputText,
+            color: t.extras.modalInputText,
             fontFamily: 'Outfit',
             fontSize: 15,
           ),
@@ -245,6 +282,14 @@ class _SearchModalState extends State<SearchModal> {
               fontFamily: 'Outfit',
             ),
             prefixIcon: Icon(Icons.search_rounded, color: t.secondaryText),
+            suffixIcon: query.isEmpty
+                ? null
+                : IconButton(
+                    key: const Key('search_clear'),
+                    tooltip: s.searchClear,
+                    onPressed: _clearQuery,
+                    icon: Icon(Icons.close_rounded, color: t.secondaryText),
+                  ),
             filled: true,
             fillColor: t.extras.modalInputBg,
             contentPadding: const EdgeInsets.symmetric(
@@ -334,8 +379,9 @@ class _SearchModalState extends State<SearchModal> {
                       Flexible(
                         child: ListView.separated(
                           shrinkWrap: true,
+                          controller: _scroll,
                           key: const Key('search_results'),
-                          itemCount: results.length < _limit
+                          itemCount: results.length <= _limit
                               ? results.length
                               : _limit + 1,
                           separatorBuilder: (_, _) => const SizedBox(height: 8),
@@ -356,12 +402,10 @@ class _SearchModalState extends State<SearchModal> {
                               );
                             }
                             final _IndexedEntry result = results[index];
-                            final DateTime date = JournalDateUtils.parse(
+                            final String label = DateLabels.format(
                               result.result.dateKey,
+                              widget.language,
                             );
-                            final String label =
-                                '${DateLabels.monthName(date.month, widget.language)} '
-                                '${date.day}, ${date.year}';
                             return _ResultTile(
                               dateKey: result.result.dateKey,
                               label: label,
@@ -371,6 +415,10 @@ class _SearchModalState extends State<SearchModal> {
                               onTap: () {
                                 MemoriaFeedback.light();
                                 widget.onSelectedDate(result.result.dateKey);
+                                widget.onSelectedEntry?.call(
+                                  result.result.dateKey,
+                                  result.result.entry.id,
+                                );
                                 Navigator.of(context)
                                     .pop(result.result.dateKey);
                               },
@@ -418,7 +466,7 @@ class _ResultTile extends StatelessWidget {
       container: true,
       child: ExcludeSemantics(
         child: Material(
-          color: tokens.entryBg,
+          color: tokens.noteBackground,
           borderRadius: BorderRadius.circular(
             MemoriaGeometry.modalRadiusCompact * .7,
           ),

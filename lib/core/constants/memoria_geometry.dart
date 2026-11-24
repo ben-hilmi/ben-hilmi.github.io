@@ -18,7 +18,7 @@ abstract final class MemoriaGeometry {
   static const double yearTopInset = 5;
   static const double bottomYearGap = 2.5;
   static const double bottomYearBandExtra = 8;
-  static const double headerTopPadding = 48;
+  static const double headerTopPadding = navTopOffset + navButton + 16;
   static const double headerHorizontalPadding = 20;
   static const double headerBottomPadding = 14;
   static const double headerGap = 8;

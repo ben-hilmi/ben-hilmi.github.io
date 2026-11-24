@@ -269,14 +269,37 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ),
               Divider(color: t.navBorder),
-              TextButton.icon(
-                key: const Key('settings_more_options'),
-                onPressed: () => setState(() => _moreOptions = !_moreOptions),
-                icon: Icon(
-                  _moreOptions ? Icons.expand_less : Icons.expand_more,
-                  size: 16,
+              Center(
+                child: Semantics(
+                  expanded: _moreOptions,
+                  child: TextButton.icon(
+                    key: const Key('settings_more_options'),
+                    onPressed: () =>
+                        setState(() => _moreOptions = !_moreOptions),
+                    style: TextButton.styleFrom(
+                      backgroundColor: t.accentSoft,
+                      foregroundColor: t.dateText,
+                      minimumSize: const Size(
+                        0,
+                        MemoriaGeometry.minimumTouchTarget,
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 8,
+                      ),
+                      shape: const StadiumBorder(),
+                      side: BorderSide(color: t.navBorder),
+                    ),
+                    icon: Icon(
+                      _moreOptions ? Icons.expand_less : Icons.expand_more,
+                      size: 18,
+                    ),
+                    label: Text(
+                      _s.settingsMoreOptions,
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
                 ),
-                label: Text(_s.settingsMoreOptions),
               ),
             ],
           ),

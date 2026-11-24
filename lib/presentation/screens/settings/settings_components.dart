@@ -8,6 +8,7 @@ import '../../../core/constants/theme_extras.dart';
 import '../../../core/constants/theme_tokens.dart';
 import '../../../core/i18n/app_strings.dart';
 import '../../../core/i18n/lock_strings.dart';
+import '../../../core/i18n/v120_copy.dart';
 import '../../../core/utils/memoria_feedback.dart';
 import '../../../domain/repositories/ad_repository.dart';
 import '../../../domain/repositories/iap_repository.dart';
@@ -214,8 +215,12 @@ class SettingsToggleRow extends StatelessWidget {
                 ExcludeSemantics(
                   child: Switch.adaptive(
                     value: value,
-                    activeThumbColor: t.highlight,
-                    activeTrackColor: t.highlight.withValues(alpha: .45),
+                    activeThumbColor: t.id == 'blossom'
+                        ? t.foreground
+                        : t.highlight,
+                    activeTrackColor:
+                        (t.id == 'blossom' ? t.foreground : t.highlight)
+                            .withValues(alpha: .45),
                     inactiveThumbColor: t.secondaryText.withValues(alpha: .85),
                     inactiveTrackColor: t.extras.cardHeaderBorder.withValues(
                       alpha: .8,

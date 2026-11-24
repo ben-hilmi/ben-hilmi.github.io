@@ -8,6 +8,9 @@ import 'theme_tokens.dart';
 /// Daha önce aynı palet `day_card.dart`, `timeline_modal.dart` ve
 /// `day_entry_menu.dart` içinde üç farklı değer kümesiyle tekrarlanıyordu;
 /// menü yalnızca 3 rengi sunarken kart 5 rengi render ediyordu.
+///
+/// Tonlar Material 2'nin doygun 500 değerlerinden, tüm temalarla (özellikle
+/// sakura) uyumlu daha düşük kromalı, eşit parlaklıkta değerlere taşınmıştır.
 class EntryAccent {
   const EntryAccent({
     required this.id,
@@ -24,32 +27,32 @@ class EntryAccent {
 
   static const EntryAccent yellow = EntryAccent(
     id: 'yellow',
-    rail: Color(0xFFBF941F),
-    surface: Color(0xFFFFC107),
+    rail: Color(0xFF8A6A16),
+    surface: Color(0xFFC9971E),
     label: 'Sarı',
   );
   static const EntryAccent red = EntryAccent(
     id: 'red',
-    rail: Color(0xFFCF776F),
-    surface: Color(0xFFF44336),
+    rail: Color(0xFFB0474F),
+    surface: Color(0xFFD2565C),
     label: 'Kırmızı',
   );
   static const EntryAccent blue = EntryAccent(
     id: 'blue',
-    rail: Color(0xFF6096C5),
-    surface: Color(0xFF2196F3),
+    rail: Color(0xFF4E7CA6),
+    surface: Color(0xFF3F88C0),
     label: 'Mavi',
   );
   static const EntryAccent green = EntryAccent(
     id: 'green',
-    rail: Color(0xFF6B9D6D),
-    surface: Color(0xFF4CAF50),
+    rail: Color(0xFF4A8060),
+    surface: Color(0xFF3F9B69),
     label: 'Yeşil',
   );
   static const EntryAccent purple = EntryAccent(
     id: 'purple',
-    rail: Color(0xFFA17BAD),
-    surface: Color(0xFF9C27B0),
+    rail: Color(0xFF7C5A9E),
+    surface: Color(0xFF9163B8),
     label: 'Mor',
   );
 

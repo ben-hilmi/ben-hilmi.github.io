@@ -49,8 +49,8 @@ class SettingsPurchaseSection extends StatelessWidget {
                     Expanded(
                       child: Text(
                         sku == AdConstants.sageSku
-                            ? strings.sageTheme
-                            : strings.blossomTheme,
+                            ? strings.themeLabel('sage')
+                            : strings.themeLabel('blossom'),
                         style: TextStyle(
                           color: tokens.entryText,
                           fontSize: 12.5,

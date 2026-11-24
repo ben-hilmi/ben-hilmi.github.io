@@ -4,14 +4,20 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:memoria_flutter/core/constants/memoria_geometry.dart';
+import 'package:memoria_flutter/core/constants/theme_extras.dart';
+import 'package:memoria_flutter/core/constants/theme_tokens.dart';
+import 'package:memoria_flutter/core/crypto/key_manager.dart';
 import 'package:memoria_flutter/core/utils/date_utils.dart';
 import 'package:memoria_flutter/data/models/journal_entry.dart';
+import 'package:memoria_flutter/data/repositories/journal_repository_impl.dart';
 import 'package:memoria_flutter/domain/services/pdf_export_service.dart';
 import 'package:memoria_flutter/presentation/blocs/journal/journal_bloc.dart';
+import 'package:memoria_flutter/presentation/blocs/journal/journal_event.dart';
 import 'package:memoria_flutter/presentation/screens/home_deck.dart';
 import 'package:memoria_flutter/presentation/utils/deck_card_motion.dart';
 
 import '../helpers/faz3_app.dart';
+import '../helpers/in_memory_day_store.dart';
 
 class _StubPdfExport implements PdfExportService {
   const _StubPdfExport(this.result);
@@ -23,6 +29,234 @@ class _StubPdfExport implements PdfExportService {
 }
 
 void main() {
+  testWidgets('tarih uyarısı yalnız başka bir güne yazarken görünür', (
+    WidgetTester tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 640);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(buildFaz3App().app);
+    await tester.pumpAndSettle();
+    final Finder field = find.byKey(const Key('composer_input'));
+    final Finder notice = find.byKey(const Key('composer_date_notice'));
+    final Finder stage = find.byKey(const Key('deck_card_stage'));
+    await tester.tap(field);
+    await tester.pumpAndSettle();
+    expect(notice, findsNothing);
+    tester.widget<TextField>(field).focusNode!.unfocus();
+
+    tester
+        .element(stage)
+        .read<JournalBloc>()
+        .add(const JournalDateSelected('2000-11-22'));
+    await tester.pumpAndSettle();
+    expect(notice, findsNothing);
+    await tester.enterText(field, 'Geçmiş güne yazılan not');
+    await tester.pumpAndSettle();
+    expect(find.text('22 Kasım 2000 tarihine yazıyorsun'), findsOneWidget);
+    expect(tester.getRect(notice).bottom, lessThan(tester.getRect(field).top));
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byKey(const Key('composer_send')));
+    await tester.pumpAndSettle();
+    expect(find.text('Geçmiş güne yazılan not'), findsOneWidget);
+    tester.widget<TextField>(field).focusNode!.unfocus();
+    await tester.pumpAndSettle();
+    expect(notice, findsNothing);
+  });
+
+  testWidgets(
+    'komşu gün sayıları sığar, kaydırmayı izler ve iptalde geri gelir',
+    (WidgetTester tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(360, 620);
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(buildFaz3App().app);
+      await tester.pumpAndSettle();
+      final Finder stage = find.byKey(const Key('deck_card_stage'));
+      tester
+          .element(stage)
+          .read<JournalBloc>()
+          .add(const JournalDateSelected('2026-11-22'));
+      await tester.pumpAndSettle();
+
+      final Rect card = tester.getRect(
+        find.byKey(const Key('deck_card_offset_2026-11-22')),
+      );
+      final Finder previous = find.descendant(
+        of: find.byKey(const Key('deck_ghost_previous_day')),
+        matching: find.text('21'),
+      );
+      final Finder next = find.descendant(
+        of: find.byKey(const Key('deck_ghost_next_day')),
+        matching: find.text('23'),
+      );
+      expect(previous, findsOneWidget);
+      expect(next, findsOneWidget);
+      expect(tester.getRect(previous).right, lessThanOrEqualTo(card.left));
+      expect(tester.getRect(next).left, greaterThanOrEqualTo(card.right));
+
+      for (final (Finder incoming, Finder opposite, double direction) in [
+        (previous, next, 1.0),
+        (next, previous, -1.0),
+      ]) {
+        final Rect rest = tester.getRect(incoming);
+        final Rect oppositeRest = tester.getRect(opposite);
+        final TestGesture gesture = await tester.startGesture(card.center);
+        await gesture.moveBy(Offset(direction * 28, 0));
+        await tester.pump();
+        expect(tester.getRect(incoming).width, greaterThan(rest.width * 1.6));
+
+        await gesture.moveBy(Offset(direction * 32, 0));
+        await tester.pump();
+        final Rect following = tester.getRect(incoming);
+        expect(following.width, greaterThan(rest.width * 2));
+        expect(following.left, greaterThanOrEqualTo(0));
+        expect(following.right, lessThanOrEqualTo(360));
+        expect(
+          (following.center.dx - rest.center.dx) * direction,
+          greaterThan(0),
+        );
+        expect(tester.getRect(opposite), oppositeRest);
+
+        await gesture.moveBy(Offset(direction * 110, 0));
+        await tester.pump();
+        final Iterable<Opacity> layers = tester.widgetList<Opacity>(
+          find.ancestor(of: incoming, matching: find.byType(Opacity)),
+        );
+        expect(layers.map((layer) => layer.opacity), contains(0.0));
+
+        await gesture.cancel();
+        await tester.pumpAndSettle();
+        expect(tester.getRect(incoming), rest);
+      }
+    },
+  );
+
+  testWidgets('yeniden açılan taslak kendi gününde kaydedilir', (
+    WidgetTester tester,
+  ) async {
+    final InMemoryDayStore store = InMemoryDayStore();
+    final InMemoryKeyStore keys = InMemoryKeyStore();
+    JournalRepositoryImpl openJournal() =>
+        JournalRepositoryImpl(dayStore: store, keyManager: KeyManager(keys));
+
+    final String today = JournalDateUtils.todayKey();
+    final String previousDay = JournalDateUtils.key(
+      JournalDateUtils.addDays(JournalDateUtils.parse(today), -1),
+    );
+    final Finder input = find.byKey(const Key('composer_input'));
+    final Finder stage = find.byKey(const Key('deck_card_stage'));
+    final JournalRepositoryImpl first = openJournal();
+    await tester.pumpWidget(buildFaz3App(journalRepository: first).app);
+    await tester.pumpAndSettle();
+    final JournalBloc bloc = tester.element(stage).read<JournalBloc>();
+    bloc.add(JournalDateSelected(previousDay));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(input, 'Kapanıştan önce');
+    await tester.enterText(input, 'Kapanıştan hemen önce yazılan taslak');
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await first.close();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+
+    final JournalRepositoryImpl second = openJournal();
+    await tester.pumpWidget(buildFaz3App(journalRepository: second).app);
+    await tester.pumpAndSettle();
+    expect(
+      tester.element(stage).read<JournalBloc>().state.selectedDateKey,
+      previousDay,
+    );
+    expect(
+      tester.widget<TextField>(input).controller!.text,
+      'Kapanıştan hemen önce yazılan taslak',
+    );
+    expect(await second.snapshot(), isEmpty);
+
+    const String savedText = 'Yeniden açtıktan sonra tamamlanan not';
+    await tester.enterText(input, savedText);
+    await tester.tap(find.byKey(const Key('composer_send')));
+    await tester.pumpAndSettle();
+    expect((await second.snapshot())[previousDay]!.single.text, savedText);
+    expect(await second.latestDraft(), isNull);
+    expect(tester.widget<TextField>(input).controller!.text, isEmpty);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await second.close();
+
+    final JournalRepositoryImpl third = openJournal();
+    expect(await third.latestDraft(), isNull);
+    expect((await third.snapshot())[previousDay]!.single.text, savedText);
+    await third.close();
+  });
+
+  testWidgets(
+    'geniş takvim kartla aynı günü seçer ve daralınca taslak korunur',
+    (WidgetTester tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1024, 768);
+      addTearDown(tester.view.reset);
+      final bundle = buildFaz3App();
+      final DateTime today = JournalDateUtils.parse(
+        JournalDateUtils.todayKey(),
+      );
+      final String target = JournalDateUtils.key(
+        DateTime(today.year, today.month + 1, 7),
+      );
+      await tester.pumpWidget(bundle.app);
+      await tester.pumpAndSettle();
+      final Finder calendar = find.byKey(const Key('home_calendar_pane'));
+      final Finder stage = find.byKey(const Key('deck_card_stage'));
+      final Finder input = find.byKey(const Key('composer_input'));
+      expect(
+        tester.getRect(calendar).right,
+        lessThanOrEqualTo(tester.getRect(stage).left),
+      );
+      expect(find.byKey(const Key('calendar_close')), findsNothing);
+      final JournalBloc bloc = tester.element(stage).read<JournalBloc>();
+      await tester.tap(find.byKey(const Key('calendar_next_month')));
+      await tester.pumpAndSettle();
+      expect(bloc.state.selectedDateKey, JournalDateUtils.todayKey());
+      await tester.tap(find.byKey(Key('calendar_day_$target')));
+      await tester.pumpAndSettle();
+      expect(bloc.state.selectedDateKey, target);
+      expect(calendar, findsOneWidget);
+      await tester.drag(stage, const Offset(0, -145));
+      await tester.pumpAndSettle();
+      final DateTime advanced = JournalDateUtils.addYears(
+        JournalDateUtils.parse(target),
+        1,
+      );
+      final String advancedKey = JournalDateUtils.key(advanced);
+      expect(bloc.state.selectedDateKey, advancedKey);
+      expect(find.byKey(Key('calendar_day_$advancedKey')), findsOneWidget);
+      const String draft = 'Geniş ekrandan devam eden not';
+      await tester.enterText(input, draft);
+      await tester.pumpAndSettle();
+      final String nearby = JournalDateUtils.key(
+        JournalDateUtils.addDays(advanced, 1),
+      );
+      await tester.tap(find.byKey(Key('calendar_day_$nearby')));
+      await tester.pumpAndSettle();
+      expect(bloc.state.selectedDateKey, advancedKey);
+      tester.view.physicalSize = const Size(1024, 430);
+      await tester.pumpAndSettle();
+      await tester.dragFrom(tester.getCenter(calendar), const Offset(0, -120));
+      await tester.pumpAndSettle();
+      expect(find.byKey(Key('calendar_day_$advancedKey')), findsOneWidget);
+      tester.view.physicalSize = const Size(360, 720);
+      await tester.pumpAndSettle();
+      expect(calendar, findsNothing);
+      expect(tester.widget<TextField>(input).controller!.text, draft);
+      await tester.tap(find.byKey(const Key('composer_send')));
+      await tester.pumpAndSettle();
+      expect(
+        (await bundle.journal.snapshot())[advancedKey]!.single.text,
+        draft,
+      );
+    },
+  );
+
   testWidgets('hayalet yıllar kart ile üst ve alt çubukları ortalar', (
     WidgetTester tester,
   ) async {
@@ -49,10 +283,37 @@ void main() {
     );
 
     expect(top.bottom, 24);
-    expect(card.top - top.bottom, 28);
+    expect(card.top - top.bottom, 22);
     expect(dock.top - card.bottom, 22);
     expect(previousYear.dy, (top.bottom + card.top) / 2);
     expect(nextYear.dy, (card.bottom + dock.top) / 2);
+
+    final Rect capsule = tester.getRect(
+      find.byKey(const Key('composer_capsule')),
+    );
+    final Rect surface = tester.getRect(
+      find.byKey(const Key('deck_dock_backdrop')),
+    );
+    final Rect focusedCard = tester.getRect(
+      find.byKey(Key('deck_card_offset_${JournalDateUtils.todayKey()}')),
+    );
+    expect(surface.top, lessThan(focusedCard.top));
+    expect(surface.left, lessThan(focusedCard.left));
+    expect(surface.right, greaterThan(focusedCard.right));
+    expect(focusedCard.bottom, lessThan(nextYear.dy));
+    expect(surface.bottom, dock.bottom);
+    expect(surface.contains(nextYear), isTrue);
+    expect(surface.contains(capsule.bottomRight), isTrue);
+    // Zar ve gönder, büyüyen kapsülün alt tabanına yaslanır; ortaya hizalı
+    // değildir (çok satırlı notta askıda kalma sorunu).
+    expect(
+      tester.getBottomLeft(find.byKey(const Key('composer_dice'))).dy,
+      closeTo(capsule.bottom, 1.0),
+    );
+    expect(
+      tester.getBottomLeft(find.byKey(const Key('composer_send'))).dy,
+      closeTo(capsule.bottom, 1.0),
+    );
   });
 
   testWidgets('kaydırmada çapraz göstergeler ve kart düğmeleri gizlenir', (
@@ -82,9 +343,12 @@ void main() {
             matching: find.byType(Opacity),
           ),
         )
-        .first
-        .opacity;
+        .fold(1.0, (value, layer) => value * layer.opacity);
 
+    final Finder paper = find.byKey(const Key('deck_dock_backdrop'));
+    final Finder composer = find.byKey(const Key('deck_composer_dock'));
+    final Rect restingPaper = tester.getRect(paper);
+    final Rect restingComposer = tester.getRect(composer);
     for (final Offset delta in [const Offset(-130, 0), const Offset(0, -36)]) {
       expect(settings.hitTestable(), findsOneWidget);
       expect(menu.hitTestable(), findsOneWidget);
@@ -93,6 +357,22 @@ void main() {
       await tester.pump();
 
       final bool horizontal = delta.dx != 0;
+      final Rect stageBounds = tester.getRect(stage);
+      final Rect clip = tester
+          .widget<ClipRect>(stage)
+          .clipper!
+          .getClip(stageBounds.size);
+      final Rect safeArea = tester.getRect(
+        find.byKey(const Key('deck_top_safe_area')),
+      );
+      expect(stageBounds.top + clip.top, safeArea.bottom);
+      if (horizontal) {
+        expect(clip.bottom, stageBounds.height);
+      } else {
+        expect(stageBounds.top + clip.bottom, restingComposer.top);
+      }
+      expect(tester.getRect(paper), restingPaper);
+      expect(tester.getRect(composer), restingComposer);
       for (final String key in ['deck_prev_year', 'deck_next_year']) {
         expect(opacity(key), horizontal ? 0 : 1);
       }
@@ -114,7 +394,7 @@ void main() {
       await tester.pumpAndSettle(const Duration(milliseconds: 20));
       expect(settings.hitTestable(), findsNothing);
       expect(menu.hitTestable(), findsNothing);
-      await tester.pump(const Duration(milliseconds: 450));
+      await tester.pump(const Duration(milliseconds: 100));
       expect(settings.hitTestable(), findsNothing);
       await tester.pump(const Duration(milliseconds: 100));
       await tester.pumpAndSettle();
@@ -146,6 +426,43 @@ void main() {
     expect(saved.single.text, 'Widget testi notu');
   });
 
+  testWidgets('arama uzun günde doğru notu açar ve sorguya geri döner', (
+    WidgetTester tester,
+  ) async {
+    final bundle = buildFaz3App();
+    final String day = JournalDateUtils.key(
+      JournalDateUtils.addDays(
+        JournalDateUtils.parse(JournalDateUtils.todayKey()),
+        -2,
+      ),
+    );
+    await bundle.journal.upsertDay(day, [
+      for (int i = 0; i < 40; i++)
+        JournalEntry(
+          id: 'search-$i',
+          time: '09:00',
+          text: i == 38 ? 'Aranan özel kayıt' : 'Günlük kayıt $i',
+        ),
+    ]);
+    await tester.pumpWidget(bundle.app);
+    await tester.pumpAndSettle();
+    final Finder openSearch = find.byKey(const Key('deck_search'));
+    final Finder query = find.byKey(const Key('search_input'));
+    await tester.tap(openSearch);
+    await tester.pumpAndSettle();
+    await tester.enterText(query, 'Aranan özel');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(Key('search_result_$day')));
+    await tester.pumpAndSettle();
+    final Finder highlight = find.byKey(const Key('memory_highlighted_entry'));
+    expect(highlight, findsOneWidget);
+    final Rect stage = tester.getRect(find.byKey(const Key('deck_card_stage')));
+    expect(stage.contains(tester.getCenter(highlight)), isTrue);
+    await tester.tap(openSearch);
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(query).controller!.text, 'Aranan özel');
+  });
+
   testWidgets('takvimden seçilen tarih BLoC state ine yansır', (
     WidgetTester tester,
   ) async {
@@ -167,7 +484,7 @@ void main() {
     expect(bloc.state.selectedDateKey, target);
   });
 
-  testWidgets('ayarlar ekranından tema değiştirilir', (
+  testWidgets('altı tema ayarlar zemini ve karartmayı birlikte günceller', (
     WidgetTester tester,
   ) async {
     final Faz3AppBundle bundle = buildFaz3App();
@@ -176,11 +493,41 @@ void main() {
 
     await tester.tap(find.byKey(const Key('deck_settings')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('theme_light')));
-    await tester.pumpAndSettle();
+    final panel = find.byKey(const Key('memoria_dialog_panel'));
+    final backdrop = find.byKey(const Key('live_dialog_scrim'));
+    final settingsList = find.byKey(const Key('settings_scroll'));
+    final Element listElement = tester.element(settingsList);
 
-    expect(bundle.theme.current.id, 'light');
-    expect(await bundle.preferences.read('diary_theme'), 'light');
+    for (final id in ['light', 'dim', 'glass', 'sage', 'blossom', 'midnight']) {
+      final Finder tile = find.byKey(Key('theme_$id'));
+      await tester.tap(tile);
+      await tester.pumpAndSettle();
+
+      final ThemeTokens tokens = AppThemes.byId(id);
+      final BoxDecoration decoration =
+          tester.widget<Container>(panel).decoration! as BoxDecoration;
+      expect(decoration.color, tokens.modalBg, reason: id);
+      expect(
+        tester.widget<ColoredBox>(backdrop).color,
+        tokens.extras.modalOverlay,
+        reason: id,
+      );
+      expect(tester.element(settingsList), same(listElement));
+
+      final bool unlocked = bundle.theme.isUnlocked(id);
+      final IconData indicator = unlocked
+          ? Icons.check_circle
+          : Icons.visibility_outlined;
+      expect(
+        find.descendant(of: tile, matching: find.byIcon(indicator)),
+        findsOneWidget,
+      );
+      expect(bundle.theme.current.id, unlocked ? id : 'glass');
+      expect(
+        await bundle.preferences.read('diary_theme'),
+        unlocked ? id : 'glass',
+      );
+    }
   });
 
   testWidgets('premium tema kilitli, ödül sonrası açılır', (

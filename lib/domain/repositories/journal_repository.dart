@@ -1,3 +1,4 @@
+import '../../data/models/backup_model.dart';
 import '../../data/models/journal_entry.dart';
 
 class BackupResult {
@@ -45,6 +46,14 @@ abstract interface class JournalRepository {
 /// A single serialized read/modify/write operation, shared with delete/import.
 abstract interface class AtomicJournalRepository implements JournalRepository {
   Future<void> saveEntry(String dateKey, JournalEntry entry);
+}
+
+typedef JournalDraft = ({String dateKey, DraftModel draft});
+
+abstract interface class DraftJournalRepository implements JournalRepository {
+  Future<JournalDraft?> latestDraft();
+  Future<void> storeDraft(String dateKey, DraftModel draft);
+  Future<void> clearDraft(String dateKey, {required String? entryId});
 }
 
 abstract interface class RecoverableJournalRepository

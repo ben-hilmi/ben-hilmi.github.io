@@ -18,14 +18,20 @@ extension _HomeDeckMotion on _HomeDeckState {
     _deckSwipeAxis.value = null;
     _deckControlsTimer?.cancel();
     if (_deckControlsVisible.value) return;
+    if (reduceMotion(context)) {
+      _deckControlsVisible.value = true;
+      return;
+    }
     _deckControlsTimer = Timer(
-      const Duration(milliseconds: 500),
+      const Duration(milliseconds: 180),
       () => _deckControlsVisible.value = true,
     );
   }
 
   void _syncPage(String key) {
     if (key == _currentPageKey) return;
+    _revealAnchorId = null;
+    _revealAnchorDate = null;
     _gestures.reset();
     _deckAnimation.stop();
     _deckDrag.value = Offset.zero;
@@ -34,24 +40,30 @@ extension _HomeDeckMotion on _HomeDeckState {
     _fullCardAd.refreshDate(key);
   }
 
-  Future<void> _animateDeckTo(Offset target) async {
+  Future<void> _animateDeckTo(Offset target, {double velocity = 0}) async {
     if (target == _deckDrag.value || reduceMotion(context)) {
       _deckDrag.value = target;
       return;
     }
+    final Offset remaining = target - _deckDrag.value;
+    final double distance = remaining.dx != 0 ? remaining.dx : remaining.dy;
     _dragTween = Tween<Offset>(begin: _deckDrag.value, end: target);
     await _deckAnimation
-        .animateTo(
-          1,
-          duration: _HomeDeckState._slideDuration,
-          curve: const Cubic(.34, 1.56, .64, 1),
+        .animateWith(
+          SpringSimulation(
+            _HomeDeckState._deckSpring,
+            0,
+            1,
+            (velocity / distance).clamp(0, 6),
+            tolerance: const Tolerance(distance: .003, velocity: .03),
+          ),
         )
         .orCancel;
   }
 
   void _onDeckDrag(Offset? offset) {
     if (_deckSettling) return;
-    if (offset != null) {
+    if (offset != null && !_navigationBlocked) {
       if (_deckSwipeAxis.value == null && offset != Offset.zero) {
         _hideDeckControls(
           offset.dx != 0 ? SwipeAxis.horizontal : SwipeAxis.vertical,
@@ -59,18 +71,23 @@ extension _HomeDeckMotion on _HomeDeckState {
       }
       _deckAnimation.stop();
       _deckDrag.value = offset;
-    } else if (_deckSwipeAxis.value != null) {
+    } else if (offset == null && _deckSwipeAxis.value != null) {
       unawaited(_settleDeckSwipe(null, null));
     }
   }
 
   Future<void> _settleDeckSwipe(
     SwipeAxis? axis,
-    SwipeDirection? direction,
-  ) async {
+    SwipeDirection? direction, [
+    double velocity = 0,
+  ]) async {
     if (_deckSettling) return;
     final bool navigate =
         axis != null && direction != null && !_navigationBlocked;
+    if (!navigate && axis != null && _navigationBlocked && !_savingEntry) {
+      _showBlockedDraft();
+      if (_deckDrag.value == Offset.zero) return;
+    }
     final String fromKey = _currentPageKey;
     if (axis != null) _hideDeckControls(axis);
     setState(() => _deckSettling = true);
@@ -104,14 +121,15 @@ extension _HomeDeckMotion on _HomeDeckState {
           ? Offset(sign * DeckCardMotion.horizontalTravel, 0)
           : Offset(0, sign * DeckCardMotion.verticalTravel);
       if (axis == SwipeAxis.vertical) MemoriaFeedback.yearTravel();
-      await _animateDeckTo(travel);
+      await _animateDeckTo(travel, velocity: velocity);
       if (!mounted || _currentPageKey != fromKey || _navigationBlocked) return;
 
       _gestures.reset();
+      _revealAnchorId = null;
+      _revealAnchorDate = null;
       setState(() => _currentPageKey = nextKey);
       _fullCardAd.refreshDate(nextKey);
       context.read<JournalBloc>().add(JournalDateSelected(nextKey));
-      unawaited(_cadence.onDateChanged(nextKey));
       if (axis == SwipeAxis.horizontal) {
         MemoriaFeedback.swipe();
         MemoriaFeedback.selection();
@@ -128,26 +146,32 @@ extension _HomeDeckMotion on _HomeDeckState {
     }
   }
 
-  void _shiftYear(SwipeDirection direction) {
-    if (!_navigationBlocked) {
-      unawaited(_settleDeckSwipe(SwipeAxis.vertical, direction));
+  void _showBlockedDraft() {
+    if ((_composerText ?? '').isNotEmpty ||
+        _pendingImage != null ||
+        _editingEntry != null) {
+      _toasts.show(
+        AppStrings(_language).finishDraft,
+        type: MemoriaToastType.info,
+      );
     }
   }
+
+  void _shiftYear(SwipeDirection direction) =>
+      unawaited(_settleDeckSwipe(SwipeAxis.vertical, direction));
 
   void _onPointerDown(PointerDownEvent event) {
     if (_composerFocused && !_navigationBlocked) {
       FocusManager.instance.primaryFocus?.unfocus();
       return;
     }
-    if (!_navigationBlocked &&
-        !_deckSettling &&
-        _fullCardAd.state.value?.active != true) {
+    if (!_deckSettling && _fullCardAd.state.value?.active != true) {
       _gestures.down(event);
     }
   }
 
   void _onPointerMove(PointerMoveEvent event) {
-    if (!_navigationBlocked && !_deckSettling) _gestures.move(event);
+    if (!_deckSettling) _gestures.move(event);
   }
 
   void _onPointerUp(PointerUpEvent event) => _gestures.up(event);

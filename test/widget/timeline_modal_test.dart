@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:memoria_flutter/core/constants/entry_accents.dart';
 import 'package:memoria_flutter/core/constants/theme_tokens.dart';
 import 'package:memoria_flutter/core/i18n/timeline_strings.dart';
 import 'package:memoria_flutter/data/models/journal_entry.dart';
@@ -48,6 +49,37 @@ void main() {
       ),
     );
   }
+
+  testWidgets('özette normal ve renkli notlar kendi yüzeylerini kullanır', (
+    WidgetTester tester,
+  ) async {
+    await pumpModal(
+      tester,
+      entries: <String, List<JournalEntry>>{
+        key: <JournalEntry>[
+          entry('normal', 'Normal anı'),
+          entry('colored', 'Renkli anı').copyWith(color: 'blue'),
+        ],
+      },
+      onDateSelected: (_) {},
+      onClose: () {},
+    );
+
+    Color? surface(String id) => tester
+        .widgetList<Material>(
+          find.ancestor(
+            of: find.byKey(Key('timeline_modal_entry_$id')),
+            matching: find.byType(Material),
+          ),
+        )
+        .first
+        .color;
+    expect(surface('normal'), AppThemes.midnight.entryBg);
+    expect(
+      surface('colored'),
+      EntryAccent.background('blue', AppThemes.midnight),
+    );
+  });
 
   testWidgets('yalnızca seçili ayın girdileri listelenir ve sayaç doğrudur', (
     WidgetTester tester,

@@ -30,6 +30,32 @@ void main() {
     await tester.pump();
   }
 
+  testWidgets('arama temizlenince sonuçlar kalkar ve odak korunur', (
+    WidgetTester tester,
+  ) async {
+    await pumpModal(
+      tester,
+      entries: <String, List<JournalEntry>>{
+        '2026-11-20': <JournalEntry>[
+          const JournalEntry(id: 'a', time: '09:00', text: 'Deneme anısı'),
+        ],
+      },
+    );
+    final Finder input = find.byKey(const Key('search_input'));
+    final Finder clear = find.byKey(const Key('search_clear'));
+    expect(clear, findsNothing);
+    await tester.enterText(input, 'Deneme');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('search_result_2026-11-20')), findsOneWidget);
+    await tester.tap(clear);
+    await tester.pumpAndSettle();
+    final TextField field = tester.widget<TextField>(input);
+    expect(field.controller!.text, isEmpty);
+    expect(field.focusNode!.hasFocus, isTrue);
+    expect(clear, findsNothing);
+    expect(find.byKey(const Key('search_result_2026-11-20')), findsNothing);
+  });
+
   testWidgets('tek karakterli İ araması vurguda aralık hatası vermez', (
     WidgetTester tester,
   ) async {

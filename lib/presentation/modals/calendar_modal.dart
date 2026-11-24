@@ -40,6 +40,7 @@ class CalendarModal extends StatefulWidget {
     this.onExportPdf,
     this.pdfError,
     this.now,
+    this.embedded = false,
   });
 
   final String selectedDateKey;
@@ -62,6 +63,9 @@ class CalendarModal extends StatefulWidget {
   /// Zaman eşiği testlerinin deterministik olması için enjekte edilebilir saat.
   /// Verilmezse sistem saati kullanılır.
   final DateTime Function()? now;
+
+  /// The persistent calendar follows the journal and has no close button.
+  final bool embedded;
 
   @override
   State<CalendarModal> createState() => _CalendarModalState();
@@ -104,6 +108,25 @@ class _CalendarModalState extends State<CalendarModal>
       vsync: this,
       duration: const Duration(milliseconds: 220),
     )..forward();
+  }
+
+  @override
+  void didUpdateWidget(covariant CalendarModal oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.embedded ||
+        widget.selectedDateKey == oldWidget.selectedDateKey) {
+      return;
+    }
+    final DateTime selected = JournalDateUtils.parse(widget.selectedDateKey);
+    final DateTime month = DateTime(selected.year, selected.month);
+    if (month == _month && !_yearPicker) return;
+    _slideDir = month.isBefore(_month)
+        ? _CalendarSlide.prev
+        : _CalendarSlide.next;
+    _month = month;
+    _decadeStart = (selected.year ~/ 12) * 12;
+    _yearPicker = false;
+    _replayGridAnimation();
   }
 
   @override
@@ -216,7 +239,7 @@ class _CalendarModalState extends State<CalendarModal>
       _shiftMonth(deltaX < 0 ? 1 : -1);
       return;
     }
-    if (absY > 45 && absY > absX * 1.2) {
+    if (!widget.embedded && absY > 45 && absY > absX * 1.2) {
       _markSwipe();
       _shiftYear(deltaY < 0 ? 1 : -1);
     }

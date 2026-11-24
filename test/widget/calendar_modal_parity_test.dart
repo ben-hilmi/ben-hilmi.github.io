@@ -19,6 +19,7 @@ void main() {
   Future<void> pumpModal(
     WidgetTester tester, {
     String language = 'en',
+    double width = 420,
     String selectedDateKey = '2026-06-15',
     JournalEntries entries = const <String, List<JournalEntry>>{},
     void Function(String key)? onSelected,
@@ -31,7 +32,7 @@ void main() {
         home: Scaffold(
           body: Center(
             child: SizedBox(
-              width: 420,
+              width: width,
               child: CalendarModal(
                 selectedDateKey: selectedDateKey,
                 tokens: AppThemes.midnight,
@@ -306,6 +307,27 @@ void main() {
       handle.dispose();
     },
   );
+
+  testWidgets('dar takvimde alt işlemler tam etiketle iki satıra yerleşir', (
+    WidgetTester tester,
+  ) async {
+    await pumpModal(tester, width: 294, onExportPdf: (String _) async {});
+    final Finder summary = find.byKey(const Key('calendar_month_summary'));
+    final Finder pdf = find.byKey(const Key('calendar_pdf_export'));
+    final Finder today = find.byKey(const Key('calendar_today'));
+    expect(tester.getCenter(pdf).dy, closeTo(tester.getCenter(summary).dy, 1));
+    expect(
+      tester.getTopLeft(today).dy,
+      greaterThan(tester.getBottomLeft(pdf).dy),
+    );
+    expect(
+      tester
+          .widget<Text>(find.byKey(const Key('calendar_pdf_button_label')))
+          .overflow,
+      isNot(TextOverflow.ellipsis),
+    );
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('PDF callback verilmezse alt satır iki butonlu kalır', (
     WidgetTester tester,

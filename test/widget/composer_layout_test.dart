@@ -105,4 +105,42 @@ void main() {
     expect(attempted, draft);
     expect(tester.widget<TextField>(input).controller!.text, draft);
   });
+
+  testWidgets('zar çok satırlı notta kapsülün altına yaslanır', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.bottomCenter,
+            child: ComposerBar(
+              tokens: AppThemes.midnight,
+              onSubmit: (_) {},
+              autoFocus: false,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.enterText(
+      find.byKey(const Key('composer_input')),
+      'Birinci satır\nİkinci satır\nÜçüncü satır\nDördüncü satır',
+    );
+    await tester.pumpAndSettle();
+
+    final Rect capsule = tester.getRect(
+      find.byKey(const Key('composer_capsule')),
+    );
+    final Rect dice = tester.getRect(find.byKey(const Key('composer_dice')));
+    expect(capsule.height, greaterThan(56));
+    expect(dice.bottom, closeTo(capsule.bottom, 1.0));
+  });
 }

@@ -144,9 +144,12 @@ FullCardCadence visitDay(
   );
 }
 
-/// Vite `cadenceDue(state)`.
+/// Full-card native reklamın kadansı: Günde 2 farklı yatay gezinmede ilk
+/// reklam, sonrasında her 5 farklı yatay gezinmede bir tekrar (2 -> 7 -> 12...).
+/// Yalnızca yatay (`axis == 'horizontal'`) gezinmeler `progress`'i artırır; daha önce
+/// ziyaret edilen bir tarih tekrar sayılmaz.
 bool cadenceDue(FullCardCadence state) =>
-    state.progress >= (state.hasShown ? 8 : 5);
+    state.progress >= (state.hasShown ? 5 : 2);
 
 /// Vite `recordCadencePresentation(state, { day, anchor, sinceOpen })`.
 FullCardCadence recordCadencePresentation(
@@ -161,7 +164,7 @@ FullCardCadence recordCadencePresentation(
     version: seeded.version,
     day: seeded.day,
     visited: seeded.visited,
-    progress: seeded.progress,
+    progress: 0,
     hasShown: true,
   );
 }

@@ -19,6 +19,7 @@ Future<T?> showMemoriaDialog<T>({
   required BuildContext context,
   required ThemeTokens tokens,
   required WidgetBuilder builder,
+  ThemeTokens Function(BuildContext context)? watchTokens,
   bool barrierDismissible = true,
   String? semanticLabel,
   double maxWidth = MemoriaGeometry.modalMaxWidth,
@@ -33,7 +34,9 @@ Future<T?> showMemoriaDialog<T>({
     context: context,
     barrierDismissible: barrierDismissible,
     barrierLabel: label,
-    barrierColor: extras.modalOverlay,
+    barrierColor: watchTokens == null
+        ? extras.modalOverlay
+        : Colors.transparent,
     transitionDuration: motionDuration(context, MemoriaGeometry.modalIn),
     pageBuilder:
         (
@@ -50,64 +53,81 @@ Future<T?> showMemoriaDialog<T>({
               MediaQuery.paddingOf(context).horizontal +
               MemoriaGeometry.modalPadding;
 
-          return BackdropFilter(
-            filter: ImageFilter.blur(
-              sigmaX: MemoriaGeometry.modalScrimBlur,
-              sigmaY: MemoriaGeometry.modalScrimBlur,
-            ),
-            child: Material(
-              color: Colors.transparent,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                // Vite modalOverlayLayout: arka plana dokunmak diyaloğu kapatır.
-                // Şeffaf Material, ModalBarrier üzerine dokunmayı engellediği için
-                // açıkça yakalanır.
-                onTap: barrierDismissible
-                    ? () => Navigator.of(context).pop()
-                    : null,
-                child: FadeTransition(
-                  opacity: curved,
-                  child: _ModalEntrance(
-                    animation: curved,
-                    child: Semantics(
-                      container: true,
-                      label: label,
-                      child: Align(
-                        alignment: alignment,
-                        child: SingleChildScrollView(
-                          padding: EdgeInsets.fromLTRB(
-                            horizontalInset,
-                            MediaQuery.paddingOf(context).top + 20,
-                            horizontalInset,
-                            MediaQuery.viewInsetsOf(context).bottom +
-                                MemoriaGeometry.modalPadding,
-                          ),
-                          child: ConstrainedBox(
-                            constraints: BoxConstraints(maxWidth: maxWidth),
-                            child: GestureDetector(
-                              onTap: () {}, // panel içi dokunuşlar kapatmaz
-                              child: ValueListenableBuilder<ThemeTokens?>(
-                                valueListenable:
-                                    PresentationPreferences.themePreview,
-                                builder:
-                                    (
-                                      BuildContext context,
-                                      ThemeTokens? preview,
-                                      Widget? child,
-                                    ) => _MemoriaPanel(
-                                      tokens: preview ?? tokens,
-                                      child: Builder(builder: builder),
+          return ValueListenableBuilder<ThemeTokens?>(
+            valueListenable: PresentationPreferences.themePreview,
+            child: Builder(builder: builder),
+            builder: (context, preview, child) {
+              final ThemeTokens? watchedTokens = watchTokens?.call(context);
+              final ThemeTokens effective = preview ?? watchedTokens ?? tokens;
+              final Widget panel = _MemoriaPanel(
+                tokens: effective,
+                child: child!,
+              );
+              return BackdropFilter(
+                filter: ImageFilter.blur(
+                  sigmaX: MemoriaGeometry.modalScrimBlur,
+                  sigmaY: MemoriaGeometry.modalScrimBlur,
+                ),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: <Widget>[
+                    if (watchTokens != null)
+                      FadeTransition(
+                        opacity: curved,
+                        child: ColoredBox(
+                          key: const Key('live_dialog_scrim'),
+                          color: effective.extras.modalOverlay,
+                        ),
+                      ),
+                    Material(
+                      color: Colors.transparent,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: barrierDismissible
+                            ? () => Navigator.of(context).pop()
+                            : null,
+                        child: FadeTransition(
+                          opacity: curved,
+                          child: _ModalEntrance(
+                            animation: curved,
+                            child: Semantics(
+                              container: true,
+                              label: label,
+                              child: Align(
+                                alignment: alignment,
+                                child: SingleChildScrollView(
+                                  padding: EdgeInsets.fromLTRB(
+                                    horizontalInset,
+                                    MediaQuery.paddingOf(context).top + 20,
+                                    horizontalInset,
+                                    MediaQuery.viewInsetsOf(context).bottom +
+                                        MemoriaGeometry.modalPadding,
+                                  ),
+                                  child: ConstrainedBox(
+                                    constraints: BoxConstraints(
+                                      maxWidth: maxWidth,
                                     ),
+                                    child: GestureDetector(
+                                      onTap: () {},
+                                      child: watchTokens == null
+                                          ? panel
+                                          : Theme(
+                                              data: effective.toThemeData(),
+                                              child: panel,
+                                            ),
+                                    ),
+                                  ),
+                                ),
                               ),
                             ),
                           ),
                         ),
                       ),
                     ),
-                  ),
+                  ],
                 ),
-              ),
-            ),
+              );
+            },
           );
         },
   );
@@ -184,6 +204,7 @@ class _MemoriaPanel extends StatelessWidget {
         ? MemoriaGeometry.modalRadiusCompact
         : MemoriaGeometry.modalRadius;
     return Container(
+      key: const Key('memoria_dialog_panel'),
       width: double.infinity,
       padding: const EdgeInsets.all(MemoriaGeometry.modalPadding),
       decoration: BoxDecoration(

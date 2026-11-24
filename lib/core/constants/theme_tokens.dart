@@ -4,9 +4,8 @@ import 'memoria_geometry.dart';
 import 'theme_accents.dart';
 import 'theme_extras.dart';
 
-/// Yayınlanan v120 (18.11.2026 AAB) `index-C9dYWbyD.js` çıktısının Flutter
-/// karşılığı. Renkler derivative değil, bundle içindeki `Kr` token
-/// sözlüğünden birebir alınmıştır.
+/// Yayınlanan v120 (18.11.2026 AAB) paletini temel alan tema belirteçleri.
+/// Okuma yüzeyleri ve gezinme renkleri Flutter arayüzü için dengelenmiştir.
 ///
 /// Web tarafındaki `J(theme, a)` çağrıları `rgba(accent, a)` üretir; burada
 /// [_rgba] aynı sonucu verir. `cardBlur` yalnızca `glass` temasında sıfırdan
@@ -52,6 +51,7 @@ class ThemeTokens {
     required this.phoneBorder,
     this.phoneBlur = 0,
     this.caret,
+    this.navigationIcon,
   });
 
   final String id;
@@ -88,6 +88,7 @@ class ThemeTokens {
   final Color yearLabel;
   final Color danger;
   final Color? caret;
+  final Color? navigationIcon;
   final Color phoneBg;
   final Color phoneBorder;
   final double phoneBlur;
@@ -102,13 +103,16 @@ class ThemeTokens {
 
   Color cardElevation(bool focused) => focused ? cardShadowFocus : cardShadow;
 
+  Color get noteBackground =>
+      id == 'blossom' ? const Color(0xFFF8D8E8) : entryBg;
+
   /// Web `themeAccents.js`: `edge` yalnızca glass temasında ayrıdır.
   Color get accentEdge => id == 'glass' ? const Color(_glassEdge) : highlight;
 
   /// Web `q(theme)` → `foreground || color`.
   Color get foreground => switch (id) {
     'glass' => const Color(0xFF8A6229),
-    'blossom' => const Color(0xFFAD3F64),
+    'blossom' => const Color(0xFFA32A60),
     _ => highlight,
   };
 
@@ -125,9 +129,16 @@ class ThemeTokens {
 
   Color get navButtonActiveBorder => accentEdge.withValues(alpha: .63);
 
-  /// Web `--ui-focus-color`: sage hariç accent, sage accent + %70 beyaz.
-  Color get focusOutline =>
-      id == 'sage' ? _mix(highlight, const Color(0xFFFFFFFF), .7) : highlight;
+  /// Klavye odağı göstergesi — M3'te en az 3:1 kontrast gerekir.
+  ///
+  /// sage'in açık vurgusu korunur. blossom'da zemin üzerinde 2.8:1 kalan
+  /// accent yerine okunabilir ikincil ton kullanılır; koyu temalarda vurgu
+  /// zaten yüksek kontrastlıdır.
+  Color get focusOutline => switch (id) {
+    'sage' => _mix(highlight, const Color(0xFFFFFFFF), .7),
+    'blossom' => const Color(0xFF90415F),
+    _ => isDark ? highlight : foreground,
+  };
 
   /// Tema belirteçlerinden tam bir Material 3 şeması üretir.
   ///
@@ -142,8 +153,8 @@ class ThemeTokens {
     final AccessibleAccentFill accentFill = ThemeAccents.accessibleAccentFill(
       id,
     );
-    final Color onAccent = accentFill.color;
-    final Color filledBg = accentFill.start;
+    final Color onAccent = id == 'blossom' ? Colors.white : accentFill.color;
+    final Color filledBg = id == 'blossom' ? sendBg : accentFill.start;
     final ColorScheme scheme =
         ColorScheme.fromSeed(
           seedColor: highlight,
@@ -151,14 +162,21 @@ class ThemeTokens {
         ).copyWith(
           primary: filledBg,
           onPrimary: onAccent,
-          primaryContainer: accentSoft,
+          // primaryContainer opak bir ton olmalı; %12 alpha yalnızca state
+          // layer'dır ve M3 bileşenlerinde kap rengi olarak okunmaz.
+          primaryContainer: id == 'blossom'
+              ? const Color(0xFFFBE2EA)
+              : isDark
+              ? _mix(highlight, cardBgFocus, .22)
+              : _mix(highlight, const Color(0xFFFFFFFF), .18),
           onPrimaryContainer: entryText,
           secondary: filledBg,
           onSecondary: onAccent,
           secondaryContainer: accentSoft,
           onSecondaryContainer: entryText,
-          tertiary: foreground,
-          onTertiary: onAccent,
+          // M3'te tertiary, primary'den ayrı bir destekleyici renktir.
+          tertiary: id == 'blossom' ? const Color(0xFFB55446) : foreground,
+          onTertiary: id == 'blossom' ? Colors.white : onAccent,
           surface: cardBg,
           onSurface: entryText,
           onSurfaceVariant: secondaryText,
@@ -254,7 +272,7 @@ class ThemeTokens {
       dividerColor: navBorder,
       hintColor: inputPlaceholder,
       hoverColor: accentSoft,
-      focusColor: focusOutline.withValues(alpha: .18),
+      focusColor: focusOutline.withValues(alpha: isDark ? .42 : .55),
       // Vite `reset.css:2-8` + `AppViewport.jsx:30`: Outfit Variable,
       // font-weight 100–900. pubspec'te font 9 ağırlıkla kayıtlı olduğu için
       // `fontWeight` tek başına doğru wght eksenini seçer. `fontVariations`
@@ -410,7 +428,8 @@ class ThemeTokens {
       snackBarTheme: SnackBarThemeData(
         backgroundColor: cardBgFocus,
         contentTextStyle: _outfit(color: entryText, weight: 500),
-        // blossom'da highlight/cardBgFocus 2.69:1; foreground 4.74:1.
+        // Vurgu dolgusu açık zeminlerde 3:1 altında kalır; foreground
+        // tüm temalarda AA kontrast sağlar (blossom ~4.9:1).
         actionTextColor: foreground,
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: controlRadius),
@@ -538,17 +557,17 @@ abstract final class AppThemes {
     id: 'sage',
     label: 'Adaçayı',
     appBg: const Color(0xFF131B15),
-    cardBg: const Color(0xFF1C2B20),
-    cardBgFocus: const Color(0xFF233528),
-    cardBorder: _rgba(_sageAccent, .12),
-    cardBorderFocus: _rgba(_sageAccent, .26),
+    cardBg: const Color(0xFF1D2B23),
+    cardBgFocus: const Color(0xFF24372D),
+    cardBorder: const Color(0xFF35473C),
+    cardBorderFocus: const Color(0xFF41564A),
     cardShadow: const Color(0x59050C08),
     cardShadowFocus: const Color(0x47000000),
     cardBlur: 0,
     dateText: const Color(0xFFEAF5EC),
     dayText: _rgba(_sageAccent, .82),
-    entryBg: _rgba(_sageAccent, .06),
-    entryBorder: _rgba(_sageAccent, .12),
+    entryBg: const Color(0xFF304538),
+    entryBorder: const Color(0xFF465D4D),
     entryText: const Color(0xFFEAF5EC),
     entryTime: const Color(0xFF95B59E),
     emptyText: const Color(0xFF95B59E),
@@ -558,7 +577,8 @@ abstract final class AppThemes {
     inputFocusBorder: _rgba(_sageAccent, .55),
     sendBg: const Color(0xFF6E8C6A),
     sendBgGradient: const <Color>[Color(0xFF6E8C6A), Color(0xFF4E6A52)],
-    modalBg: _rgba(0x142019, .94),
+    modalBg: const Color(0xFF22342B),
+    navigationIcon: const Color(0xFFCCDCD0),
     modalBlur: 30,
     highlight: const Color(_sageAccent),
     accentSoft: _rgba(_sageAccent, .12),
@@ -580,15 +600,15 @@ abstract final class AppThemes {
     appBg: const Color(0xFFEEEDF3),
     cardBg: const Color(0xFFF7F6FA),
     cardBgFocus: const Color(0xFFFCFBFE),
-    cardBorder: _rgba(_lightAccent, .12),
-    cardBorderFocus: _rgba(_lightAccent, .2),
+    cardBorder: const Color(0xFFDCD8E6),
+    cardBorderFocus: const Color(0xFFDCD8E6),
     cardShadow: const Color(0x0A413264),
     cardShadowFocus: const Color(0x14413264),
     cardBlur: 0,
     dateText: _rgba(0x1E143C, .9),
     dayText: _rgba(0x503C8C, .85),
-    entryBg: const Color(0x40FFFFFF),
-    entryBorder: _rgba(_lightAccent, .25),
+    entryBg: const Color(0xFFF3F0F7),
+    entryBorder: const Color(0xFFE4DEEC),
     entryText: _rgba(0x0A0814, .98),
     entryTime: const Color(0xFF71687E),
     emptyText: const Color(0xFF71687E),
@@ -598,7 +618,8 @@ abstract final class AppThemes {
     inputFocusBorder: _rgba(_lightAccent, .46),
     sendBg: const Color(_lightAccent),
     sendBgGradient: const <Color>[Color(_lightAccent), Color(0xFF513783)],
-    modalBg: const Color(0xF0FFFFFF),
+    modalBg: const Color(0xFFFCFBFE),
+    navigationIcon: const Color(0xFF544B65),
     modalBlur: 30,
     highlight: const Color(_lightAccent),
     accentSoft: _rgba(_lightAccent, .12),
@@ -616,17 +637,17 @@ abstract final class AppThemes {
     id: 'dim',
     label: 'Loş',
     appBg: const Color(0xFF211E2A),
-    cardBg: const Color(0xFF2B2736),
-    cardBgFocus: const Color(0xFF3B2F4C),
-    cardBorder: _rgba(_dimAccent, .1),
-    cardBorderFocus: _rgba(_dimAccent, .2),
+    cardBg: const Color(0xFF2C2738),
+    cardBgFocus: const Color(0xFF382F46),
+    cardBorder: const Color(0xFF453C54),
+    cardBorderFocus: const Color(0xFF514760),
     cardShadow: const Color(0x1F0A0812),
     cardShadowFocus: const Color(0x380A0812),
     cardBlur: 0,
     dateText: const Color(0xEBFFFFFF),
     dayText: const Color(0x8CFFFFFF),
-    entryBg: const Color(0x0FFFFFFF),
-    entryBorder: const Color(0x1FFFFFFF),
+    entryBg: const Color(0xFF443A53),
+    entryBorder: const Color(0xFF574B66),
     entryText: const Color(0xFFF0EDF5),
     entryTime: const Color(0xFFB9B1C7),
     emptyText: const Color(0xFFB9B1C7),
@@ -636,7 +657,8 @@ abstract final class AppThemes {
     inputFocusBorder: _rgba(_dimAccent, .5),
     sendBg: const Color(_dimAccent),
     sendBgGradient: const <Color>[Color(_dimAccent), Color(0xFF9B72D3)],
-    modalBg: _rgba(0x1F182D, .94),
+    modalBg: const Color(0xFF30283D),
+    navigationIcon: const Color(0xFFDBD0E5),
     modalBlur: 30,
     highlight: const Color(_dimAccent),
     accentSoft: _rgba(_dimAccent, .12),
@@ -657,16 +679,16 @@ abstract final class AppThemes {
     label: 'Gece Yarısı',
     appBg: const Color(0xFF18181D),
     cardBg: const Color(0xFF23242A),
-    cardBgFocus: const Color(0xFF292A31),
-    cardBorder: _rgba(_midnightAccent, .1),
-    cardBorderFocus: _rgba(_midnightAccent, .22),
+    cardBgFocus: const Color(0xFF2A2B33),
+    cardBorder: const Color(0xFF363741),
+    cardBorderFocus: const Color(0xFF3D3E48),
     cardShadow: const Color(0x29000000),
     cardShadowFocus: const Color(0x3D000000),
     cardBlur: 0,
     dateText: const Color(0xF2FFFFFF),
     dayText: _rgba(_midnightAccent, .8),
-    entryBg: const Color(0x05FFFFFF),
-    entryBorder: const Color(0x0DFFFFFF),
+    entryBg: const Color(0xFF33343E),
+    entryBorder: const Color(0xFF41424E),
     entryText: const Color(0xFFEEEFF2),
     entryTime: const Color(0xFFA5A5AF),
     emptyText: const Color(0xFFA5A5AF),
@@ -676,7 +698,8 @@ abstract final class AppThemes {
     inputFocusBorder: _rgba(_midnightAccent, .55),
     sendBg: const Color(_midnightAccent),
     sendBgGradient: const <Color>[Color(_midnightAccent), Color(0xFFB87824)],
-    modalBg: _rgba(0x19191F, .96),
+    modalBg: const Color(0xFF25262E),
+    navigationIcon: const Color(0xFFD2CFDA),
     modalBlur: 30,
     highlight: const Color(_midnightAccent),
     accentSoft: _rgba(_midnightAccent, .12),
@@ -702,15 +725,15 @@ abstract final class AppThemes {
     ],
     cardBg: _rgba(0xF8F2E5, .64),
     cardBgFocus: _rgba(0xFAF5E9, .82),
-    cardBorder: _rgba(_glassEdge, .24),
-    cardBorderFocus: _rgba(_glassEdge, .38),
+    cardBorder: _rgba(_glassEdge, .20),
+    cardBorderFocus: _rgba(_glassEdge, .28),
     cardShadow: const Color(0x0D4B371C),
     cardShadowFocus: const Color(0x1A4B371C),
     cardBlur: 16,
     dateText: _rgba(0x272118, .96),
     dayText: _rgba(0x5B4C36, .85),
-    entryBg: _rgba(0xFFFBF1, .76),
-    entryBorder: _rgba(0xFFFDF6, .95),
+    entryBg: const Color(0xFFFFFBF0),
+    entryBorder: const Color(0xFFE6DAC4),
     entryText: _rgba(0x231E17, .98),
     entryTime: const Color(0xFF796548),
     emptyText: const Color(0xFF796548),
@@ -720,7 +743,8 @@ abstract final class AppThemes {
     inputFocusBorder: _rgba(_glassEdge, .34),
     sendBg: const Color(_glassEdge),
     sendBgGradient: const <Color>[Color(_glassEdge), Color(0xFF805C2A)],
-    modalBg: _rgba(0xF7F2E8, .88),
+    modalBg: const Color(0xFFFAF5EA),
+    navigationIcon: const Color(0xFF6A553A),
     modalBlur: 32,
     highlight: const Color(_glassAccent),
     accentSoft: _rgba(_glassAccent, .12),
@@ -737,40 +761,43 @@ abstract final class AppThemes {
   );
 
   /// blossom — pembe "sakura" teması (IAP SKU: `theme_sakura`).
+  ///
+  /// Açık gül yüzeyleri, koyu mürdüm metin ve frambuaz etkileşim rengi.
   static final ThemeTokens blossom = ThemeTokens(
     id: 'blossom',
     label: 'Sakura',
     appBg: const Color(0xFFFFF8F5),
-    cardBg: const Color(0xFFFCECF1),
-    cardBgFocus: const Color(0xFFF9DFE8),
-    cardBorder: _rgba(_blossomAccent, .18),
-    cardBorderFocus: _rgba(0xC94A73, .32),
-    cardShadow: _rgba(_blossomAccent, .06),
-    cardShadowFocus: _rgba(_blossomAccent, .12),
+    cardBg: const Color(0xFFFFF1F8),
+    cardBgFocus: const Color(0xFFFCE6F0),
+    cardBorder: const Color(0xFFE9C5DB),
+    cardBorderFocus: const Color(0xFFDAA3C2),
+    cardShadow: _rgba(_blossomAccent, .08),
+    cardShadowFocus: _rgba(_blossomAccent, .18),
     cardBlur: 0,
-    dateText: const Color(0xFF3D2635),
-    dayText: const Color(0xFFAD3F64),
-    entryBg: const Color(0xFFFFF2F6),
-    entryBorder: _rgba(_blossomAccent, .22),
-    entryText: const Color(0xFF3D2635),
-    entryTime: const Color(0xFFAD3F64),
-    emptyText: const Color(0xFF8A5A6E),
-    inputBubbleBg: const Color(0xFFFFFFFF),
-    inputPlaceholder: const Color(0xFF806370),
-    inputFocusBg: const Color(0xFFFFFFFF),
-    inputFocusBorder: _rgba(_blossomAccent, .46),
-    sendBg: const Color(_blossomAccent),
-    sendBgGradient: const <Color>[Color(_blossomAccent), Color(0xFFC94A73)],
-    modalBg: _rgba(0xFFF5F7, .94),
+    dateText: const Color(0xFF432138),
+    dayText: const Color(0xFF783754),
+    entryBg: const Color(0xFFFBE0ED),
+    entryBorder: const Color(0xFFE7BCD2),
+    entryText: const Color(0xFF432138),
+    entryTime: const Color(0xFF783754),
+    emptyText: const Color(0xFF783754),
+    inputBubbleBg: const Color(0xFFFFEDF6),
+    inputPlaceholder: const Color(0xFF783754),
+    inputFocusBg: const Color(0xFFFFF0F8),
+    inputFocusBorder: const Color(0xFFA32A60),
+    sendBg: const Color(0xFFB82B67),
+    sendBgGradient: const <Color>[Color(0xFFB82B67), Color(0xFFA32A60)],
+    modalBg: const Color(0xFFFCE6F0),
+    navigationIcon: const Color(0xFFA32A60),
     modalBlur: 30,
     highlight: const Color(_blossomAccent),
-    accentSoft: _rgba(_blossomAccent, .12),
-    accentBorder: _rgba(_blossomAccent, .34),
+    accentSoft: _rgba(_blossomAccent, .16),
+    accentBorder: _rgba(_blossomAccent, .42),
     navBorder: _rgba(_blossomAccent, .3),
-    secondaryText: const Color(0xFFAD3F64),
+    secondaryText: const Color(0xFF783754),
     yearLabel: _rgba(0x5A3C4B, .80),
-    danger: const Color(0xFFA62D51),
-    caret: const Color(0xFFAD3F64),
+    danger: const Color(0xFFB3261E),
+    caret: const Color(0xFFA32A60),
     phoneBg: const Color(0xFFFFF8F5),
     phoneBorder: _rgba(_blossomAccent, .18),
     isDark: false,

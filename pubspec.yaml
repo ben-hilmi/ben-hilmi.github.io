@@ -52,11 +52,17 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/fonts/material-symbols-rounded-LICENSE.txt
+    - assets/branding/memoria-launch.png
 
   # Yayınlanan v120 AAB'sindeki `fonts/Outfit-Variable.ttf` ile birebir aynı
   # değişken font (100–900). Vite kaynak klasörüne dokunulmadan AAB
   # çıktısından kopyalanmıştır.
   fonts:
+    - family: MemoriaMaterialSymbolsRounded
+      fonts:
+        - asset: assets/fonts/MaterialSymbolsRounded-Navigation.ttf
     - family: Outfit
       fonts:
         - asset: assets/fonts/Outfit-Variable.ttf

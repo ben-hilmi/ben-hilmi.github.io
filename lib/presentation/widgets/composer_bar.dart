@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/constants/memoria_geometry.dart';
+import '../../core/constants/navigation_symbols.dart';
 import '../../core/constants/theme_accents.dart';
 import '../../core/constants/theme_tokens.dart';
 import '../../core/i18n/app_strings.dart';
@@ -33,7 +34,10 @@ class ComposerBar extends StatefulWidget {
     this.editing = false,
     this.onCancelEdit,
     this.dateHint,
+    this.focusNode,
     this.topPadding = MemoriaGeometry.composerTopPadding,
+    this.maxWidth = 460,
+    this.floating = false,
   });
 
   final ThemeTokens tokens;
@@ -65,7 +69,10 @@ class ComposerBar extends StatefulWidget {
   final bool editing;
   final VoidCallback? onCancelEdit;
   final String? dateHint;
+  final FocusNode? focusNode;
   final double topPadding;
+  final double maxWidth;
+  final bool floating;
 
   @override
   State<ComposerBar> createState() => _ComposerBarState();
@@ -73,26 +80,37 @@ class ComposerBar extends StatefulWidget {
 
 class _ComposerBarState extends State<ComposerBar> {
   final TextEditingController _controller = TextEditingController();
-  final FocusNode _focus = FocusNode();
+  final FocusNode _localFocus = FocusNode();
+  FocusNode get _focus => widget.focusNode ?? _localFocus;
   Timer? _diceRollTimer;
+  Timer? _savedFeedbackTimer;
   bool _diceRolling = false;
   bool _focused = false;
   bool _saving = false;
+  bool _showSavedFeedback = false;
 
   @override
   void initState() {
     super.initState();
-    _focus.addListener(() {
-      if (_focus.hasFocus == _focused) return;
-      _focused = _focus.hasFocus;
-      setState(() {});
-      widget.onFocusChanged?.call(_focused);
-    });
+    _focus.addListener(_onFocusChange);
+  }
+
+  void _onFocusChange() {
+    if (_focus.hasFocus == _focused) return;
+    setState(() => _focused = _focus.hasFocus);
+    widget.onFocusChanged?.call(_focused);
   }
 
   @override
   void didUpdateWidget(covariant ComposerBar oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.focusNode != oldWidget.focusNode) {
+      (oldWidget.focusNode ?? _localFocus).removeListener(_onFocusChange);
+      _focus.addListener(_onFocusChange);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _onFocusChange();
+      });
+    }
     if (widget.editToken != oldWidget.editToken && widget.editToken > 0) {
       _controller.text = widget.editText ?? '';
       _controller.selection = TextSelection.fromPosition(
@@ -105,8 +123,10 @@ class _ComposerBarState extends State<ComposerBar> {
   @override
   void dispose() {
     _diceRollTimer?.cancel();
+    _savedFeedbackTimer?.cancel();
     _controller.dispose();
-    _focus.dispose();
+    _focus.removeListener(_onFocusChange);
+    _localFocus.dispose();
     super.dispose();
   }
 
@@ -116,7 +136,11 @@ class _ComposerBarState extends State<ComposerBar> {
     if (_saving) return;
     final String text = _controller.text.trim();
     if (text.isEmpty && widget.image == null) return;
-    setState(() => _saving = true);
+    _savedFeedbackTimer?.cancel();
+    setState(() {
+      _saving = true;
+      _showSavedFeedback = false;
+    });
     try {
       final bool saved;
       if (widget.onSave != null) {
@@ -129,12 +153,20 @@ class _ComposerBarState extends State<ComposerBar> {
       _controller.clear();
       widget.onTextChanged?.call('');
       _focus.unfocus();
+      if (widget.tokens.id == 'blossom') {
+        setState(() => _showSavedFeedback = true);
+        _savedFeedbackTimer = Timer(const Duration(milliseconds: 720), () {
+          if (mounted) setState(() => _showSavedFeedback = false);
+        });
+      }
     } finally {
       if (mounted) setState(() => _saving = false);
     }
   }
 
-  /// Vite `H`: haptic + `handleRandomMemory` + 600ms `dice-rolling`.
+  static const Duration _diceFeedbackDuration = Duration(milliseconds: 130);
+
+  /// Dokunsal geri bildirim ve kısa simge tepkisi.
   /// Composer metnine dokunulmaz; yazmaya teşvik edici prompt'lar artık
   /// zar düğmesi tarafından kullanılmaz.
   void _rollDice() {
@@ -143,7 +175,7 @@ class _ComposerBarState extends State<ComposerBar> {
     if (!mounted) return;
     setState(() => _diceRolling = true);
     _diceRollTimer?.cancel();
-    _diceRollTimer = Timer(MemoriaGeometry.diceRoll, () {
+    _diceRollTimer = Timer(_diceFeedbackDuration, () {
       if (!mounted) return;
       setState(() => _diceRolling = false);
     });
@@ -154,23 +186,45 @@ class _ComposerBarState extends State<ComposerBar> {
     final ThemeTokens t = widget.tokens;
     // Tek kompakt eşik kaynağı: 360px altı veya yatay + 520px altı.
     final bool compact = MemoriaGeometry.isCompact(MediaQuery.sizeOf(context));
-    final double controlSize = compact
+    final double controlSize = compact || widget.floating
         ? MemoriaGeometry.minimumTouchTarget
         : MemoriaGeometry.composerControl;
+    final double horizontalPadding = widget.floating
+        ? 10
+        : MemoriaGeometry.composerHorizontalPadding;
+    final double controlGap = widget.floating ? 6 : 8;
     final double bottomInset = MediaQuery.paddingOf(context).bottom;
-    final Color bubble = _focused ? t.inputFocusBg : t.inputBubbleBg;
+    final Color restingBubble = widget.floating
+        ? Color.lerp(t.cardBgFocus, t.inputBubbleBg, .8)!
+        : t.inputBubbleBg;
+    final Color bubble = _focused ? t.inputFocusBg : restingBubble;
+    final Color? blossomIcon = t.id == 'blossom' ? t.navigationIcon : null;
+    final Color sideSurface = widget.floating
+        ? Color.lerp(t.cardBgFocus, t.inputBubbleBg, .45)!
+        : t.cardBgFocus;
+    final List<BoxShadow>? elevation = widget.floating
+        ? <BoxShadow>[
+            BoxShadow(
+              color: Colors.black.withValues(alpha: t.isDark ? .22 : .10),
+              offset: const Offset(0, 3),
+              blurRadius: 9,
+            ),
+          ]
+        : null;
     final Color bubbleBorder = _focused ? t.inputFocusBorder : t.navBorder;
 
     // Vite `Vi`: padding `3px 12px calc(safe-area-inset-bottom + 7px) 12px`.
     // SafeArea kapatılır; alt inset burada açıkça eklenir ki çift sayılmasın.
     final Widget bar = Padding(
       padding: EdgeInsets.fromLTRB(
-        MemoriaGeometry.composerHorizontalPadding,
+        horizontalPadding,
         widget.topPadding,
-        MemoriaGeometry.composerHorizontalPadding,
+        horizontalPadding,
         bottomInset + MemoriaGeometry.composerBottomGap,
       ),
       child: Row(
+        // Çok satırlı notta kapsül büyür; zar ve gönder düğmeleri kapsülün
+        // alt tabanına yaslanır, ortada askıda kalmaz.
         crossAxisAlignment: CrossAxisAlignment.end,
         children: <Widget>[
           Container(
@@ -178,46 +232,51 @@ class _ComposerBarState extends State<ComposerBar> {
             height: controlSize,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: t.cardBgFocus,
+              color: sideSurface,
+              boxShadow: elevation,
               border: Border.all(color: t.navButtonBorder),
             ),
             child: IconButton(
               key: const Key('composer_dice'),
               tooltip: _strings.randomMemory,
               padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(
-                minWidth: MemoriaGeometry.minimumTouchTarget,
-                minHeight: MemoriaGeometry.minimumTouchTarget,
+              style: IconButton.styleFrom(
+                foregroundColor: blossomIcon ?? t.foreground,
+                overlayColor: t.accentSoft,
               ),
-              iconSize: 19,
-              icon: Semantics(
-                excludeSemantics: true,
-                child: AnimatedRotation(
-                  turns: _diceRolling ? 1 : 0,
-                  duration: motionDuration(context, MemoriaGeometry.diceRoll),
+              iconSize: 20,
+              icon: AnimatedRotation(
+                turns: _diceRolling ? -.12 : 0,
+                duration: motionDuration(context, _diceFeedbackDuration),
+                curve: motionCurve(context, smoothOutCurve),
+                child: AnimatedScale(
+                  scale: _diceRolling ? .92 : 1,
+                  duration: motionDuration(context, _diceFeedbackDuration),
                   curve: motionCurve(context, cardSpringCurve),
-                  child: AnimatedScale(
-                    scale: _diceRolling ? 1.2 : 1,
-                    duration: motionDuration(context, MemoriaGeometry.diceRoll),
-                    curve: motionCurve(context, cardSpringCurve),
-                    child: Icon(Icons.casino_outlined, color: t.highlight),
-                  ),
+                  child: const Icon(NavigationSymbols.randomMemory),
                 ),
               ),
               onPressed: _saving ? null : _rollDice,
             ),
           ),
-          const SizedBox(width: 8),
+          SizedBox(width: controlGap),
           Expanded(
             child: AnimatedContainer(
+              key: const Key('composer_capsule'),
               duration: motionDuration(
                 context,
                 const Duration(milliseconds: 160),
               ),
               curve: motionCurve(context, smoothOutCurve),
-              padding: const EdgeInsetsDirectional.fromSTEB(16, 1, 5, 1),
+              padding: EdgeInsetsDirectional.fromSTEB(
+                widget.floating ? 13 : 16,
+                1,
+                5,
+                1,
+              ),
               decoration: BoxDecoration(
                 color: bubble,
+                boxShadow: elevation,
                 borderRadius: BorderRadius.circular(
                   MemoriaGeometry.capsuleRadius,
                 ),
@@ -246,7 +305,9 @@ class _ComposerBarState extends State<ComposerBar> {
                         ),
                         cursorColor: t.caret ?? t.highlight,
                         decoration: InputDecoration(
-                          hintText: widget.hint ?? _strings.composerHint,
+                          hintText: widget.dateHint != null
+                              ? _strings.composerOtherDateHint
+                              : widget.hint ?? _strings.composerHint,
                           hintMaxLines: 1,
                           hintStyle: TextStyle(
                             color: t.inputPlaceholder,
@@ -279,7 +340,7 @@ class _ComposerBarState extends State<ComposerBar> {
                       height: MemoriaGeometry.minimumTouchTarget,
                     ),
                     iconSize: 19,
-                    color: ThemeAccents.accentAlpha(t.id, 0.8),
+                    color: blossomIcon ?? ThemeAccents.accentAlpha(t.id, 0.8),
                     icon: const Icon(Icons.attach_file_rounded),
                     onPressed: _saving ? null : widget.onAttachment,
                   ),
@@ -287,7 +348,7 @@ class _ComposerBarState extends State<ComposerBar> {
               ),
             ),
           ),
-          const SizedBox(width: 8),
+          SizedBox(width: controlGap),
           ValueListenableBuilder<TextEditingValue>(
             valueListenable: _controller,
             builder: (context, value, child) {
@@ -296,8 +357,11 @@ class _ComposerBarState extends State<ComposerBar> {
               return _SendButton(
                 tokens: t,
                 strings: _strings,
+                idleSurface: sideSurface,
+                elevation: elevation,
                 editing: widget.editing,
                 saving: _saving,
+                saved: !ready && _showSavedFeedback && blossomIcon != null,
                 onPressed: ready && !_saving ? _submit : null,
               );
             },
@@ -314,23 +378,49 @@ class _ComposerBarState extends State<ComposerBar> {
         alignment: Alignment.bottomCenter,
         heightFactor: 1,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 460),
+          constraints: BoxConstraints(maxWidth: widget.maxWidth),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               if (_focused && widget.dateHint != null)
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(68, 0, 68, 6),
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
                   child: Semantics(
+                    key: const Key('composer_date_notice'),
                     liveRegion: true,
-                    child: Text(
-                      widget.dateHint!,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: t.secondaryText,
-                        fontSize: 12,
-                        height: 1.35,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: t.inputFocusBg,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: t.inputFocusBorder),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            Icon(
+                              NavigationSymbols.calendar,
+                              size: 14,
+                              color: t.navigationIcon ?? t.foreground,
+                            ),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                widget.dateHint!,
+                                style: TextStyle(
+                                  color: t.entryText,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  height: 1.35,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -459,15 +549,21 @@ class _SendButton extends StatelessWidget {
   const _SendButton({
     required this.tokens,
     required this.strings,
+    required this.idleSurface,
+    required this.elevation,
     required this.editing,
     required this.saving,
+    required this.saved,
     required this.onPressed,
   });
 
   final ThemeTokens tokens;
   final AppStrings strings;
+  final Color idleSurface;
+  final List<BoxShadow>? elevation;
   final bool editing;
   final bool saving;
+  final bool saved;
   final VoidCallback? onPressed;
 
   @override
@@ -476,27 +572,32 @@ class _SendButton extends StatelessWidget {
     final AccessibleAccentFill accent = ThemeAccents.accessibleAccentFill(
       tokens.id,
     );
+    final bool blossom = tokens.id == 'blossom';
+    final bool accented = ready || saved;
+    final Color fill = blossom ? tokens.sendBg : accent.start;
+    final Color iconColor = accented
+        ? (blossom ? Colors.white : accent.color)
+        : (blossom
+              ? (tokens.navigationIcon ?? tokens.foreground)
+              : tokens.secondaryText);
+    const double size = MemoriaGeometry.minimumTouchTarget;
     return IconButton(
       key: const Key('composer_send'),
-      tooltip: strings.send,
-      constraints: const BoxConstraints.tightFor(
-        width: MemoriaGeometry.minimumTouchTarget,
-        height: MemoriaGeometry.minimumTouchTarget,
-      ),
+      tooltip: strings.saveNote,
+      constraints: const BoxConstraints.tightFor(width: size, height: size),
       padding: EdgeInsets.zero,
       iconSize: 18,
       onPressed: onPressed,
       icon: AnimatedContainer(
         duration: motionDuration(context, const Duration(milliseconds: 160)),
-        width: MemoriaGeometry.minimumTouchTarget,
-        height: MemoriaGeometry.minimumTouchTarget,
+        width: size,
+        height: size,
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          color: ready ? accent.start : tokens.cardBgFocus,
+          color: accented ? fill : idleSurface,
+          boxShadow: elevation,
           shape: BoxShape.circle,
-          border: Border.all(
-            color: ready ? accent.start : tokens.navButtonBorder,
-          ),
+          border: Border.all(color: accented ? fill : tokens.navButtonBorder),
         ),
         child: saving
             ? SizedBox.square(
@@ -506,9 +607,16 @@ class _SendButton extends StatelessWidget {
                   strokeWidth: 2,
                 ),
               )
-            : Icon(
-                editing ? Icons.check_rounded : Icons.send_rounded,
-                color: ready ? accent.color : tokens.secondaryText,
+            : AnimatedSwitcher(
+                duration: motionDuration(
+                  context,
+                  const Duration(milliseconds: 160),
+                ),
+                child: Icon(
+                  editing || saved ? Icons.check_rounded : Icons.send_rounded,
+                  key: ValueKey<bool>(editing || saved),
+                  color: iconColor,
+                ),
               ),
       ),
     );

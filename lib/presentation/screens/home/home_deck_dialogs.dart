@@ -4,6 +4,7 @@ extension _HomeDeckDialogs on _HomeDeckState {
   Future<void> _openSearch(ThemeTokens tokens, JournalEntries entries) async {
     if (_navigationBlocked) return;
     final AppStrings s = AppStrings(_language);
+    String? entryId;
     final String? picked = await showMemoriaDialog<String>(
       context: context,
       tokens: tokens,
@@ -13,16 +14,30 @@ extension _HomeDeckDialogs on _HomeDeckState {
         tokens: tokens,
         strings: s,
         language: _language,
-        onSelectedDate: (String key) {},
+        onSelectedDate: (_) {},
+        onSelectedEntry: (_, id) => entryId = id,
+        viewState: _searchViewState,
+        onViewStateChanged: (value) => _searchViewState = value,
       ),
     );
-    if (picked != null && mounted) {
-      context.read<JournalBloc>().add(JournalDateSelected(picked));
+    if (picked != null && mounted && entryId != null) {
+      _revealEntry(picked, entryId!);
     }
   }
 
   Future<void> _openCalendar(ThemeTokens tokens, String selectedKey) async {
-    if (_navigationBlocked) return;
+    final BuildContext? pane = _calendarPaneKey.currentContext;
+    if (pane != null) {
+      await Scrollable.ensureVisible(
+        pane,
+        duration: motionDuration(context, const Duration(milliseconds: 180)),
+      );
+      return;
+    }
+    if (_navigationBlocked) {
+      _showBlockedDraft();
+      return;
+    }
     final JournalBloc bloc = context.read<JournalBloc>();
     final AppStrings s = AppStrings(_language);
     final String? picked = await showMemoriaDialog<String>(
@@ -43,29 +58,10 @@ extension _HomeDeckDialogs on _HomeDeckState {
         // Vite `handleDownloadPdf`: ay önekini geçir, başarıda modalı kapat
         // ve `completedExport` interstitial fırsatını kaydet.
         onExportPdf: (String monthPrefix) async {
-          final PdfExportService pdf = context.read<PdfExportService>();
-          final JournalRepository repository = context
-              .read<JournalRepository>();
-          JournalEntries entries = <String, List<JournalEntry>>{
-            for (final MapEntry<String, List<JournalEntry>> day
-                in bloc.state.entries.entries)
-              if (day.key.startsWith(monthPrefix)) day.key: day.value,
-          };
-          if (repository is PhotoJournalRepository) {
-            entries = await repository.materializePhotos(entries);
+          final bool exported = await _exportCalendarMonth(monthPrefix);
+          if (exported && dialogContext.mounted) {
+            Navigator.of(dialogContext).pop();
           }
-          final bool exported = await pdf.exportMonth(
-            PdfExportRequest.month(
-              entries: entries,
-              monthPrefix: monthPrefix,
-              language: _language,
-            ),
-          );
-          // İptal: modal açık kalır, interstitial fırsatı oluşmaz.
-          if (!exported) return;
-          if (!mounted || !dialogContext.mounted) return;
-          unawaited(_cadence.onInterstitialAction());
-          Navigator.of(dialogContext).pop();
         },
         onToday: () =>
             Navigator.of(dialogContext).pop(JournalDateUtils.todayKey()),
@@ -76,12 +72,45 @@ extension _HomeDeckDialogs on _HomeDeckState {
     }
   }
 
+  void _selectCalendarDate(String dateKey) {
+    if (_navigationBlocked) {
+      _showBlockedDraft();
+      return;
+    }
+    if (_deckSettling) return;
+    context.read<JournalBloc>().add(JournalDateSelected(dateKey));
+  }
+
+  Future<bool> _exportCalendarMonth(String monthPrefix) async {
+    final PdfExportService pdf = context.read<PdfExportService>();
+    final JournalRepository repository = context.read<JournalRepository>();
+    final JournalEntries all = context.read<JournalBloc>().state.entries;
+    JournalEntries entries = <String, List<JournalEntry>>{
+      for (final day in all.entries)
+        if (day.key.startsWith(monthPrefix)) day.key: day.value,
+    };
+    if (repository is PhotoJournalRepository) {
+      entries = await repository.materializePhotos(entries);
+    }
+    final bool exported = await pdf.exportMonth(
+      PdfExportRequest.month(
+        entries: entries,
+        monthPrefix: monthPrefix,
+        language: _language,
+      ),
+    );
+    if (mounted && exported) unawaited(_cadence.onInterstitialAction());
+    return exported;
+  }
+
   Future<void> _openSettings() async {
     final ThemeTokens tokens = context.read<ThemeBloc>().state.tokens;
     final AppStrings s = AppStrings(_language);
     final String? language = await showMemoriaDialog<String>(
       context: context,
       tokens: tokens,
+      watchTokens: (context) =>
+          context.select((ThemeBloc bloc) => bloc.state.tokens),
       semanticLabel: s.settings,
       maxWidth: 390,
       builder: (BuildContext context) => SettingsScreen(
@@ -208,13 +237,14 @@ extension _HomeDeckDialogs on _HomeDeckState {
       await _loadDayHint();
     }
     if (!mounted) return;
-    if (promptText != null) {
+    if (promptText != null && !_restoredComposer) {
       setState(() {
         _composerText = promptText.isEmpty ? null : promptText;
         _editingEntry = null;
         _pendingImage = null;
         _editToken++;
       });
+      if (promptText.isNotEmpty) _queueDraft();
     }
   }
 }

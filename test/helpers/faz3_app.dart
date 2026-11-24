@@ -33,16 +33,19 @@ Faz3AppBundle buildFaz3App({
   CrashReporter? crashReporter,
   bool onboardingDone = true,
   PdfExportService? pdfExport,
+  JournalRepositoryImpl? journalRepository,
 }) {
   final InMemoryPreferencesStore preferences = InMemoryPreferencesStore(
     onboardingDone
         ? <String, String>{AppConstants.prefOnboardedV8: 'true'}
         : null,
   );
-  final JournalRepositoryImpl journal = JournalRepositoryImpl(
-    dayStore: InMemoryDayStore(),
-    keyManager: KeyManager(InMemoryKeyStore()),
-  );
+  final JournalRepositoryImpl journal =
+      journalRepository ??
+      JournalRepositoryImpl(
+        dayStore: InMemoryDayStore(),
+        keyManager: KeyManager(InMemoryKeyStore()),
+      );
   final ThemeRepositoryImpl theme = ThemeRepositoryImpl(
     preferences: preferences,
     rewards: InMemorySecureKeyValueStore(),

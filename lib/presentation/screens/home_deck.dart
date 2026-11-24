@@ -4,6 +4,8 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/semantics.dart' show CustomSemanticsAction;
+import 'package:flutter/physics.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:uuid/uuid.dart';
@@ -22,6 +24,7 @@ import '../../core/utils/motion.dart';
 import '../../core/utils/swipe_threshold.dart';
 import '../../data/datasources/preferences.dart';
 import '../../data/models/journal_entry.dart';
+import '../../data/models/backup_model.dart';
 import '../../domain/entities/ad_native.dart';
 import '../../domain/repositories/ad_repository.dart';
 import '../../domain/repositories/journal_repository.dart';
@@ -65,6 +68,7 @@ import 'settings_screen.dart';
 part 'home/home_deck_view.dart';
 part 'home/home_deck_motion.dart';
 part 'home/home_deck_dialogs.dart';
+part 'home/home_deck_drafts.dart';
 
 /// Ana ekran: yatay gün destesi + dikey hayalet yıl geçişi + timeline modalı.
 class HomeDeck extends StatefulWidget {
@@ -79,7 +83,11 @@ class HomeDeck extends StatefulWidget {
 
 class _HomeDeckState extends State<HomeDeck>
     with WidgetsBindingObserver, TickerProviderStateMixin {
-  static const Duration _slideDuration = Duration(milliseconds: 400);
+  static const SpringDescription _deckSpring = SpringDescription(
+    mass: 1,
+    stiffness: 300,
+    damping: 34,
+  );
 
   /// Her `setState` sonrası post-frame kuyruğuna yeni callback eklenmesin;
   /// kare başına en fazla bir güncelleme planlanır.
@@ -176,11 +184,22 @@ class _HomeDeckState extends State<HomeDeck>
   /// Vite `useOnboardingFlow`: rehberden gelen ilham metniyle composer'ı
   /// programatik olarak doldurur (`editToken` ile birlikte kullanılır).
   String? _composerText;
+  late final DraftJournalRepository? _draftRepository;
+  String? _draftDateKey;
+  String? _draftStoredEntryId;
+  Timer? _draftTimer;
+  bool _draftDirty = false;
+  bool _restoredComposer = false;
+  bool _draftErrorShown = false;
+  int _draftRevision = 0;
 
   /// Vite `useRandomMemory`: son seçilen id bir sonraki seçimde dışlanır.
   /// `highlightedEntryId` 7 sn sonra otomatik temizlenir.
   String? _lastRandomEntryId;
   String? _highlightedEntryId;
+  String? _revealAnchorId;
+  String? _revealAnchorDate;
+  SearchViewState? _searchViewState;
   Timer? _highlightTimer;
 
   /// Vite `JournalDayStage` + `useOnboardingFlow`: ilk rehber kapanışından
@@ -197,6 +216,8 @@ class _HomeDeckState extends State<HomeDeck>
   /// Vite `useReviewPrompt`: 5. yeni notta 1200 ms sonra, etkileşim engelleri
   /// yoksa değerlendirme isteği gösterilir.
   Timer? _reviewTimer;
+  final FocusNode _composerFocus = FocusNode();
+  final GlobalKey _calendarPaneKey = GlobalKey();
   bool _composerFocused = false;
 
   /// Vite `useSwipeNudge`: rehber ziyareti başına tek oynatma hakkı.
@@ -278,8 +299,8 @@ class _HomeDeckState extends State<HomeDeck>
       canScrollEntries: _canScrollEntries,
       onUserInteraction: () => _swipeNudge.onUserInteraction(),
       onDrag: _onDeckDrag,
-      onSwipe: (axis, direction) =>
-          unawaited(_settleDeckSwipe(axis, direction)),
+      onSwipe: (axis, direction, velocity) =>
+          unawaited(_settleDeckSwipe(axis, direction, velocity)),
       onHorizontalDrag: _dismissDayHint,
     );
     _themeSub = context.read<ThemeBloc>().stream.listen((ThemeState state) {
@@ -302,11 +323,17 @@ class _HomeDeckState extends State<HomeDeck>
       }
     });
     _currentPageKey = context.read<JournalBloc>().state.selectedDateKey;
+    final JournalRepository journal = context.read<JournalRepository>();
+    _draftRepository = journal is DraftJournalRepository ? journal : null;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _refreshReminders();
       _consumeReminder();
-      unawaited(_recoverLostImage());
+      unawaited(
+        _restoreDraft().then<void>((_) async {
+          if (mounted) await _recoverLostImage();
+        }),
+      );
       unawaited(_loadDayHint());
       unawaited(_maybeShowOnboarding());
       unawaited(_initializeFullCardAd());
@@ -348,6 +375,7 @@ class _HomeDeckState extends State<HomeDeck>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) _flushDraft();
     if (state == AppLifecycleState.resumed) {
       _refreshReminders();
       _consumeReminder();
@@ -400,7 +428,6 @@ class _HomeDeckState extends State<HomeDeck>
     if (!mounted) return;
     _syncPage(nextKey);
     context.read<JournalBloc>().add(JournalDateSelected(nextKey));
-    unawaited(_cadence.onDateChanged(nextKey));
   }
 
   @override
@@ -417,6 +444,8 @@ class _HomeDeckState extends State<HomeDeck>
 
   @override
   void dispose() {
+    _draftTimer?.cancel();
+    _flushDraft();
     _adDisposed = true;
     PresentationPreferences.themePreview.removeListener(_previewChanged);
     unawaited(_reminderSub?.cancel());
@@ -431,6 +460,7 @@ class _HomeDeckState extends State<HomeDeck>
     _deckControlsVisible.dispose();
     _deckSwipeAxis.dispose();
     _entriesController.dispose();
+    _composerFocus.dispose();
     _themeSub?.cancel();
     _lockSub?.cancel();
     _fullCardAd.state.removeListener(_handleFullCardState);
@@ -494,6 +524,11 @@ class _HomeDeckState extends State<HomeDeck>
     final String dateKey = bloc.state.selectedDateKey;
     final JournalEntry? editing = _editingEntry;
     final Completer<bool> completion = Completer<bool>();
+    if (_draftDateKey != null && _pendingEntryId == null) {
+      _pendingEntryId = const Uuid().v4();
+      _draftDirty = true;
+    }
+    _flushDraft();
     setState(() => _savingEntry = true);
     try {
       if (editing != null) {
@@ -526,11 +561,15 @@ class _HomeDeckState extends State<HomeDeck>
         );
       }
       final bool saved = await completion.future;
-      if (!saved || !mounted) return false;
+      if (!saved) return false;
+      _clearComposerDraft();
+      if (!mounted) return false;
       setState(() {
+        _composerText = null;
         _editingEntry = null;
         _pendingImage = null;
         _pendingEntryId = null;
+        _restoredComposer = false;
       });
       MemoriaFeedback.submitted();
       _toasts.show(AppStrings(_language).saved, type: MemoriaToastType.success);
@@ -589,6 +628,7 @@ class _HomeDeckState extends State<HomeDeck>
     MemoriaFeedback.selection();
     setState(() {
       _editingEntry = entry;
+      _restoredComposer = false;
       _composerText = null;
       _pendingImage = entry.image;
       _editToken++;
@@ -680,6 +720,7 @@ class _HomeDeckState extends State<HomeDeck>
       setState(
         () => _pendingImage = 'data:image/jpeg;base64,${base64Encode(bytes)}',
       );
+      _queueDraft();
     } on Object {
       if (mounted) {
         _toasts.show(
@@ -707,6 +748,7 @@ class _HomeDeckState extends State<HomeDeck>
       final String dataUrl = 'data:image/jpeg;base64,${base64Encode(bytes)}';
       if (!mounted) return;
       setState(() => _pendingImage = dataUrl);
+      _queueDraft();
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
@@ -786,20 +828,41 @@ class _HomeDeckState extends State<HomeDeck>
       final ({String dateKey, JournalEntry entry}) picked =
           pool[math.Random().nextInt(pool.length)];
 
+      if (_savingEntry ||
+          _pickingImage ||
+          _pendingImage != null ||
+          _editingEntry != null) {
+        return;
+      }
       _lastRandomEntryId = picked.entry.id;
-      final String key = picked.dateKey;
-      context.read<JournalBloc>().add(JournalDateSelected(key));
-      _syncPage(key);
-      _highlightTimer?.cancel();
-      setState(() => _highlightedEntryId = picked.entry.id);
-      _highlightTimer = Timer(const Duration(seconds: 7), () {
-        if (!mounted) return;
-        setState(() => _highlightedEntryId = null);
-      });
+      _revealEntry(picked.dateKey, picked.entry.id);
     } catch (_) {
       if (!mounted) return;
       _toasts.show(strings.loadError, type: MemoriaToastType.error);
     }
+  }
+
+  void _revealEntry(String dateKey, String entryId) {
+    context.read<JournalBloc>().add(JournalDateSelected(dateKey));
+    _syncPage(dateKey);
+    _highlightTimer?.cancel();
+    setState(() {
+      _revealAnchorDate = dateKey;
+      _revealAnchorId = entryId;
+      _highlightedEntryId = entryId;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          _currentPageKey != dateKey ||
+          _revealAnchorId != entryId ||
+          _entriesController.positions.length != 1) {
+        return;
+      }
+      _entriesController.jumpTo(0);
+    });
+    _highlightTimer = Timer(const Duration(seconds: 7), () {
+      if (mounted) setState(() => _highlightedEntryId = null);
+    });
   }
 
   @override
