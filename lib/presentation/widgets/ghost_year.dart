@@ -1,8 +1,10 @@
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/constants/memoria_geometry.dart';
 import '../../domain/services/swipe_nudge.dart';
 
 /// Yıl önizlemesi ve dikey geçiş için hayalet yıl göstergesi.
@@ -84,13 +86,102 @@ class GhostYear extends StatelessWidget {
           );
 
     return SizedBox(
+      key: const Key('ghost_year_band'),
       height: bandHeight(context),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: Center(widthFactor: 1, child: content),
+      // Görsel bant 22px kalsa da dokunma hedefi 44dp olmalı. OverflowBox
+      // yerleşimi (ve `bandHeight`'ten türetilen kart kırpma payını)
+      // değiştirmeden hit alanını büyütür.
+      child: _GhostYearHitTarget(
+        minimumHeight: MemoriaGeometry.minimumTouchTarget,
+        child: GestureDetector(
+          key: const Key('ghost_year_hit_area'),
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: Center(widthFactor: 1, child: content),
+        ),
       ),
     );
+  }
+}
+
+/// Görsel bant 22px'te kalırken dokunma hedefini 44dp'ye çıkarır.
+///
+/// [RenderBox.hitTest] kendi sınırlarının dışındaki noktaları çocuğa
+/// iletmediğinden `OverflowBox` yeterli değildir; bu render nesnesi ebeveyn
+/// boyutunu korur ve hit test'i (kaydırılmış) 44px'lik çocuğa devreder.
+class _GhostYearHitTarget extends SingleChildRenderObjectWidget {
+  const _GhostYearHitTarget({
+    required this.minimumHeight,
+    required super.child,
+  });
+
+  final double minimumHeight;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderGhostYearHitTarget(minimumHeight: minimumHeight);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    covariant _RenderGhostYearHitTarget renderObject,
+  ) {
+    renderObject.minimumHeight = minimumHeight;
+  }
+}
+
+class _RenderGhostYearHitTarget extends RenderProxyBox {
+  _RenderGhostYearHitTarget({required this._minimumHeight});
+
+  double _minimumHeight;
+  double _offsetY = 0;
+
+  set minimumHeight(double value) {
+    if (value == _minimumHeight) return;
+    _minimumHeight = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void performLayout() {
+    final RenderBox? child = this.child;
+    if (child == null) {
+      size = constraints.smallest;
+      return;
+    }
+    final double bandHeight = constraints.constrainHeight(0);
+    final double hitHeight = bandHeight > _minimumHeight
+        ? bandHeight
+        : _minimumHeight;
+    final double width = constraints.constrainWidth(double.infinity);
+    child.layout(BoxConstraints.tightFor(width: width, height: hitHeight));
+    _offsetY = (bandHeight - hitHeight) / 2;
+    size = Size(width, bandHeight);
+  }
+
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) {
+    // 22px'lik görsel bandın dışında kalan 11px'lik üst/alt pay da tıklanabilir.
+    return hitTestChildren(result, position: position);
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    final RenderBox? child = this.child;
+    if (child == null) return false;
+    return result.addWithPaintOffset(
+      offset: Offset(0, _offsetY),
+      position: position,
+      hitTest: (BoxHitTestResult result, Offset transformed) =>
+          child.hitTest(result, position: transformed),
+    );
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final RenderBox? child = this.child;
+    if (child == null) return;
+    context.paintChild(child, offset + Offset(0, _offsetY));
   }
 }
 

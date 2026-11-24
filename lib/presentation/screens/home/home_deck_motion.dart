@@ -131,8 +131,9 @@ extension _HomeDeckMotion on _HomeDeckState {
       _fullCardAd.refreshDate(nextKey);
       context.read<JournalBloc>().add(JournalDateSelected(nextKey));
       if (axis == SwipeAxis.horizontal) {
+        // `swipe()` zaten selection haptiğini içeriyor; ikinci çağrı
+        // cihazda çift titreşime yol açıyordu.
         MemoriaFeedback.swipe();
-        MemoriaFeedback.selection();
       }
     } on TickerCanceled {
       // An external jump or disposal superseded this interaction.

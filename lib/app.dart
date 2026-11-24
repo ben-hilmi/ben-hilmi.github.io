@@ -287,11 +287,17 @@ class _MemoriaAppState extends State<MemoriaApp> {
                           child: navigator ?? const SizedBox.shrink(),
                         ),
                       ),
-                  home: AnimatedTheme(
-                    data: data,
-                    duration: themeDuration(context),
-                    curve: motionCurve(context, Curves.easeOutCubic),
-                    child: deck,
+                  // `AnimatedTheme` MaterialApp'in MediaQuery'sinin altında
+                  // kurulmalı; aksi hâlde reduceMotion dışarıdaki BlocBuilder
+                  // context'inde okunur ve cihaz ayarı görünmez.
+                  home: Builder(
+                    builder: (BuildContext mediaContext) => AnimatedTheme(
+                      key: const Key('app_theme_transition'),
+                      data: data,
+                      duration: themeDuration(mediaContext),
+                      curve: motionCurve(mediaContext, Curves.easeOutCubic),
+                      child: deck,
+                    ),
                   ),
                 );
               },
