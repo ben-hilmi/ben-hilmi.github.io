@@ -9,6 +9,7 @@ const Map<String, String> _stringsZh = <String, String>{
   'buy': '购买',
   'restorePurchases': '恢复购买',
   'purchased': '已购买',
+  'storeUnavailable': '商店不可用，请重试。',
   'sageTheme': '鼠尾草主题',
   'blossomTheme': '樱花主题',
   'themeLockedMessage': '此主题已锁定',

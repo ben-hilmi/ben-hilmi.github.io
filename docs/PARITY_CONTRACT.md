@@ -238,6 +238,10 @@ hatasına karşı unit test ile korunur.
   AGP8.13.2 / Gradle8.13 / Kotlin2.3.20 / API36 / min24.
   in_app_purchase3.3.0 + android0.5.0 Billing8.0.0 kullanır.
   SDK ayrı klasöre kuruldu ve pubspec.lock yeni SDK ile çözüldü.
+- Mağaza sorgusu, startup restore, kullanıcı `Satın al` ve `Satın alımları
+  geri yükle` çağrıları 10 saniyeyle sınırlıdır. Timeout `IAP_STORE_UNAVAILABLE`
+  olarak bildirilir; premium bölümü mağaza kullanılamıyor uyarısını gösterir.
+  Butonlar yeniden denemek için açık kalır, haklar/önbellek değişmez.
 - SQLite v2 fotoğrafları bağımsız şifreli satırlarda saklar. Arayüz gerektiğinde
   fotoğrafı okur ve küçük önizlemeler kullanır. Eski SQLite satırları, resim
   ve referans aynı işlemde yazılarak gün gün dönüştürülür. Yedekler fotoğrafı

@@ -9,6 +9,7 @@ const Map<String, String> _stringsKo = <String, String>{
   'buy': '구매',
   'restorePurchases': '구매 복원',
   'purchased': '구매 완료',
+  'storeUnavailable': '스토어를 사용할 수 없습니다. 다시 시도해 주세요.',
   'sageTheme': '세이지 테마',
   'blossomTheme': '벚꽃 테마',
   'themeLockedMessage': '이 테마는 잠겨 있습니다',

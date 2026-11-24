@@ -30,6 +30,7 @@ Faz3AppBundle buildFaz3App({
   String language = 'tr',
   Set<String> purchasedThemes = const <String>{},
   bool rewardedSucceeds = true,
+  bool iapStoreUnavailable = false,
   CrashReporter? crashReporter,
   bool onboardingDone = true,
   PdfExportService? pdfExport,
@@ -60,6 +61,7 @@ Faz3AppBundle buildFaz3App({
         if (AdConstants.skuForThemeId(id) != null)
           AdConstants.skuForThemeId(id)!,
     },
+    storeUnavailable: iapStoreUnavailable,
   );
 
   // Gerçek uygulamadaki IAP → tema köprüsü test ortamında da kurulur.

@@ -9,6 +9,7 @@ const Map<String, String> _stringsTr = <String, String>{
   'buy': 'Satın al',
   'restorePurchases': 'Satın alımları geri yükle',
   'purchased': 'Satın alındı',
+  'storeUnavailable': 'Mağaza kullanılamıyor. Lütfen tekrar deneyin.',
   'sageTheme': 'Adaçayı teması',
   'blossomTheme': 'Sakura teması',
   'themeLockedMessage': 'Bu tema kilitli',

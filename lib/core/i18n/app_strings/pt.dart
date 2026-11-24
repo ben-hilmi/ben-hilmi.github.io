@@ -9,6 +9,7 @@ const Map<String, String> _stringsPt = <String, String>{
   'buy': 'Comprar',
   'restorePurchases': 'Restaurar compras',
   'purchased': 'Comprado',
+  'storeUnavailable': 'Loja indisponível. Tente novamente.',
   'sageTheme': 'Floresta',
   'blossomTheme': 'Flor de Cerejeira',
   'themeLockedMessage': 'Este tema está bloqueado',

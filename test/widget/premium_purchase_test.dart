@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:memoria_flutter/core/constants/ad_constants.dart';
+import 'package:memoria_flutter/core/i18n/app_strings.dart';
 
 import '../helpers/faz3_app.dart';
 
@@ -79,5 +80,31 @@ void main() {
     expect(bundle.ads.rewardedShows, 1);
     expect(bundle.theme.isUnlocked('blossom'), isFalse);
     expect(find.text('Ödül reklamı tamamlanamadı'), findsOneWidget);
+  });
+
+  testWidgets('mağaza kullanılamıyorsa satın alma sonrası uyarı gösterilir', (
+    WidgetTester tester,
+  ) async {
+    final Faz3AppBundle bundle = buildFaz3App(iapStoreUnavailable: true);
+    await tester.pumpWidget(bundle.app);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('deck_settings')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('theme_blossom')));
+    await tester.tap(find.byKey(const Key('theme_blossom')));
+    await tester.pumpAndSettle();
+
+    final Finder buyButton = find.byKey(
+      Key('buy_button_${AdConstants.blossomSku}'),
+    );
+    await tester.ensureVisible(buyButton);
+    await tester.tap(buyButton);
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('iap_store_unavailable')), findsOneWidget);
+    expect(find.text(AppStrings.tr.storeUnavailable), findsOneWidget);
+    expect(bundle.theme.isUnlocked('blossom'), isFalse);
+    expect(tester.widget<TextButton>(buyButton).onPressed, isNotNull);
   });
 }

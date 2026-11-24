@@ -99,9 +99,11 @@ class StoreIapRepository implements IapRepository {
   Stream<Set<String>> get purchased => _controller.stream;
 
   /// Kalıcılık/doğrulama hataları için gözlemlenebilir kanal.
+  @override
   Stream<String> get errors => _errors.stream;
 
   /// Son gözlemlenen kalıcılık hatasının kararlı kodu (test/diagnostic).
+  @override
   String? lastError;
 
   @override
@@ -130,8 +132,11 @@ class StoreIapRepository implements IapRepository {
       await _store
           .queryProductDetails(AdConstants.premiumSkus)
           .timeout(const Duration(seconds: 10));
-    } on Object catch (error, stack) {
+    } on TimeoutException catch (error, stack) {
       // Store bağlantısı yoksa satın alma pasif kalır; veri etkilenmez.
+      _report(iapStoreUnavailable);
+      AppLogger.warn(_tag, error, stack);
+    } on Object catch (error, stack) {
       AppLogger.warn(_tag, error, stack);
     }
     // Kalıcı SKU yoksa yeniden kurulum / cihaz değişimi için tek seferlik
@@ -242,6 +247,9 @@ class StoreIapRepository implements IapRepository {
     _restoreAttempted = true;
     try {
       await _store.restorePurchases().timeout(const Duration(seconds: 10));
+    } on TimeoutException catch (error, stack) {
+      _report(iapStoreUnavailable);
+      AppLogger.warn(_tag, error, stack);
     } on Object catch (error, stack) {
       // Kullanıcıya hata mesajı gösterilmez; bir sonraki açılışta tekrar dener.
       AppLogger.warn(_tag, error, stack);
@@ -310,15 +318,19 @@ class StoreIapRepository implements IapRepository {
     if (_purchased.contains(sku)) return true;
 
     try {
-      final ProductDetailsResponse response = await _store.queryProductDetails(
-        <String>{sku},
-      );
+      final ProductDetailsResponse response = await _store
+          .queryProductDetails(<String>{sku})
+          .timeout(const Duration(seconds: 10));
       if (response.productDetails.isEmpty) return false;
       return await _store.buyNonConsumable(
         purchaseParam: PurchaseParam(
           productDetails: response.productDetails.first,
         ),
       );
+    } on TimeoutException catch (error, stack) {
+      _report(iapStoreUnavailable);
+      AppLogger.warn(_tag, error, stack);
+      return false;
     } on Object catch (error, stack) {
       AppLogger.warn(_tag, error, stack);
       return false;
@@ -329,7 +341,10 @@ class StoreIapRepository implements IapRepository {
   Future<void> restore() async {
     await initialize();
     try {
-      await _store.restorePurchases();
+      await _store.restorePurchases().timeout(const Duration(seconds: 10));
+    } on TimeoutException catch (error, stack) {
+      _report(iapStoreUnavailable);
+      AppLogger.warn(_tag, error, stack);
     } on Object catch (error, stack) {
       // Kullanıcıya hata mesajı gösterilmez; ürünler yeniden denenebilir.
       AppLogger.warn(_tag, error, stack);
@@ -347,12 +362,21 @@ class StoreIapRepository implements IapRepository {
 
 /// Testler ve mağaza bağlantısı olmayan akışlar için IAP repository'si.
 class FakeIapRepository implements IapRepository {
-  FakeIapRepository({Set<String> purchased = const <String>{}})
-    : _purchased = <String>{...purchased};
+  FakeIapRepository({
+    Set<String> purchased = const <String>{},
+    this.storeUnavailable = false,
+  }) : _purchased = <String>{...purchased};
 
   final Set<String> _purchased;
   final StreamController<Set<String>> _controller =
       StreamController<Set<String>>.broadcast();
+  final StreamController<String> _errors = StreamController<String>.broadcast();
+
+  /// Testlerde gerçek mağaza timeout'unu taklit eder.
+  final bool storeUnavailable;
+
+  @override
+  String? lastError;
 
   @override
   Set<String> get purchasedSkus => Set<String>.from(_purchased);
@@ -361,7 +385,15 @@ class FakeIapRepository implements IapRepository {
   Stream<Set<String>> get purchased => _controller.stream;
 
   @override
+  Stream<String> get errors => _errors.stream;
+
+  @override
   bool isPurchased(String sku) => _purchased.contains(sku);
+
+  void _report(String code) {
+    lastError = code;
+    if (!_errors.isClosed) _errors.add(code);
+  }
 
   @override
   Future<void> initialize() async {}
@@ -369,6 +401,10 @@ class FakeIapRepository implements IapRepository {
   @override
   Future<bool> buy(String sku) async {
     if (!AdConstants.premiumSkus.contains(sku)) return false;
+    if (storeUnavailable) {
+      _report(iapStoreUnavailable);
+      return false;
+    }
     _purchased.add(sku);
     if (!_controller.isClosed) _controller.add(purchasedSkus);
     return true;
@@ -376,11 +412,16 @@ class FakeIapRepository implements IapRepository {
 
   @override
   Future<void> restore() async {
+    if (storeUnavailable) {
+      _report(iapStoreUnavailable);
+      return;
+    }
     if (!_controller.isClosed) _controller.add(purchasedSkus);
   }
 
   @override
   void dispose() {
     if (!_controller.isClosed) unawaited(_controller.close());
+    if (!_errors.isClosed) unawaited(_errors.close());
   }
 }

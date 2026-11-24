@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
 
@@ -9,6 +10,7 @@ import 'package:memoria_flutter/core/constants/app_constants.dart';
 import 'package:memoria_flutter/data/datasources/preferences.dart';
 import 'package:memoria_flutter/data/datasources/secure_storage.dart';
 import 'package:memoria_flutter/data/repositories/iap_repository_impl.dart';
+import 'package:memoria_flutter/domain/repositories/iap_repository.dart';
 
 /// Gerçek plugin'i hiç kurmadan [StoreIapRepository] akışlarını besleyen fake.
 class _FakeIapStore implements IapStore {
@@ -18,19 +20,37 @@ class _FakeIapStore implements IapStore {
   int restoreCalls = 0;
   int completeCalls = 0;
 
+  /// Çağrı sırasına göre enjekte edilen gecikmeler; timeout testleri için.
+  final List<Duration> queryDelays = <Duration>[];
+  final List<Duration> restoreDelays = <Duration>[];
+  int _queryCalls = 0;
+  int _restoreCalls = 0;
+
   @override
   Stream<List<PurchaseDetails>> get purchaseStream => purchases.stream;
 
   @override
   Future<ProductDetailsResponse> queryProductDetails(
     Set<String> identifiers,
-  ) async => ProductDetailsResponse(
-    productDetails: const <ProductDetails>[],
-    notFoundIDs: identifiers.toList(),
-  );
+  ) async {
+    final int call = _queryCalls++;
+    final Duration delay = call < queryDelays.length
+        ? queryDelays[call]
+        : Duration.zero;
+    if (delay.inMicroseconds > 0) await Future<void>.delayed(delay);
+    return ProductDetailsResponse(
+      productDetails: const <ProductDetails>[],
+      notFoundIDs: identifiers.toList(),
+    );
+  }
 
   @override
   Future<void> restorePurchases({String? applicationUserName}) async {
+    final int call = _restoreCalls++;
+    final Duration delay = call < restoreDelays.length
+        ? restoreDelays[call]
+        : Duration.zero;
+    if (delay.inMicroseconds > 0) await Future<void>.delayed(delay);
     restoreCalls++;
   }
 
@@ -261,5 +281,85 @@ void main() {
     expect(await error, 'IAP_PERSISTENCE_FAILED');
     expect(iap.isPurchased(AdConstants.blossomSku), isFalse);
     expect(platform.completeCalls, 0);
+  });
+
+  test('mağaza sorgusu timeout olunca kararlı hata kodu yayınlanır', () {
+    fakeAsync((FakeAsync async) {
+      final _FakeIapStore platform = _FakeIapStore()
+        ..queryDelays.add(const Duration(seconds: 11));
+      addTearDown(platform.close);
+      final StoreIapRepository iap = StoreIapRepository(
+        store: platform,
+        secure: InMemorySecureKeyValueStore(),
+      );
+      addTearDown(iap.dispose);
+
+      late String? reported;
+      iap.errors.first.then((String code) => reported = code);
+      unawaited(iap.initialize());
+      async.flushMicrotasks();
+      async.elapse(const Duration(seconds: 11));
+      async.flushMicrotasks();
+
+      expect(reported, iapStoreUnavailable);
+      expect(iap.lastError, iapStoreUnavailable);
+      expect(iap.purchasedSkus, isEmpty);
+    });
+  });
+
+  test('satın alma sorgusu timeout olunca hak verilmez ve hata bildirilir', () {
+    fakeAsync((FakeAsync async) {
+      final _FakeIapStore platform = _FakeIapStore()
+        ..queryDelays.addAll(<Duration>[
+          Duration.zero,
+          const Duration(seconds: 11),
+        ]);
+      addTearDown(platform.close);
+      final StoreIapRepository iap = StoreIapRepository(
+        store: platform,
+        secure: InMemorySecureKeyValueStore(),
+      );
+      addTearDown(iap.dispose);
+
+      late bool? bought;
+      late String? reported;
+      iap.errors.first.then((String code) => reported = code);
+      iap.buy(AdConstants.blossomSku).then((bool value) => bought = value);
+      async.flushMicrotasks();
+      async.elapse(const Duration(seconds: 11));
+      async.flushMicrotasks();
+
+      expect(bought, isFalse);
+      expect(reported, iapStoreUnavailable);
+      expect(iap.isPurchased(AdConstants.blossomSku), isFalse);
+      expect(platform.restoreCalls, 1);
+    });
+  });
+
+  test('kullanıcı restore çağrısı timeout olunca hata bildirilir', () {
+    fakeAsync((FakeAsync async) {
+      final _FakeIapStore platform = _FakeIapStore()
+        ..restoreDelays.addAll(<Duration>[
+          Duration.zero,
+          const Duration(seconds: 11),
+        ]);
+      addTearDown(platform.close);
+      final StoreIapRepository iap = StoreIapRepository(
+        store: platform,
+        secure: InMemorySecureKeyValueStore(),
+      );
+      addTearDown(iap.dispose);
+
+      late String? reported;
+      iap.errors.first.then((String code) => reported = code);
+      unawaited(iap.restore());
+      async.flushMicrotasks();
+      async.elapse(const Duration(seconds: 11));
+      async.flushMicrotasks();
+
+      expect(reported, iapStoreUnavailable);
+      expect(platform.restoreCalls, 2);
+      expect(iap.purchasedSkus, isEmpty);
+    });
   });
 }
