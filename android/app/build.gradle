@@ -30,6 +30,19 @@ if (isReleaseBuild && !hasRealKeystore && !allowDebugSigning) {
         'Provide it, or pass -PallowDebugSigning=true for a local debug-signed build only.')
 }
 
+// Splash logo'sunun tek kaynağı assets/branding/memoria-launch.png'dir.
+// Native launch_background.xml bu drawable'ı kullandığı için dosya derleme
+// sırasında geçici bir res kaynağına kopyalanır; kaynak ağaçta ikinci kopya
+// tutulmaz. Çıktı build/ altında olduğundan git tarafından izlenmez.
+def generatedLaunchResDir = new File(
+        layout.buildDirectory.get().asFile, 'generated/res/memoria_launch')
+tasks.register('copyMemoriaLaunchLogo', Copy) {
+    from(rootProject.file('../assets/branding/memoria-launch.png'))
+    into(new File(generatedLaunchResDir, 'drawable-nodpi'))
+    rename { 'memoria_launch_logo.png' }
+}
+tasks.named('preBuild') { dependsOn 'copyMemoriaLaunchLogo' }
+
 android {
     // PRD v3.0 §4.4 — v120 ile aynı kimlik; değiştirilirse Play Store güncellemesi bozulur.
     namespace = "com.memoriacards.app"
@@ -40,6 +53,12 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    sourceSets {
+        main {
+            res.srcDirs += [generatedLaunchResDir]
+        }
     }
 
     defaultConfig {

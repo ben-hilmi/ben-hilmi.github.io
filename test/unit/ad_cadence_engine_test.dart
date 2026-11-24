@@ -1,8 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:memoria_flutter/core/constants/ad_constants.dart';
-import 'package:memoria_flutter/data/repositories/ad_repository_impl.dart';
 import 'package:memoria_flutter/domain/services/ad_cadence_engine.dart';
+
+import '../helpers/fake_ad_repository.dart';
 
 void main() {
   late FakeAdRepository ads;

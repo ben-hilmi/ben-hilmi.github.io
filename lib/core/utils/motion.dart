@@ -22,9 +22,6 @@ const Curve cardSpringCurve = Curves.easeOutBack;
 /// Web `cubic-bezier(.16, 1, .3, 1)` karşılığı.
 const Curve smoothOutCurve = Curves.easeOutCubic;
 
-/// Web `cubic-bezier(.333333, .666667, .666667, 1)` karşılığı.
-const Curve adArrivalCurve = Curves.easeOutCubic;
-
 /// Tema geçişlerinde kullanılan standart süre.
 Duration themeDuration(BuildContext context) =>
     motionDuration(context, MemoriaGeometry.themeTransition);

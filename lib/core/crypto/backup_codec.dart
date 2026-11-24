@@ -189,10 +189,6 @@ class BackupCodec {
     );
   }
 
-  /// Migrasyon sırasında yalnızca günleri çözmek için kullanılır.
-  static JournalEntries decodeEntriesOnly(String content) =>
-      _validateEntries(jsonDecode(content));
-
   /// Şifresi çözülmüş tek bir günün JSON listesini doğrular.
   static List<JournalEntry> decodeDayEntries(String dateKey, String content) =>
       validateDayEntries(dateKey, jsonDecode(content));

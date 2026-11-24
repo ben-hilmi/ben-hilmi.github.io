@@ -4,9 +4,18 @@
 /// bulunduğu Flutter projesinin sürümü değildir.
 abstract final class AppConstants {
   static const String appName = 'Memoria Card';
-  static const String legacyVersionLabel = 'v120';
+
+  /// `pubspec.yaml` → `version:` alanının `+` (build number) öncesi kısmı.
+  ///
+  /// Tek kaynak burasıdır; `test/unit/app_version_test.dart` bu değerin
+  /// pubspec ile aynı olduğunu doğrular. Sürüm yükseltirken ikisini birlikte
+  /// güncelleyin — test aksi halde kırılır.
+  static const String appVersion = '12.1.0';
 
   /// Play Store güncellemesinin çalışması için zorunlu kimlik (APK'dan doğrulandı).
+  ///
+  /// `android/app/build.gradle` içindeki `applicationId` ile aynı olmak
+  /// zorundadır; `test/unit/app_version_test.dart` bunu doğrular.
   static const String applicationId = 'com.memoriacards.app';
 
   static const String defaultThemeId = 'midnight';
@@ -35,11 +44,6 @@ abstract final class AppConstants {
   /// Ödüllü/satın alınabilir temaların görsel kimlikleri.
   static const List<String> premiumThemeIds = <String>['sage', 'blossom'];
 
-  // Reklam kadansı (PRD v3.0 §12.2 — yeni gereksinim).
-  static const int firstAdAtDistinctDates = 3;
-  static const int adInterval = 5;
-  static const int dailyAdCap = 12;
-
   /// Vite `fullCardNativeAdConfig.js:11-23` — kalıcı full-card kadansı.
   static const String prefFullCardCadence = 'memoria_full_card_cadence_v1';
   static const int fullCardCadenceVersion = 2;
@@ -47,7 +51,6 @@ abstract final class AppConstants {
   static const Duration nativeInstallGrace = Duration(hours: 24);
   static const Duration nativeCacheExpiry = Duration(minutes: 50);
   static const Duration nativeWarmup = Duration(seconds: 15);
-  static const int nativeMinInteractions = 2;
 
   /// Vite `fullCardNativeAdConfig.js:41-45` — tanılama anahtarları.
   static const String prefFullCardAdDiagnostics =
@@ -58,7 +61,6 @@ abstract final class AppConstants {
   /// Vite `NativeSponsoredSlot.jsx` — tam kart yuvası ölçüleri.
   static const double nativeFullCardMinHeight = 366;
   static const double nativeFullCardMinWidth = 224;
-  static const double nativeFeedHeight = 174;
   static const int nativeMaxTrackedIds = 128;
 
   static const Duration rewardedThemeDuration = Duration(days: 7);

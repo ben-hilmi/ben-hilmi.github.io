@@ -5,10 +5,11 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:memoria_flutter/core/constants/app_constants.dart';
 import 'package:memoria_flutter/data/datasources/preferences.dart';
-import 'package:memoria_flutter/data/repositories/ad_repository_impl.dart';
 import 'package:memoria_flutter/domain/entities/ad_native.dart';
 import 'package:memoria_flutter/domain/services/full_card_ad_diagnostics.dart';
 import 'package:memoria_flutter/domain/services/full_card_ad_flow.dart';
+
+import '../helpers/fake_ad_repository.dart';
 
 const AdNativeStyle _style = AdNativeStyle(
   background: 0xFFFFFFFF,

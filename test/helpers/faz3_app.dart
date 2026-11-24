@@ -7,13 +7,13 @@ import 'package:memoria_flutter/core/crypto/key_manager.dart';
 import 'package:memoria_flutter/core/error/global_error_handler.dart';
 import 'package:memoria_flutter/data/datasources/preferences.dart';
 import 'package:memoria_flutter/data/datasources/secure_storage.dart';
-import 'package:memoria_flutter/data/repositories/ad_repository_impl.dart';
 import 'package:memoria_flutter/data/repositories/iap_repository_impl.dart';
 import 'package:memoria_flutter/data/repositories/journal_repository_impl.dart';
 import 'package:memoria_flutter/data/repositories/security_repository_impl.dart';
 import 'package:memoria_flutter/data/repositories/theme_repository_impl.dart';
 import 'package:memoria_flutter/domain/services/pdf_export_service.dart';
 
+import 'fake_ad_repository.dart';
 import 'in_memory_day_store.dart';
 
 typedef Faz3AppBundle = ({

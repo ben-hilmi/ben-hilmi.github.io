@@ -4,14 +4,16 @@
 
 | Kontrol | Sonuç |
 |---|---|
-| Araç zinciri | Flutter 3.38.9, Dart 3.10.8, JDK 17, AGP 8.13.2, Gradle 8.13, Kotlin 2.3.20, NDK 28.2.13676358, CMake 3.22.1 |
-| Bağımlılıklar | Kilit dosyasıyla çözüldü. Google Play Billing 8.0.0 |
-| Statik analiz | Hata ve uyarı yok. Bilgi düzeyinde lint ve eski API bildirimleri var |
-| Otomatik test | 311 test geçti. Birim, widget, golden ve büyük defter senaryoları dahil |
+| Araç zinciri | Flutter 3.50.1, Dart 3.14.0, AGP 9.3.1, Gradle 9.5.0, Kotlin 2.4.20, compileSdk/targetSdk 36, minSdk 24, NDK = Flutter varsayılanı. JDK sürümü yerel kabukta `java` bulunmadığından teyit edilemedi |
+| Bağımlılıklar | `flutter pub get --enforce-lockfile` ile kilit dosyasından çözüldü. Google Play Billing 8.0.0 (bilinçli pin). `path_provider` doğrudan bağımlılıktan çıkarıldı; `file_picker` 13.4.1 |
+| Statik analiz | `flutter analyze` → No issues found (0 hata, 0 uyarı, 0 bilgi) |
+| Otomatik test | 334 test geçti. Birim, widget, golden ve büyük defter senaryoları dahil |
 | Debug APK | Derlendi. Paket kimliği ile APK 16 KB ZIP hizalaması doğrulandı |
 | Yerel release AAB | Derlendi. Android Debug sertifikası, AAB manifesti ve 9 yerel ELF dosyasının 16 KB LOAD hizalaması doğrulandı |
 | Android paket kimliği | com.memoriacards.app, versionCode 121, versionName 12.1.0, minSdk 24, targetSdk 36 |
 | Android Studio Run | Emülatör ADB'de çevrimdışı kaldı. Uygulamanın Android cihazdaki açılışı doğrulanamadı |
+
+> **Doğrulama kapsamı notu:** APK/AAB derleme satırları önceki oturumun sonucudur. Bu oturumda yalnızca `flutter analyze`, `flutter test`, `dart format --set-exit-if-changed` ve `flutter pub get` çalıştırıldı; ikili dosya üretilmedi. JDK sürümü teyit edilmedi.
 
 ## 2. İmza anahtarı — ZORUNLU ⚠️
 

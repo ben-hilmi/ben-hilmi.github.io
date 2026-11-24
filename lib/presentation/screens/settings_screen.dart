@@ -447,7 +447,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           mainAxisAlignment: MainAxisAlignment.center,
           children: <Widget>[
             Text(
-              '${AppConstants.appName} 12.1.0',
+              '${AppConstants.appName} ${AppConstants.appVersion}',
               style: TextStyle(
                 color: t.secondaryText,
                 fontSize: 11.5,

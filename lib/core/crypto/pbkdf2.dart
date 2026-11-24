@@ -59,18 +59,6 @@ class PinHasher {
     }
   }
 
-  /// Salt'ı saklanan değerden çıkarır (migrasyon / yeniden karma için).
-  List<int>? saltOf(String stored) {
-    if (!stored.startsWith('${CryptoConstants.pinPrefix}:')) return null;
-    final List<String> parts = stored.split(':');
-    if (parts.length != 3) return null;
-    try {
-      return base64.decode(parts[1]);
-    } on FormatException {
-      return null;
-    }
-  }
-
   static bool _constantTimeEquals(List<int> a, List<int> b) {
     if (a.length != b.length) return false;
     var diff = 0;

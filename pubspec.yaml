@@ -32,7 +32,7 @@ dependencies:
   printing: ^5.14.2
   uuid: ^4.4.2
   image_picker: 1.2.4
-  file_picker: 13.4.0
+  file_picker: 13.4.1
   shared_preferences: 2.5.6
   # Haptics use Flutter's built-in HapticFeedback API.
   url_launcher: 6.3.3
@@ -40,7 +40,6 @@ dependencies:
   # Uygulama WebView'e döndürülmez; yalnızca migration ekranında kullanılır.
   webview_flutter: ^4.10.0
   material_ui: ^1.11.1
-  path_provider: 2.1.6
 
 dev_dependencies:
   flutter_test:
@@ -55,6 +54,7 @@ flutter:
   assets:
     - assets/fonts/material-symbols-rounded-LICENSE.txt
     - assets/branding/memoria-launch.png
+    - assets/legacy/export.html
 
   # Yayınlanan v120 AAB'sindeki `fonts/Outfit-Variable.ttf` ile birebir aynı
   # değişken font (100–900). Vite kaynak klasörüne dokunulmadan AAB

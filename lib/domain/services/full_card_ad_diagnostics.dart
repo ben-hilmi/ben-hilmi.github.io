@@ -58,26 +58,6 @@ class FullCardAdDiagnostics {
     }
   }
 
-  Future<void> reportConfigError(
-    String placement, {
-    String? detail,
-    DateTime? at,
-  }) async {
-    try {
-      final Map<String, Object?> report = <String, Object?>{
-        'placement': placement,
-        'variable': placement == 'homeNative'
-            ? 'VITE_ADMOB_HOME_NATIVE_ID'
-            : 'VITE_ADMOB_NATIVE_ID',
-        'detail': detail,
-        'at': (at ?? DateTime.now()).toIso8601String(),
-      };
-      await _prefs.write(AppConstants.prefAdConfigError, jsonEncode(report));
-    } on Object {
-      // Optional ad preference.
-    }
-  }
-
   Future<void> clear() async {
     try {
       await _prefs.write(AppConstants.prefFullCardAdDiagnostics, '{}');

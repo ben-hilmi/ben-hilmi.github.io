@@ -5,7 +5,8 @@ import '../../domain/entities/ad_native.dart';
 /// Reklam ID'leri deneysel Kotlin projesindeki `AdManager.kt`'den alınmıştır;
 /// yayın öncesi Play Console / AdMob panelinden tekrar doğrulanmalıdır.
 abstract final class AdConstants {
-  static const String appId = 'ca-app-pub-6545380642869030~9706894810';
+  // AdMob App ID'si Dart'ta okunmaz; AndroidManifest.xml / Info.plist içinde
+  // tutulur. Burada yalnızca reklam birimi ID'leri bulunur.
   static const String interstitialId = 'ca-app-pub-6545380642869030/8612431220';
 
   /// Yayınlanan AAB `index-C9dYWbyD.js` içindeki gerçek AdMob ID'leri.

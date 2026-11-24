@@ -1,8 +1,5 @@
 import '../../core/constants/app_constants.dart';
-import '../../core/crypto/key_manager.dart';
-import '../datasources/local_database.dart';
 import '../datasources/preferences.dart';
-import 'legacy_bridge.dart';
 import 'legacy_migration_service.dart';
 
 /// Sürümlü, sıralı ve tekrar güvenli veri geçişleri için tek kayıt.
@@ -61,23 +58,4 @@ class LegacyMigrationStep implements MigrationStep {
 
   @override
   Future<MigrationResult> run() => service.run();
-}
-
-/// Üretim bağımlılıklarını tek noktada kurar.
-MigrationRegistry createDefaultMigrationRegistry({
-  required LegacyBridge bridge,
-  required PreferencesStore preferences,
-  required DayStore dayStore,
-  required KeyManager keyManager,
-}) {
-  return MigrationRegistry(preferences, <MigrationStep>[
-    LegacyMigrationStep(
-      LegacyMigrationService(
-        bridge: bridge,
-        preferences: preferences,
-        dayStore: dayStore,
-        keyManager: keyManager,
-      ),
-    ),
-  ]);
 }

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
@@ -330,8 +331,11 @@ class _LegacyMigrationScreenState extends State<LegacyMigrationScreen>
     await WidgetsBinding.instance.endOfFrame;
     try {
       resetTimeout();
+      final String exportHtml = await rootBundle.loadString(
+        'assets/legacy/export.html',
+      );
       await controller.loadHtmlString(
-        _exportHtml.replaceAll('__MEMORIA_TOKEN__', token),
+        exportHtml.replaceAll('__MEMORIA_TOKEN__', token),
         baseUrl: origin,
       );
       final LegacyWebExport data = await exported.future;
@@ -728,105 +732,3 @@ class _LegacyMigrationScreenState extends State<LegacyMigrationScreen>
     );
   }
 }
-
-const String _exportHtml = r'''
-<!doctype html><html><head><meta charset="utf-8"></head><body><script>
-(async function () {
-  'use strict';
-  var token = '__MEMORIA_TOKEN__', packet = 0, unblock, db;
-  window.memoriaAcknowledge = function (index) {
-    if (index === packet && unblock) { var resolve = unblock; unblock = null; resolve(); }
-  };
-  function post(value) {
-    value.token = token; value.packet = packet;
-    window.MemoriaMigration.postMessage(JSON.stringify(value));
-  }
-  async function send(value, last) {
-    var data = JSON.stringify(value), size = 32768, count = Math.ceil(data.length / size);
-    var ack = last ? null : new Promise(function (resolve) { unblock = resolve; });
-    for (var i = 0; i < count; i++) post({type:'chunk', index:i, data:data.slice(i*size,(i+1)*size)});
-    post({type:'packet', count:count, last:last});
-    if (ack) { await ack; packet++; }
-  }
-  function openExisting() {
-    return new Promise(function (resolve, reject) {
-      var missing = false, request = indexedDB.open('MemoriaJournalDB');
-      request.onupgradeneeded = function () { missing = true; request.transaction.abort(); };
-      request.onsuccess = function () { resolve(request.result); };
-      request.onerror = function () { if (missing) resolve(null); else reject(request.error); };
-      request.onblocked = function () { reject(new Error('INDEXEDDB_BLOCKED')); };
-    });
-  }
-  function read(store, request) {
-    return new Promise(function (resolve, reject) {
-      if (!db || !db.objectStoreNames.contains(store)) { resolve(undefined); return; }
-      var tx = db.transaction(store, 'readonly');
-      var result = request(tx.objectStore(store));
-      tx.oncomplete = function () { resolve(result.result); };
-      tx.onabort = tx.onerror = function () { reject(tx.error); };
-    });
-  }
-  function bytes(value) { return Uint8Array.from(atob(value), function(c) { return c.charCodeAt(0); }); }
-  function requireMap(value) {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('LEGACY_INVALID_MAP');
-    return value;
-  }
-  try {
-    db = await openExisting();
-    var meta = 'journal_metadata', days = 'encrypted_days_v2';
-    var metaKeys = await read(meta, function (store) { return store.getAllKeys(); }) || [];
-    if (metaKeys.some(function (key) { return String(key).startsWith('unreadable:'); })) {
-      await send({error:'LEGACY_ARCHIVED_RECORDS_REQUIRE_RECOVERY'}, true); return;
-    }
-    var browserKey = await read(meta, function (store) { return store.get('browser_key'); });
-    var migrated = await read(meta, function (store) { return store.get('migrated_v2'); });
-    var dates = await read(days, function (store) { return store.getAllKeys(); }) || [];
-    for (var date of dates) {
-      var record = await read(days, function (store) { return store.get(date); });
-      if (!record) throw new Error('LEGACY_DAY_MISSING');
-      if (record.provider === 'web') {
-        var decrypted = await crypto.subtle.decrypt({
-          name:'AES-GCM',iv:bytes(record.iv),additionalData:new TextEncoder().encode(date)
-        }, browserKey, bytes(record.data));
-        await send({sealedDays:{[date]:{version:record.version,provider:'web'}},
-          plainDays:{[date]:new TextDecoder('utf-8',{fatal:true}).decode(decrypted)}}, false);
-      } else {
-        await send({sealedDays:{[date]:record}}, false);
-      }
-    }
-    // The oldest stores used a single value. Hold at most one such value
-    // at a time and release each day after it has been staged.
-    if (migrated !== true) {
-      var old = await read('diary_entries_store', function (store) { return store.get('user_entries_data'); });
-      if (old !== undefined && old !== null) {
-        requireMap(old);
-        for (var date of Object.keys(old)) {
-          await send({legacyEntries:{[date]:old[date]}}, false);
-          delete old[date];
-        }
-      }
-      old = null;
-    }
-    var fallback = localStorage.getItem('diary_local_entries');
-    if (fallback !== null) {
-      var localDays = requireMap(JSON.parse(fallback));
-      fallback = null;
-      for (var date of Object.keys(localDays)) {
-        await send({legacyEntries:{[date]:localDays[date]}}, false);
-        delete localDays[date];
-      }
-    }
-    var preferences = Object.create(null);
-    for (var i = 0; i < localStorage.length; i++) {
-      var key = localStorage.key(i);
-      if (key && key !== 'diary_local_entries') preferences[key] = localStorage.getItem(key);
-    }
-    await send({localStore:preferences}, true);
-  } catch (error) {
-    await send({error:'LEGACY_ORIGIN_READ_FAILED'}, true);
-  } finally {
-    if (db) db.close();
-  }
-})();
-</script></body></html>
-''';

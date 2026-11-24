@@ -9,13 +9,13 @@ import 'package:memoria_flutter/core/error/global_error_handler.dart';
 import 'package:memoria_flutter/data/datasources/biometric.dart';
 import 'package:memoria_flutter/data/datasources/preferences.dart';
 import 'package:memoria_flutter/data/datasources/secure_storage.dart';
-import 'package:memoria_flutter/data/repositories/ad_repository_impl.dart';
 import 'package:memoria_flutter/data/repositories/iap_repository_impl.dart';
 import 'package:memoria_flutter/data/repositories/journal_repository_impl.dart';
 import 'package:memoria_flutter/data/repositories/security_repository_impl.dart';
 import 'package:memoria_flutter/data/repositories/theme_repository_impl.dart';
 import 'package:memoria_flutter/domain/services/pdf_export_service.dart';
 
+import '../helpers/fake_ad_repository.dart';
 import '../helpers/in_memory_day_store.dart';
 
 /// Widget testleri için hızlı PIN hasher'ı. Gerçek 210.000 iterasyonlu

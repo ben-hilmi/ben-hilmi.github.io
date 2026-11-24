@@ -28,7 +28,6 @@ abstract final class CryptoConstants {
   static const int aesNonceBytes = 12;
   static const String androidProvider = 'android';
   static const String webProvider = 'web';
-  static const String windowsProvider = 'windows';
 
   /// AAD her zaman o günün `dateKey` değeridir. Sabit string kullanılmaz.
   static List<int> aadForDateKey(String dateKey) => utf8.encode(dateKey);

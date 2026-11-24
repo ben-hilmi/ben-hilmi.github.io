@@ -14,19 +14,13 @@ abstract final class MemoriaGeometry {
   static const double cardBorderWidth = 1;
   static const double cardMaxHeight = 650;
   static const double cardHeightFraction = .75;
-  static const double yearLabelMinHeight = 22;
-  static const double yearTopInset = 5;
-  static const double bottomYearGap = 2.5;
-  static const double bottomYearBandExtra = 8;
   static const double headerTopPadding = navTopOffset + navButton + 16;
   static const double headerHorizontalPadding = 20;
   static const double headerBottomPadding = 14;
   static const double headerGap = 8;
   static const double entryListTopPadding = 8;
   static const double entryListHorizontalPadding = 20;
-  static const double entryListBottomPadding = 72;
   static const double entryGap = 10;
-  static const double entryPlainGap = 14;
 
   // --- Gün kartı kaydırma ipucu ---------------------------------------------
   // Vite `.day-swipe-preview-hint` / `.day-swipe-hint-*`.
@@ -39,7 +33,6 @@ abstract final class MemoriaGeometry {
   static const double dayHintFontSizeMax = 12;
   static const double dayHintFontSizeVw = .029;
   static const double dayHintDirectionGap = 4;
-  static const double dayHintTextGap = 1;
   static const double dayHintArrowSize = 24;
   static const double dayHintArrowClusterWidth = dayHintArrowSize;
 
@@ -51,14 +44,12 @@ abstract final class MemoriaGeometry {
   static const double navIcon = 20;
   static const double navIconCompact = 17;
   static const double navInset = 16;
-  static const double navGap = 9;
   static const double navTopOffset = 5;
 
   // --- "Bugüne dön" MorphFab ----------------------------------------------
   // Apple HIG / proje standardı: dokunma hedefi en az 44dp.
   static const double fabCollapsed = 44;
   static const double fabExpanded = 94;
-  static const double fabHover = 90;
   static const double fabRight = 15;
   static const double fabBottomGap = 8;
   static const double fabHeight = 44;
@@ -75,13 +66,7 @@ abstract final class MemoriaGeometry {
   static const double composerTopPadding = 3;
   static const double composerBottomGap = 7;
   static const double composerControl = 48;
-  static const double composerControlCompact = 42;
-  static const double capsuleMinHeight = 46;
-  static const double capsuleCompact = 42;
   static const double capsuleRadius = 23;
-  static const double capsuleImageRadius = 24;
-  static const double capsuleLeadingPadding = 18;
-  static const double capsuleTrailingPadding = 14;
   static const double composerAttachmentGap = 6;
   static const double composerMaxHeight = 165;
   static const double composerMinHeight = 45;
@@ -91,49 +76,33 @@ abstract final class MemoriaGeometry {
   static const double pinDot = 14;
   static const double pinDotBorder = 2;
   static const double pinKey = 68;
-  static const double pinKeyRadius = 34;
   static const double pinKeypadGapHorizontal = 24;
   static const double pinKeypadGapVertical = 16;
   static const double pinCardMaxWidth = 340;
-  static const double pinOverlayBlur = 25;
 
   // --- Modal / takvim / zaman tüneli --------------------------------------
   static const double modalRadius = 24;
   static const double modalRadiusCompact = 20;
   static const double modalMaxWidth = 420;
   static const double modalPadding = 16;
-  static const double modalClose = 44;
   static const double modalCloseHit = 48;
   static const double modalScrimBlur = 6;
   static const double calendarCell = 44;
-  static const double calendarDayCircle = 34;
 
   // --- Süreler -------------------------------------------------------------
-  static const Duration pageSlide = Duration(milliseconds: 400);
   static const Duration cardTransition = Duration(milliseconds: 400);
   static const Duration cardOpacity = Duration(milliseconds: 300);
   static const Duration themeTransition = Duration(milliseconds: 350);
-  static const Duration navFade = Duration(milliseconds: 380);
   static const Duration ghostTransition = Duration(milliseconds: 250);
-  static const Duration dayGhostTransition = Duration(milliseconds: 360);
-  static const Duration yearPulse = Duration(milliseconds: 1400);
-  static const Duration timeWarp = Duration(milliseconds: 460);
 
   /// Tek ok çifti için yumuşak nefes döngüsü (gürültülü 4'lü nabız yerine).
   static const Duration dayHintPulse = Duration(milliseconds: 2600);
   static const Duration modalIn = Duration(milliseconds: 350);
-  static const Duration modalOut = Duration(milliseconds: 250);
-  static const Duration entryIn = Duration(milliseconds: 450);
   static const Duration toastIn = Duration(milliseconds: 300);
-  static const Duration toastDuration = Duration(milliseconds: 2800);
-  static const Duration weekGlow = Duration(milliseconds: 350);
   static const Duration memoryReveal = Duration(milliseconds: 2800);
   static const Duration successPop = Duration(milliseconds: 420);
-  static const Duration fabPopIn = Duration(milliseconds: 320);
-  static const Duration fabPulse = Duration(milliseconds: 2200);
   static const Duration fabMorphDuration = Duration(milliseconds: 420);
   static const Duration fabCollapseDelay = Duration(milliseconds: 2200);
-  static const Duration diceRoll = Duration(milliseconds: 600);
   static const Duration pinShake = Duration(milliseconds: 500);
 
   // --- Paylaşılan yüzey ölçüleri -------------------------------------------
@@ -148,13 +117,6 @@ abstract final class MemoriaGeometry {
   static const double entryMenuDot = 22;
   static const double entryMenuRowHeight = 44;
   static const double sheetMaxHeightFraction = .86;
-
-  // --- Diğer ---------------------------------------------------------------
-  static const double restScale = .92;
-  static const double restOpacity = .28;
-  static const double restBlur = 4;
-  static const double dragMinScale = .85;
-  static const double dragMaxBlur = 8;
 
   /// 360px altı veya yatay + 520px altı ekranlarda kompakt kontroller.
   static bool isCompact(Size size) {

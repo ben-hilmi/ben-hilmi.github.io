@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:memoria_flutter/data/repositories/ad_repository_impl.dart';
 import 'package:memoria_flutter/domain/entities/ad_native.dart';
 
+import '../helpers/fake_ad_repository.dart';
+
 void main() {
   test('onay yoksa gösterim ve önbellek erişimi kapalıdır', () async {
     final AdMobAdRepository ads = AdMobAdRepository();

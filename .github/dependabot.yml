@@ -1,0 +1,16 @@
+version: 2
+updates:
+  - package-ecosystem: pub
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    # Bilinçli pin'ler: otomatik PR yerine gerekçeli, manuel yükseltme.
+    ignore:
+      # 0.5.5, Play Billing 8.0.0 -> 9.1.0 geçişi yapıyor ve
+      # billingUnavailable davranışını değiştiriyor. Doğrulanmış ikili korunur.
+      - dependency-name: in_app_purchase_android
+      # 11.x, PIN / anahtar deposu kritik yolunda major değişiklik.
+      # Ayrı branch'te spike planlandı; otomatik PR istenmiyor.
+      - dependency-name: flutter_secure_storage
+        update-types: ["version-update:semver-major"]

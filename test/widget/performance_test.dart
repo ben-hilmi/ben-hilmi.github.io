@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:memoria_flutter/core/constants/theme_tokens.dart';
 import 'package:memoria_flutter/core/utils/date_utils.dart';
 import 'package:memoria_flutter/data/models/journal_entry.dart';
-import 'package:memoria_flutter/presentation/screens/timeline_view.dart';
+import 'package:memoria_flutter/presentation/modals/timeline_modal.dart';
 
 /// PRD v3 §17 — performans kriteri (≥60 FPS, jank <%1) için otomatik koruma.
 ///
@@ -41,7 +41,7 @@ void main() {
   }) {
     return MaterialApp(
       home: Scaffold(
-        body: TimelineView(
+        body: TimelineModal(
           entries: entries,
           tokens: AppThemes.midnight,
           language: 'tr',
@@ -146,12 +146,15 @@ void main() {
 }
 
 int _timelineDayCount(WidgetTester tester) {
-  final Element root = find.byType(TimelineView).evaluate().single;
+  final Element root = find.byType(TimelineModal).evaluate().single;
   int count = 0;
 
   void walk(Element element) {
     final Key? key = element.widget.key;
-    if (key is ValueKey<String> && key.value.startsWith('timeline_day_')) {
+    if (key is ValueKey<String> &&
+        key.value.startsWith('timeline_modal_day_')) {
+      count++;
+    } else if (key is Key && key.toString().contains('timeline_modal_day_')) {
       count++;
     }
     element.visitChildElements(walk);
