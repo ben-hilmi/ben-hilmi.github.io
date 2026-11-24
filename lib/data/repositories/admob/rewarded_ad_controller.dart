@@ -5,6 +5,7 @@ import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'ad_log.dart';
 import 'ad_repository_context.dart';
 import 'ad_retry_policy.dart';
+import 'rewarded_ad_completion.dart';
 
 /// Rewarded yükleme/gösterme, nesil guard'ı ve retry zamanlayıcısı.
 class AdMobRewardedController {
@@ -105,33 +106,50 @@ class AdMobRewardedController {
 
   Future<bool> _showAd(RewardedAd ad) async {
     _ad = null;
-    final Completer<bool> rewarded = Completer<bool>();
-    void onEarned(AdWithoutView ad, RewardItem reward) {
-      if (!rewarded.isCompleted) rewarded.complete(true);
+    final RewardedAdCompletion completion = RewardedAdCompletion();
+    bool adDisposed = false;
+    void disposeAd() {
+      if (adDisposed) return;
+      adDisposed = true;
+      ad.dispose();
     }
+
+    void onEarned(AdWithoutView earnedAd, RewardItem reward) =>
+        completion.earned();
 
     ad.onUserEarnedRewardCallback = onEarned;
     ad.fullScreenContentCallback = FullScreenContentCallback<RewardedAd>(
-      onAdFailedToShowFullScreenContent: (RewardedAd ad, AdError error) {
-        ad.dispose();
-        if (!rewarded.isCompleted) rewarded.complete(false);
+      onAdFailedToShowFullScreenContent: (RewardedAd failed, AdError error) {
+        completion.failed();
+        disposeAd();
       },
-      onAdDismissedFullScreenContent: (RewardedAd ad) {
-        ad.dispose();
-        if (!rewarded.isCompleted) rewarded.complete(false);
+      onAdDismissedFullScreenContent: (RewardedAd dismissed) {
+        // Ödül bu callback'den sonra da gelebilir: sonucu ve dispose işlemini
+        // tolerans penceresine erteleriz, geç ödül kazanır.
+        completion.dismissed();
+        unawaited(
+          completion.future.then((_) {
+            disposeAd();
+          }),
+        );
       },
     );
     try {
       await ad.show(onUserEarnedReward: onEarned);
     } on Object catch (error, stack) {
       logAdWarning(error, stack);
-      if (!rewarded.isCompleted) rewarded.complete(false);
+      completion.failed();
+      disposeAd();
     }
     unawaited(load());
-    return rewarded.future.timeout(
-      const Duration(minutes: 5),
-      onTimeout: () => false,
-    );
+    try {
+      return await completion.future.timeout(
+        const Duration(minutes: 5),
+        onTimeout: () => false,
+      );
+    } finally {
+      completion.dispose();
+    }
   }
 
   /// Onay geri çekildiğinde veya dispose sırasında önbelleği serbest bırakır.

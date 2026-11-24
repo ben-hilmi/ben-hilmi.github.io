@@ -259,6 +259,29 @@ void main() {
     },
   );
 
+  test('reload aktif yüklemeyi bekler, eşzamanlı ikinci yükleme açılmaz', () async {
+    final _GatedDayStore store = _GatedDayStore();
+    final JournalRepositoryImpl repository = _repository(store);
+
+    final Future<JournalEntries> first = repository.snapshot();
+    final Future<void> reload = repository.reload();
+    final Future<JournalEntries> afterReload = repository.snapshot();
+
+    // Anahtar okuması da async; ilk yükleme gate'te beklerken reload onu bekler.
+    await Future<void>.delayed(Duration.zero);
+    expect(store.readCalls, 1);
+
+    store.gate.complete();
+    await first;
+    await reload;
+    final JournalEntries entries = await afterReload;
+
+    // reload tam bir yeniden okuma yapar; üçüncü çağrı yeni yükleme başlatmaz.
+    expect(store.readCalls, 2);
+    expect(entries, isEmpty);
+    await repository.close();
+  });
+
   test('bozuk şifreli extras günleri düşürmez', () async {
     final InMemoryDayStore store = InMemoryDayStore();
     final InMemoryKeyStore keyStore = InMemoryKeyStore();

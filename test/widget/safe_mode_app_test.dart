@@ -3,8 +3,11 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:memoria_flutter/core/constants/app_constants.dart';
 import 'package:memoria_flutter/core/error/global_error_handler.dart';
+import 'package:memoria_flutter/core/error/safe_mode.dart';
 import 'package:memoria_flutter/core/i18n/app_strings.dart';
+import 'package:memoria_flutter/data/datasources/preferences.dart';
 import 'package:memoria_flutter/data/models/journal_entry.dart';
+import 'package:memoria_flutter/main.dart' as app_main;
 
 import '../helpers/faz3_app.dart';
 
@@ -68,4 +71,73 @@ void main() {
     );
     expect(bundle.theme.current.id, AppConstants.defaultThemeId);
   });
+
+  testWidgets(
+    'bozuk pref -> startup fallback safe mode -> tercih temizlenir ve kurtarılır',
+    (WidgetTester tester) async {
+      final InMemoryPreferencesStore prefs = InMemoryPreferencesStore();
+      await prefs.write(AppConstants.prefTheme, 'corrupted_theme');
+      await prefs.write(AppConstants.prefMigratedV3, 'true');
+
+      final CrashReporter reporter = CrashReporter();
+      final CrashReport report = CrashReport(
+        message: 'StateError: startup crash',
+        stack: '',
+        timestamp: DateTime(2026, 11, 24),
+      );
+      reporter.reportError(StateError('startup crash'), null);
+      bool recovered = false;
+
+      await tester.pumpWidget(
+        app_main.buildFallbackCrashScreen(
+          report: report,
+          reporter: reporter,
+          safeModeFactory: () async => SafeModeService(prefs),
+          onRecovered: () => recovered = true,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('crash_screen')), findsOneWidget);
+      expect(find.byKey(const Key('crash_back')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('crash_safe_mode')));
+      await tester.pumpAndSettle();
+
+      expect(await prefs.read(AppConstants.prefTheme), isNull);
+      expect(await prefs.read(AppConstants.prefMigratedV3), 'true');
+      expect(reporter.hasCrash, isFalse);
+      expect(recovered, isTrue);
+    },
+  );
+
+  testWidgets(
+    'startup fallback safe mode reset hatasında bile raporu temizler',
+    (WidgetTester tester) async {
+      final CrashReporter reporter = CrashReporter();
+      final CrashReport report = CrashReport(
+        message: 'StateError: startup crash',
+        stack: '',
+        timestamp: DateTime(2026, 11, 24),
+      );
+      reporter.reportError(StateError('startup crash'), null);
+      bool recovered = false;
+
+      await tester.pumpWidget(
+        app_main.buildFallbackCrashScreen(
+          report: report,
+          reporter: reporter,
+          safeModeFactory: () async => throw StateError('prefs unavailable'),
+          onRecovered: () => recovered = true,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const Key('crash_safe_mode')));
+      await tester.pumpAndSettle();
+
+      expect(reporter.hasCrash, isFalse);
+      expect(recovered, isTrue);
+    },
+  );
 }

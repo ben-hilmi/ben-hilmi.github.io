@@ -51,11 +51,16 @@ class SettingsScreen extends StatefulWidget {
     required this.currentLanguage,
     this.onOpenGuide,
     this.onLanguageChanged,
+    this.onCadenceAction,
   });
 
   final String currentLanguage;
   final VoidCallback? onOpenGuide;
   final ValueChanged<String>? onLanguageChanged;
+
+  /// Yedekleme/geri yükleme tamamlandığında ana ekranın reklam kadansını
+  /// tetikler. Doğrudan reklam gösterimi yerine bu callback kullanılır.
+  final VoidCallback? onCadenceAction;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();

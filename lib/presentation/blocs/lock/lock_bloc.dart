@@ -38,14 +38,18 @@ class LockBloc extends Bloc<LockEvent, LockState> {
 
   Future<LockMode> _storedMode(bool hasPin) async {
     final String? raw = await preferences.read(AppConstants.prefLockMode);
-    if (raw == null || raw.isEmpty) {
+    final String? normalized = raw?.trim().toLowerCase();
+    if (normalized == null || normalized.isEmpty) {
       // Eski kurulumlar için geriye uyumluluk: PIN varsa pin modu kabul edilir.
       return hasPin ? LockMode.pin : LockMode.off;
     }
-    if (!<String>{'off', 'device', 'pin'}.contains(raw)) {
-      throw const FormatException('Invalid lock mode');
+    if (!<String>{'off', 'device', 'pin'}.contains(normalized)) {
+      AppLogger.warn('lock_mode', FormatException('Invalid lock mode: $raw'));
+      final LockMode fallback = hasPin ? LockMode.pin : LockMode.off;
+      await preferences.write(AppConstants.prefLockMode, fallback.value);
+      return fallback;
     }
-    return LockMode.fromValue(raw);
+    return LockMode.fromValue(normalized);
   }
 
   LockStatus _initialStatus(LockMode mode) => switch (mode) {

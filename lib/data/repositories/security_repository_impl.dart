@@ -221,10 +221,21 @@ class SecurityRepositoryImpl implements SecurityRepository {
   Future<Duration?> remainingLockout() async {
     final String? raw = await _read(CryptoConstants.pinRetryAtKey);
     if (raw == null) return null;
-    final int? millis = int.tryParse(raw);
-    if (millis == null) return null;
+    final int? millis = int.tryParse(raw.trim());
+    if (millis == null || millis <= 0) {
+      await _delete(CryptoConstants.pinRetryAtKey);
+      return null;
+    }
+    final DateTime now = _now();
+    final int maxAllowedMillis = now
+        .add(CryptoConstants.pinLockDuration)
+        .millisecondsSinceEpoch;
+    if (millis > maxAllowedMillis) {
+      await _delete(CryptoConstants.pinRetryAtKey);
+      return null;
+    }
     final DateTime until = DateTime.fromMillisecondsSinceEpoch(millis);
-    final Duration remaining = until.difference(_now());
+    final Duration remaining = until.difference(now);
     if (remaining <= Duration.zero) {
       await _delete(CryptoConstants.pinRetryAtKey);
       return null;

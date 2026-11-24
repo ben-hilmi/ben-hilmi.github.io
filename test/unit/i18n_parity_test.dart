@@ -28,7 +28,7 @@ List<String> _placeholders(String value) =>
 void main() {
   group('i18n katalog parity', () {
     test('katalog anahtar sayıları ve sıraları sabit', () {
-      expect(AppStrings.keys, hasLength(200));
+      expect(AppStrings.keys, hasLength(201));
       expect(BackupStrings.keys, hasLength(47));
       expect(LockStrings.keys, hasLength(15));
       expect(V120Copy.keys, hasLength(12));

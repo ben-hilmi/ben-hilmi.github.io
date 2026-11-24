@@ -16,9 +16,6 @@ import '../../core/utils/motion.dart';
 import '../../data/datasources/preferences.dart';
 import '../../data/models/backup_model.dart';
 
-import 'package:flutter_bloc/flutter_bloc.dart';
-
-import '../../domain/repositories/ad_repository.dart';
 import '../../domain/repositories/journal_repository.dart';
 import '../../domain/services/backup_file_service.dart';
 import 'app_dialog.dart';
@@ -607,6 +604,7 @@ class BackupActionsSection extends StatefulWidget {
     required this.prefs,
     required this.files,
     required this.onMessage,
+    this.onCompleted,
   });
 
   final ThemeTokens tokens;
@@ -617,6 +615,11 @@ class BackupActionsSection extends StatefulWidget {
   final PreferencesStore prefs;
   final BackupFileService files;
   final ValueChanged<String> onMessage;
+
+  /// Başarılı yedekleme/geri yükleme sonrası reklam kadansına haber verir.
+  /// Doğrudan `showInterstitial()` çağrısı yerine ana ekrandaki cadence
+  /// motoruna yönlendirilir; böylece onay, günlük sınır ve 3-5 kuralı korunur.
+  final VoidCallback? onCompleted;
 
   @override
   State<BackupActionsSection> createState() => _BackupActionsSectionState();
@@ -688,10 +691,7 @@ class _BackupActionsSectionState extends State<BackupActionsSection> {
     if (message != null && message.isNotEmpty) {
       widget.onMessage(message);
       unawaited(_loadLastBackup());
-      try {
-        final adRepo = context.read<AdRepository?>();
-        adRepo?.showInterstitial();
-      } catch (_) {}
+      widget.onCompleted?.call();
     }
   }
 

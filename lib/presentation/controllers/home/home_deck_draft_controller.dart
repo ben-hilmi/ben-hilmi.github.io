@@ -64,6 +64,25 @@ class HomeDeckDraftController {
   Timer? timer;
   bool dirty = false;
   bool errorShown = false;
+  Future<void> _pendingWrite = Future<void>.value();
+  Future<void>? _lastWrite;
+
+  Future<void> _enqueueWrite(Future<void> Function() action) {
+    final Future<void> next = _pendingWrite.then((_) => action());
+    _pendingWrite = next.catchError((Object _, StackTrace _) {});
+    return next;
+  }
+
+  /// Bekleyen debounce'u hemen tetikler ve seri taslak yazımlarının bitmesini bekler.
+  ///
+  /// Dönen future, yazmanın kendisini değil hata bildirimi de dahil zincirin
+  /// tamamını kapsar; böylece arka plana geçerken bildirim kaçırılmaz.
+  Future<void> flushAndWait() {
+    timer?.cancel();
+    timer = null;
+    flush();
+    return _lastWrite ?? _pendingWrite;
+  }
 
   /// `_submitText` içindeki ilk kayıt öncesi hazırlık.
   void prepareForSubmit() {
@@ -109,12 +128,13 @@ class HomeDeckDraftController {
     );
     storedEntryId = draft.entryId;
     final int currentRevision = revision;
-    unawaited(
-      repo.storeDraft(key, draft).catchError((Object error) {
-        if (revision == currentRevision && dateKey == key) dirty = true;
-        showStorageError();
-      }),
-    );
+    final Future<void> write = _enqueueWrite(() => repo.storeDraft(key, draft))
+        .catchError((Object error) {
+          if (revision == currentRevision && dateKey == key) dirty = true;
+          showStorageError();
+        });
+    _lastWrite = write;
+    unawaited(write);
   }
 
   void clear() {
@@ -127,11 +147,13 @@ class HomeDeckDraftController {
     storedEntryId = null;
     final DraftJournalRepository? repo = repository;
     if (key == null || repo == null) return;
-    unawaited(
-      repo.clearDraft(key, entryId: entryId).catchError((Object error) {
-        showStorageError();
-      }),
-    );
+    final Future<void> write =
+        _enqueueWrite(() => repo.clearDraft(key, entryId: entryId))
+            .catchError((Object error) {
+              showStorageError();
+            });
+    _lastWrite = write;
+    unawaited(write);
   }
 
   void showStorageError() {

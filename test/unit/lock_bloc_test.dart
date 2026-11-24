@@ -18,6 +18,11 @@ class _ResumeSpySecurityRepository extends NoOpSecurityRepository {
   }
 }
 
+class _PinSpySecurityRepository extends NoOpSecurityRepository {
+  @override
+  Future<bool> hasPin() async => true;
+}
+
 class _FailingSecurityRepository extends NoOpSecurityRepository {
   @override
   Future<void> initialize() async => throw StateError('platform failure');
@@ -76,5 +81,36 @@ void main() {
 
     expect(state.status, LockStatus.locked);
     expect(state.error, isNotNull);
+  });
+
+  test(
+    'bozuk prefLockMode + PIN yok -> kilitsiz açılır ve normalize edilir',
+    () async {
+      await prefs.write(AppConstants.prefLockMode, 'bozuk');
+      bloc = LockBloc(
+        repository: _ResumeSpySecurityRepository(),
+        preferences: prefs,
+      );
+
+      final LockState state = await start(bloc);
+
+      expect(state.status, LockStatus.unlocked);
+      expect(state.mode, LockMode.off);
+      expect(await prefs.read(AppConstants.prefLockMode), LockMode.off.value);
+    },
+  );
+
+  test('bozuk prefLockMode + PIN var -> pin moduna normalize edilir', () async {
+    await prefs.write(AppConstants.prefLockMode, 'bozuk');
+    bloc = LockBloc(
+      repository: _PinSpySecurityRepository(),
+      preferences: prefs,
+    );
+
+    final LockState state = await start(bloc);
+
+    expect(state.status, LockStatus.locked);
+    expect(state.mode, LockMode.pin);
+    expect(await prefs.read(AppConstants.prefLockMode), LockMode.pin.value);
   });
 }

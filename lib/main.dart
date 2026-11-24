@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart'
-    show TargetPlatform, defaultTargetPlatform;
+    show TargetPlatform, defaultTargetPlatform, visibleForTesting;
 import 'package:material_ui/material_ui.dart';
 
 import 'app.dart';
@@ -10,7 +10,9 @@ import 'core/constants/ad_constants.dart';
 import 'core/constants/app_constants.dart';
 import 'core/constants/theme_tokens.dart';
 import 'core/crypto/key_manager.dart';
+import 'core/error/app_logger.dart';
 import 'core/error/global_error_handler.dart';
+import 'core/error/safe_mode.dart';
 import 'core/i18n/app_strings.dart';
 import 'core/utils/memoria_feedback.dart';
 import 'core/utils/presentation_preferences.dart';
@@ -30,24 +32,57 @@ import 'domain/services/pdf_export_service.dart';
 import 'presentation/screens/crash_screen.dart';
 import 'presentation/screens/legacy_migration_screen.dart';
 
+@visibleForTesting
+Widget buildFallbackCrashScreen({
+  required CrashReport report,
+  required CrashReporter reporter,
+  Future<SafeModeService> Function()? safeModeFactory,
+  VoidCallback? onRecovered,
+  VoidCallback? onBack,
+}) {
+  bool resetting = false;
+  return MaterialApp(
+    debugShowCheckedModeBanner: false,
+    theme: AppThemes.midnight.toThemeData(),
+    home: CrashScreen(
+      report: report,
+      language: reporter.language,
+      onSafeMode: () async {
+        if (resetting) return;
+        resetting = true;
+        try {
+          final SafeModeService safeMode =
+              await (safeModeFactory?.call() ??
+                  SharedPreferencesStore.create().then(SafeModeService.new));
+          await safeMode.reset();
+        } on Object catch (error, stack) {
+          AppLogger.warn('startup_safe_mode', error, stack);
+        } finally {
+          reporter.clear();
+          onRecovered?.call();
+          resetting = false;
+        }
+      },
+      onBack: onBack ?? reporter.clear,
+    ),
+  );
+}
+
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  final GlobalKey<_StartupGateState> startupGateKey =
+      GlobalKey<_StartupGateState>();
   installGlobalErrorHandler(
     buildCrashScreen: (CrashReport report, CrashReporter reporter) =>
-        MaterialApp(
-          debugShowCheckedModeBanner: false,
-          theme: AppThemes.midnight.toThemeData(),
-          home: CrashScreen(
-            report: report,
-            language: reporter.language,
-            onSafeMode: () async {
-              reporter.clear();
-            },
-          ),
+        buildFallbackCrashScreen(
+          report: report,
+          reporter: reporter,
+          onRecovered: () => unawaited(startupGateKey.currentState?._retry()),
+          onBack: () => unawaited(startupGateKey.currentState?._retry()),
         ),
   );
   // Paint before platform storage, Keystore or store initialization can fail.
-  runApp(const _StartupGate());
+  runApp(_StartupGate(key: startupGateKey));
 }
 
 class _StartupData {
@@ -76,7 +111,7 @@ class _StartupData {
 }
 
 class _StartupGate extends StatefulWidget {
-  const _StartupGate();
+  const _StartupGate({super.key});
   @override
   State<_StartupGate> createState() => _StartupGateState();
 }

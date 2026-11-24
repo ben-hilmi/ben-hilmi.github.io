@@ -23,17 +23,15 @@ class SettingsPurchaseSection extends StatefulWidget {
 class _SettingsPurchaseSectionState extends State<SettingsPurchaseSection> {
   late final IapRepository _iap;
   StreamSubscription<String>? _errorSubscription;
-  bool _storeUnavailable = false;
+  String? _error;
 
   @override
   void initState() {
     super.initState();
     _iap = context.read<IapRepository>();
-    _storeUnavailable = _iap.lastError == iapStoreUnavailable;
+    _error = _iap.lastError;
     _errorSubscription = _iap.errors.listen((String error) {
-      if (error == iapStoreUnavailable && mounted) {
-        setState(() => _storeUnavailable = true);
-      }
+      if (mounted) setState(() => _error = error);
     });
   }
 
@@ -44,19 +42,17 @@ class _SettingsPurchaseSectionState extends State<SettingsPurchaseSection> {
   }
 
   /// Butonlar açık kalır; yeni denemede eski uyarı kaldırılır.
-  void _clearStoreUnavailable() {
-    if (_storeUnavailable && mounted) {
-      setState(() => _storeUnavailable = false);
-    }
+  void _clearError() {
+    if (_error != null && mounted) setState(() => _error = null);
   }
 
   void _buy(String sku) {
-    _clearStoreUnavailable();
+    _clearError();
     unawaited(_iap.buy(sku));
   }
 
   void _restore() {
-    _clearStoreUnavailable();
+    _clearError();
     unawaited(_iap.restore());
   }
 
@@ -81,21 +77,29 @@ class _SettingsPurchaseSectionState extends State<SettingsPurchaseSection> {
                 icon: const Icon(Icons.play_circle_outline),
                 label: Text(strings.watchReward),
               ),
-            if (_storeUnavailable)
+            if (_error != null)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
                 child: Row(
                   children: <Widget>[
                     Icon(
-                      Icons.cloud_off_outlined,
+                      _error == iapStoreUnavailable
+                          ? Icons.cloud_off_outlined
+                          : Icons.error_outline,
                       size: 15,
                       color: tokens.danger,
                     ),
                     const SizedBox(width: 7),
                     Expanded(
                       child: Text(
-                        strings.storeUnavailable,
-                        key: const Key('iap_store_unavailable'),
+                        _error == iapStoreUnavailable
+                            ? strings.storeUnavailable
+                            : strings.purchaseFailed,
+                        key: Key(
+                          _error == iapStoreUnavailable
+                              ? 'iap_store_unavailable'
+                              : 'iap_error',
+                        ),
                         style: TextStyle(color: tokens.danger, fontSize: 12),
                       ),
                     ),

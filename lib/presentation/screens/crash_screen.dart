@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
@@ -6,6 +8,7 @@ import '../../core/constants/semantic_colors.dart';
 import '../../core/constants/theme_accents.dart';
 import '../../core/constants/theme_extras.dart';
 import '../../core/constants/theme_tokens.dart';
+import '../../core/error/app_logger.dart';
 import '../../core/error/global_error_handler.dart';
 import '../../core/i18n/app_strings.dart';
 import '../../core/utils/memoria_feedback.dart';
@@ -34,7 +37,7 @@ class CrashScreen extends StatefulWidget {
 
   final CrashReport report;
   final String language;
-  final VoidCallback onSafeMode;
+  final FutureOr<void> Function() onSafeMode;
   final VoidCallback? onBack;
 
   @override
@@ -45,6 +48,20 @@ class _CrashScreenState extends State<CrashScreen> {
   bool _copied = false;
   bool _detailsExpanded = false;
   bool _visible = false;
+  bool _resetting = false;
+
+  Future<void> _handleSafeMode() async {
+    if (_resetting) return;
+    setState(() => _resetting = true);
+    try {
+      MemoriaFeedback.selection();
+      await widget.onSafeMode();
+    } on Object catch (error, stack) {
+      AppLogger.warn('crash_safe_mode', error, stack);
+    } finally {
+      if (mounted) setState(() => _resetting = false);
+    }
+  }
 
   @override
   void initState() {
@@ -283,10 +300,7 @@ class _CrashScreenState extends State<CrashScreen> {
           const SizedBox(height: 8),
           ElevatedButton.icon(
             key: const Key('crash_safe_mode'),
-            onPressed: () {
-              MemoriaFeedback.selection();
-              widget.onSafeMode();
-            },
+            onPressed: _resetting ? null : _handleSafeMode,
             style: actionStyle.copyWith(
               backgroundColor: WidgetStateProperty.all<Color>(
                 tokens.accentStrong,

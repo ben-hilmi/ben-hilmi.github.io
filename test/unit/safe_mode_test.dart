@@ -3,9 +3,12 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:memoria_flutter/core/constants/app_constants.dart';
 import 'package:memoria_flutter/core/constants/crypto_constants.dart';
+import 'package:memoria_flutter/core/constants/theme_tokens.dart';
 import 'package:memoria_flutter/core/crypto/key_manager.dart';
 import 'package:memoria_flutter/core/crypto/pbkdf2.dart';
 import 'package:memoria_flutter/core/error/safe_mode.dart';
+import 'package:memoria_flutter/core/utils/memoria_feedback.dart';
+import 'package:memoria_flutter/core/utils/presentation_preferences.dart';
 import 'package:memoria_flutter/data/datasources/biometric.dart';
 import 'package:memoria_flutter/data/datasources/preferences.dart';
 import 'package:memoria_flutter/data/datasources/secure_storage.dart';
@@ -39,6 +42,42 @@ void main() {
       expect(await prefs.read(key), 'protected-$key', reason: '$key korunmalı');
     }
   });
+
+  test(
+    'reset bellek-içi görsel ve geri bildirim durumlarını da sıfırlar',
+    () async {
+      final InMemoryPreferencesStore prefs = InMemoryPreferencesStore();
+      final bool originalEnabled = MemoriaFeedback.enabled;
+      final bool originalSound = MemoriaFeedback.soundEnabled;
+      final bool originalNative = MemoriaFeedback.nativeEnabled;
+      final String originalAppearance =
+          PresentationPreferences.noteAppearance.value;
+      final ThemeTokens? originalPreview =
+          PresentationPreferences.themePreview.value;
+      addTearDown(() {
+        MemoriaFeedback.enabled = originalEnabled;
+        MemoriaFeedback.soundEnabled = originalSound;
+        MemoriaFeedback.nativeEnabled = originalNative;
+        PresentationPreferences.noteAppearance.value = originalAppearance;
+        PresentationPreferences.themePreview.value = originalPreview;
+      });
+
+      MemoriaFeedback.enabled = false;
+      MemoriaFeedback.soundEnabled = false;
+      MemoriaFeedback.nativeEnabled = true;
+      await PresentationPreferences.setNoteAppearance(prefs, 'plain');
+      PresentationPreferences.themePreview.value = AppThemes.midnight;
+
+      await SafeModeService(prefs).reset();
+
+      expect(MemoriaFeedback.enabled, isTrue);
+      expect(MemoriaFeedback.soundEnabled, isTrue);
+      // Cihaz yeteneği bayrağı kullanıcı tercihi değildir; dokunulmaz.
+      expect(MemoriaFeedback.nativeEnabled, isTrue);
+      expect(PresentationPreferences.noteAppearance.value, 'framed');
+      expect(PresentationPreferences.themePreview.value, isNull);
+    },
+  );
 
   test('afterReset çağrılır ve tema güvenli varsayılana döner', () async {
     final InMemoryPreferencesStore prefs = InMemoryPreferencesStore();

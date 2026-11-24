@@ -11,10 +11,12 @@ class AdMobConsentController {
   AdMobConsentController({
     required this.context,
     required this.onConsentWithdrawal,
+    this.onConsentGranted,
   });
 
   final AdRepositoryContext context;
   final void Function() onConsentWithdrawal;
+  final Future<void> Function()? onConsentGranted;
 
   bool get canRequestAds => context.canRequestAds;
 
@@ -37,7 +39,13 @@ class AdMobConsentController {
               .canRequestAds();
           if (context.isCurrentConsent(generation)) {
             context.consentChecked = canRequest;
-            if (!canRequest) onConsentWithdrawal();
+            if (canRequest) {
+              // SDK yalnızca UMP izni sonrası başlar; privacy formuyla sonradan
+              // verilen onay da aynı yolu kullanır.
+              await onConsentGranted?.call();
+            } else {
+              onConsentWithdrawal();
+            }
           }
         } on Object catch (error, stack) {
           logAdWarning(error, stack);
@@ -82,7 +90,13 @@ class AdMobConsentController {
               .canRequestAds();
           if (context.isCurrentConsent(generation)) {
             context.consentChecked = canRequest;
-            if (!canRequest) onConsentWithdrawal();
+            if (canRequest) {
+              // SDK yalnızca UMP izni sonrası başlar; privacy formuyla sonradan
+              // verilen onay da aynı yolu kullanır.
+              await onConsentGranted?.call();
+            } else {
+              onConsentWithdrawal();
+            }
           }
           if (!checked.isCompleted) checked.complete();
         }());

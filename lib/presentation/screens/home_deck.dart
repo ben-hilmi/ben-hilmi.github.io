@@ -28,6 +28,7 @@ import '../../domain/entities/ad_native.dart';
 import '../../domain/repositories/ad_repository.dart';
 import '../../domain/repositories/journal_repository.dart';
 import '../../domain/services/ad_cadence_engine.dart';
+import '../../domain/services/ad_timing.dart';
 import '../../domain/services/backup_file_service.dart';
 import '../../domain/services/full_card_ad_diagnostics.dart';
 import '../../domain/services/full_card_ad_flow.dart';
@@ -289,7 +290,12 @@ class _HomeDeckState extends State<HomeDeck>
     _toasts = MemoriaToastController();
     final PreferencesStore prefs = context.read<PreferencesStore>();
     final AdRepository ads = context.read<AdRepository>();
-    _cadence = AdCadenceEngine(ads: ads);
+    final AdTiming timings = AdTiming(prefs);
+    _cadence = AdCadenceEngine(
+      ads: ads,
+      readShownCount: timings.readShownCount,
+      writeShownCount: timings.writeShownCount,
+    );
     _fullCardAd = FullCardAdFlow(
       preferences: prefs,
       ads: ads,
@@ -376,7 +382,9 @@ class _HomeDeckState extends State<HomeDeck>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed) _flushDraft();
+    if (state != AppLifecycleState.resumed) {
+      unawaited(_draft.flushAndWait());
+    }
     if (state == AppLifecycleState.resumed) {
       _refreshReminders();
       _consumeReminder();
@@ -446,7 +454,10 @@ class _HomeDeckState extends State<HomeDeck>
   @override
   void dispose() {
     _draft.dispose();
-    _flushDraft();
+    // State.dispose senkron olduğu için await edilemez; flushAndWait bekleyen
+    // debounce'u iptal edip yazıyı repository'nin seri kuyruğuna alır.
+    // Gerçek kapanma sınırı MemoriaApp.dispose içindeki journal.close()'dur.
+    unawaited(_draft.flushAndWait());
     _adDisposed = true;
     PresentationPreferences.themePreview.removeListener(_previewChanged);
     _reminders.dispose();

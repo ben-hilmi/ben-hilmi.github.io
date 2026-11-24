@@ -78,4 +78,31 @@ void main() {
     expect(timing.cacheMs, const Duration(minutes: 50));
     expect(timing.warmup, const Duration(seconds: 15));
   });
+
+  test('günlük gösterim sayacı tek anahtarda kalıcı tutulur', () async {
+    final InMemoryPreferencesStore prefs = InMemoryPreferencesStore();
+    final AdTiming timing = AdTiming(prefs, now: () => now);
+
+    expect(await timing.readShownCount(), 0);
+    await timing.writeShownCount(1);
+    expect(await prefs.read(AdTiming.shownCountKey), '2026-11-19:1');
+    expect(await timing.readShownCount(), 1);
+
+    final AdTiming nextDay = AdTiming(
+      prefs,
+      now: () => now.add(const Duration(days: 1)),
+    );
+    expect(await nextDay.readShownCount(), 0);
+    await nextDay.writeShownCount(2);
+    expect(await timing.readShownCount(), 0);
+    expect(await nextDay.readShownCount(), 2);
+  });
+
+  test('bozuk sayaç değeri sıfır olarak okunur', () async {
+    final InMemoryPreferencesStore prefs = InMemoryPreferencesStore(
+      <String, String>{AdTiming.shownCountKey: 'bozuk'},
+    );
+    final AdTiming timing = AdTiming(prefs, now: () => now);
+    expect(await timing.readShownCount(), 0);
+  });
 }

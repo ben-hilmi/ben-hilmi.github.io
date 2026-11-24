@@ -16,6 +16,7 @@ import '../datasources/preferences.dart';
 import '../datasources/secure_storage.dart';
 import '../models/day_record.dart';
 import '../models/journal_entry.dart';
+import '../repositories/iap_repository_impl.dart';
 import 'legacy_bridge.dart';
 import 'legacy_merge.dart';
 
@@ -24,6 +25,7 @@ enum MigrationStatus {
   noLegacyData,
   migrated,
   needsManualBackup,
+  needsDeviceKeyRecovery,
   failed,
 }
 
@@ -248,6 +250,11 @@ class LegacyMigrationService {
         await store.setMeta(recoveryKey, recovery);
       }
       return await _resume(recovery);
+    } on DayKeyMissingException {
+      return const MigrationResult(
+        MigrationStatus.needsDeviceKeyRecovery,
+        message: 'LEGACY_DEVICE_KEY_MISSING',
+      );
     } on Object catch (error) {
       return MigrationResult(
         MigrationStatus.failed,
@@ -299,6 +306,21 @@ class LegacyMigrationService {
     final Map<String, dynamic> oldPreferences =
         state['preferences'] as Map<String, dynamic>;
     for (final MapEntry<String, dynamic> item in oldPreferences.entries) {
+      if (item.key == CryptoConstants.pinRetryAtKey) {
+        final int? retryMillis = int.tryParse('${item.value}'.trim());
+        final DateTime now = DateTime.now();
+        final int minMillis = now
+            .subtract(CryptoConstants.pinLockDuration)
+            .millisecondsSinceEpoch;
+        final int maxMillis = now
+            .add(CryptoConstants.pinLockDuration)
+            .millisecondsSinceEpoch;
+        if (retryMillis == null ||
+            retryMillis < minMillis ||
+            retryMillis > maxMillis) {
+          continue;
+        }
+      }
       if (await preferences.read(item.key) == null) {
         await preferences.write(item.key, item.value as String);
       }
@@ -327,8 +349,12 @@ class LegacyMigrationService {
     Object? parsed;
     if (raw != null && raw.isNotEmpty) {
       try {
-        parsed = jsonDecode(raw);
-        if (parsed is! List) {
+        final Object? decoded = jsonDecode(raw);
+        if (decoded is List) {
+          parsed = decoded;
+        } else if (decoded is Map && decoded['skus'] is List) {
+          parsed = decoded['skus'];
+        } else {
           throw const FormatException('Invalid cached rights');
         }
       } on FormatException {
@@ -348,11 +374,19 @@ class LegacyMigrationService {
       ),
     };
     if (skus.isNotEmpty) {
-      final List<String> sorted = skus.toList()..sort();
-      await preferences.write(
-        AppConstants.prefPurchasedSkus,
-        jsonEncode(sorted),
-      );
+      if (secureStore != null) {
+        await StoreIapRepository.persistSignedCache(
+          preferences,
+          secureStore!,
+          skus,
+        );
+      } else {
+        final List<String> sorted = skus.toList()..sort();
+        await preferences.write(
+          AppConstants.prefPurchasedSkus,
+          jsonEncode(sorted),
+        );
+      }
     }
     await _markComplete();
     return MigrationResult(

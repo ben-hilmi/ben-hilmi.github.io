@@ -47,6 +47,7 @@ class JournalRepositoryImpl
   /// Eşzamanlı çağrıların tamamının beklediği tek yükleme future'ı.
   /// Hata durumunda temizlenir; `JournalStarted` yeniden deneyebilir.
   Future<void>? _loadFuture;
+  Future<void> _loadMutex = Future<void>.value();
 
   /// v1 düz metin extras okunduysa sonraki yazmada şifreli zarfı yaz.
   bool _extrasNeedReencrypt = false;
@@ -61,6 +62,14 @@ class JournalRepositoryImpl
 
   @override
   Future<void> reload() => _serialize(() async {
+    final Future<void>? active = _loadFuture;
+    if (active != null) {
+      try {
+        await active;
+      } on Object {
+        // Önceki başarısız yüklemenin bitmesini beklemek yeterli.
+      }
+    }
     _loadFuture = null;
     await _ensureLoaded();
   });
@@ -431,11 +440,16 @@ class JournalRepositoryImpl
 
   // ------------------------------------------------------------------ inner
 
-  /// Aynı yüklemeyi birden çok aboneliğe/çağrıya paylaştırır.
+  /// Aynı yüklemeyi birden çok aboneliğe/çağrıya paylaştırır ve `_loadMutex`
+  /// üzerinden seri hâle getirir; böylece iki yükleme `_cache`'i ezemez.
   Future<void> _ensureLoaded() {
     final Future<void>? pending = _loadFuture;
     if (pending != null) return pending;
-    final Future<void> loading = _load();
+    final Future<void> loading = _loadMutex.then((_) => _load());
+    _loadMutex = loading.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace _) {},
+    );
     _loadFuture = loading;
     loading.then<void>(
       (_) {},

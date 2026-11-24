@@ -11,9 +11,14 @@ final class JournalStarted extends JournalEvent {
 }
 
 final class JournalEntriesReceived extends JournalEvent {
-  const JournalEntriesReceived(this.entries, this.generation);
+  const JournalEntriesReceived(
+    this.entries,
+    this.generation, [
+    this.revision = 0,
+  ]);
   final JournalEntries entries;
   final int generation;
+  final int revision;
 }
 
 final class JournalReadFailed extends JournalEvent {

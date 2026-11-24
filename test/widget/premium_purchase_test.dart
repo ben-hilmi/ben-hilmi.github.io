@@ -107,4 +107,25 @@ void main() {
     expect(bundle.theme.isUnlocked('blossom'), isFalse);
     expect(tester.widget<TextButton>(buyButton).onPressed, isNotNull);
   });
+
+  testWidgets('doğrulama/kalıcılık hatası genel satın alma uyarısı gösterir', (
+    WidgetTester tester,
+  ) async {
+    final Faz3AppBundle bundle = buildFaz3App();
+    await tester.pumpWidget(bundle.app);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('deck_settings')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('theme_blossom')));
+    await tester.tap(find.byKey(const Key('theme_blossom')));
+    await tester.pumpAndSettle();
+
+    bundle.iap.reportError('IAP_PERSISTENCE_FAILED');
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('iap_error')), findsOneWidget);
+    expect(find.text(AppStrings.tr.purchaseFailed), findsOneWidget);
+    expect(bundle.theme.isUnlocked('blossom'), isFalse);
+  });
 }

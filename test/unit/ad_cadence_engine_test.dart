@@ -1,7 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:memoria_flutter/core/constants/ad_constants.dart';
+import 'package:memoria_flutter/data/datasources/preferences.dart';
 import 'package:memoria_flutter/domain/services/ad_cadence_engine.dart';
+import 'package:memoria_flutter/domain/services/ad_timing.dart';
 
 import '../helpers/fake_ad_repository.dart';
 
@@ -21,10 +23,14 @@ void main() {
       '2026-${(11 + i ~/ 28).toString().padLeft(2, '0')}-'
       '${(1 + i % 28).toString().padLeft(2, '0')}';
 
-  Future<void> swipeRange(int start, int count) async {
+  Future<void> swipeOn(AdCadenceEngine target, int start, int count) async {
     for (int i = start; i < start + count; i++) {
-      await engine.onDateChanged(day(i));
+      await target.onDateChanged(day(i));
     }
+  }
+
+  Future<void> swipeRange(int start, int count) async {
+    await swipeOn(engine, start, count);
   }
 
   test('ilk reklam 3. farklı tarihte gösterilir', () async {
@@ -107,6 +113,68 @@ void main() {
 
     await swipeRange(0, 3);
     expect(ads.interstitialShows, 2);
+  });
+
+  test('yeniden başlatıldığında günlük sayaç korunur', () async {
+    final InMemoryPreferencesStore prefs = InMemoryPreferencesStore();
+    DateTime fixedNow() => DateTime(2026, 11, 19);
+    final AdTiming timing = AdTiming(prefs, now: fixedNow);
+    Future<int> read() => timing.readShownCount();
+    Future<void> write(int count) => timing.writeShownCount(count);
+
+    final FakeAdRepository firstAds = FakeAdRepository();
+    final AdCadenceEngine first = AdCadenceEngine(
+      ads: firstAds,
+      now: fixedNow,
+      readShownCount: read,
+      writeShownCount: write,
+    );
+    first.onLocalDayChanged('2026-11-19');
+    await swipeOn(first, 0, 4);
+    expect(firstAds.interstitialShows, 1);
+    expect(await read(), 1);
+
+    final FakeAdRepository secondAds = FakeAdRepository();
+    final AdCadenceEngine second = AdCadenceEngine(
+      ads: secondAds,
+      now: fixedNow,
+      readShownCount: read,
+      writeShownCount: write,
+    );
+    second.onLocalDayChanged('2026-11-19');
+    expect(second.adsShownToday, 0);
+
+    // 1 gösterim kalıcı olduğu için eşik 3 + 5 = 8'e kayar.
+    await swipeOn(second, 0, 7);
+    expect(secondAds.interstitialShows, 0);
+    await second.onDateChanged(day(7));
+    expect(secondAds.interstitialShows, 1);
+    expect(await read(), 2);
+  });
+
+  test('yeni gün kalıcı sayacı sıfırlar', () async {
+    final InMemoryPreferencesStore prefs = InMemoryPreferencesStore();
+    final DateTime now = DateTime(2026, 11, 19);
+    final AdTiming timing = AdTiming(prefs, now: () => now);
+    await timing.writeShownCount(AdConstants.dailyCap);
+
+    final AdTiming nextDay = AdTiming(
+      prefs,
+      now: () => now.add(const Duration(days: 1)),
+    );
+    final FakeAdRepository freshAds = FakeAdRepository();
+    final AdCadenceEngine fresh = AdCadenceEngine(
+      ads: freshAds,
+      now: () => now.add(const Duration(days: 1)),
+      readShownCount: nextDay.readShownCount,
+      writeShownCount: nextDay.writeShownCount,
+    );
+    fresh.onLocalDayChanged('2026-11-20');
+    await swipeOn(fresh, 0, 2);
+    expect(freshAds.interstitialShows, 0);
+    await fresh.onDateChanged(day(2));
+    expect(freshAds.interstitialShows, 1);
+    expect(await nextDay.readShownCount(), 1);
   });
 
   test('görünüm değiştirme aksiyonu da kadansa girer', () async {

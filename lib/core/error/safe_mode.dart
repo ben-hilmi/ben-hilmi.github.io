@@ -1,5 +1,7 @@
 import '../constants/app_constants.dart';
 import '../constants/crypto_constants.dart';
+import '../utils/memoria_feedback.dart';
+import '../utils/presentation_preferences.dart';
 import '../../data/datasources/preferences.dart';
 
 /// PRD v3 §14 — Güvenli Mod.
@@ -34,6 +36,14 @@ class SafeModeService {
     for (final String key in AppConstants.safeModeKeys) {
       await preferences.remove(key);
     }
+    resyncStaticState();
     await afterReset?.call();
+  }
+
+  /// Crash sonrası bellek-içi statik görsel/geri bildirim durumlarını sıfırlar.
+  static void resyncStaticState() {
+    MemoriaFeedback.enabled = true;
+    MemoriaFeedback.soundEnabled = true;
+    PresentationPreferences.reset();
   }
 }

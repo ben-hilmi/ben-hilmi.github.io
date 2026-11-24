@@ -26,7 +26,10 @@ class JournalBloc extends Bloc<JournalEvent, JournalState> {
        super(JournalState.initial()) {
     on<JournalStarted>(_onStarted);
     on<JournalEntriesReceived>((event, emit) {
-      if (event.generation != _readGeneration) return;
+      if (event.generation != _readGeneration ||
+          event.revision < _stateRevision) {
+        return;
+      }
       final JournalRepository repository = _repository;
       emit(
         state.copyWith(
@@ -65,6 +68,7 @@ class JournalBloc extends Bloc<JournalEvent, JournalState> {
   final ImportBackup _importBackup;
   StreamSubscription<JournalEntries>? _subscription;
   int _readGeneration = 0;
+  int _stateRevision = 0;
 
   void _onLanguageChanged(
     JournalLanguageChanged event,
@@ -100,7 +104,7 @@ class JournalBloc extends Bloc<JournalEvent, JournalState> {
     _subscription = _repository.watchAll().listen(
       (JournalEntries entries) {
         if (!isClosed && generation == _readGeneration) {
-          add(JournalEntriesReceived(entries, generation));
+          add(JournalEntriesReceived(entries, generation, _stateRevision));
         }
       },
       onError: (Object error, StackTrace stack) {
@@ -131,6 +135,7 @@ class JournalBloc extends Bloc<JournalEvent, JournalState> {
       await _saveEntry(event.dateKey, event.entry);
       final JournalEntries snapshot = await _repository.snapshot();
       if (!isClosed) {
+        _stateRevision++;
         emit(
           state.copyWith(
             status: JournalStatus.ready,
@@ -166,6 +171,7 @@ class JournalBloc extends Bloc<JournalEvent, JournalState> {
       await _saveEntry(event.dateKey, event.entry);
       final JournalEntries snapshot = await _repository.snapshot();
       if (!isClosed) {
+        _stateRevision++;
         emit(
           state.copyWith(
             status: JournalStatus.ready,
@@ -199,6 +205,7 @@ class JournalBloc extends Bloc<JournalEvent, JournalState> {
       await _saveEntry(event.dateKey, event.entry);
       final JournalEntries snapshot = await _repository.snapshot();
       if (!isClosed) {
+        _stateRevision++;
         emit(
           state.copyWith(
             status: JournalStatus.ready,
@@ -228,6 +235,7 @@ class JournalBloc extends Bloc<JournalEvent, JournalState> {
       await _deleteEntry(event.dateKey, event.entryId);
       final JournalEntries snapshot = await _repository.snapshot();
       if (!isClosed) {
+        _stateRevision++;
         emit(
           state.copyWith(
             status: JournalStatus.ready,
@@ -288,6 +296,7 @@ class JournalBloc extends Bloc<JournalEvent, JournalState> {
       final ImportSummary summary = await _importBackup(event.content);
       final JournalEntries snapshot = await _repository.snapshot();
       if (!isClosed) {
+        _stateRevision++;
         emit(
           state.copyWith(
             status: JournalStatus.ready,

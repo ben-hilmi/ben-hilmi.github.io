@@ -235,6 +235,7 @@ class _MemoriaAppState extends State<MemoriaApp> {
                 report: crash,
                 language: _language,
                 onSafeMode: _startSafeMode,
+                onBack: _reporter.clear,
               ),
             ),
           );

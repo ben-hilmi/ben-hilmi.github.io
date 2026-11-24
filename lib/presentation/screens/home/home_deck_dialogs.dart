@@ -115,6 +115,7 @@ extension _HomeDeckDialogs on _HomeDeckState {
       maxWidth: 390,
       builder: (BuildContext context) => SettingsScreen(
         currentLanguage: _language,
+        onCadenceAction: () => unawaited(_cadence.onInterstitialAction()),
         onLanguageChanged: (String code) {
           if (mounted) setState(() => _language = code);
           widget.onLanguageChanged?.call(code);

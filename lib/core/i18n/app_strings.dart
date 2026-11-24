@@ -93,6 +93,7 @@ class AppStrings {
   String get restorePurchases => _v('restorePurchases');
   String get purchased => _v('purchased');
   String get storeUnavailable => _v('storeUnavailable');
+  String get purchaseFailed => _v('purchaseFailed');
   String get sageTheme => _v('sageTheme');
   String get blossomTheme => _v('blossomTheme');
   String get rewardBody => _v('rewardBody');

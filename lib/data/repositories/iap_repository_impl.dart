@@ -147,9 +147,9 @@ class StoreIapRepository implements IapRepository {
     }
   }
 
-  Future<String?> _readIntegrityKey() => secure.read(_integrityKeyId);
-
-  Future<String> _getOrCreateIntegrityKey() async {
+  static Future<String> _getOrCreateIntegrityKeyFrom(
+    SecureKeyValueStore secure,
+  ) async {
     final String? existing = await secure.read(_integrityKeyId);
     if (existing != null && existing.isNotEmpty) return existing;
     final String created = base64.encode(
@@ -159,7 +159,7 @@ class StoreIapRepository implements IapRepository {
     return created;
   }
 
-  Future<String> _mac(Set<String> skus, String key) async {
+  static Future<String> _macFor(Set<String> skus, String key) async {
     final List<String> sorted = skus.toList()..sort();
     final Mac mac = await Hmac.sha256().calculateMac(
       utf8.encode('$_cacheVersion|${sorted.join(',')}'),
@@ -167,6 +167,29 @@ class StoreIapRepository implements IapRepository {
     );
     return base64.encode(mac.bytes);
   }
+
+  /// İmzalı v2 satın alma önbelleğini yazar (migrasyon ve IAP ortak yardımcısı).
+  static Future<void> persistSignedCache(
+    PreferencesStore store,
+    SecureKeyValueStore secure,
+    Set<String> purchased,
+  ) async {
+    final List<String> skus = purchased.toList()..sort();
+    final String key = await _getOrCreateIntegrityKeyFrom(secure);
+    final String mac = await _macFor(skus.toSet(), key);
+    await store.write(
+      AppConstants.prefPurchasedSkus,
+      jsonEncode(<String, Object>{
+        'v': _cacheVersion,
+        'skus': skus,
+        'mac': mac,
+      }),
+    );
+  }
+
+  Future<String?> _readIntegrityKey() => secure.read(_integrityKeyId);
+
+  Future<String> _mac(Set<String> skus, String key) => _macFor(skus, key);
 
   /// Soğuk açılış: önbellekteki non-consumable SKU'ları temaları açmadan önce
   /// yükle. İmzasız/eski format yalnızca anahtar hiç yoksa (ilk yükseltme)
@@ -196,7 +219,8 @@ class StoreIapRepository implements IapRepository {
               .toSet();
         } else {
           _report('IAP_CACHE_INTEGRITY_FAILED');
-          unawaited(_tryRestoreOnStartup());
+          // Restore yalnızca initialize() içinde, purchaseStream dinleyicisi
+          // kurulduktan sonra yapılır; erken çağrı geri yüklenen olayı kaybeder.
         }
       } else if (decoded is List &&
           (existingKey == null || existingKey.isEmpty)) {
@@ -208,7 +232,7 @@ class StoreIapRepository implements IapRepository {
         needsRewrite = true;
       } else {
         _report('IAP_CACHE_FORMAT_INVALID');
-        unawaited(_tryRestoreOnStartup());
+        // Restore, initialize() sonrasına ertelenir (yukarıdaki not).
       }
 
       if (restored.isEmpty) return;
@@ -229,21 +253,11 @@ class StoreIapRepository implements IapRepository {
   Future<void> _persistPurchases(Set<String> purchased) async {
     final PreferencesStore? store = preferences;
     if (store == null) return;
-    final List<String> skus = purchased.toList()..sort();
-    final String key = await _getOrCreateIntegrityKey();
-    final String mac = await _mac(skus.toSet(), key);
-    await store.write(
-      AppConstants.prefPurchasedSkus,
-      jsonEncode(<String, Object>{
-        'v': _cacheVersion,
-        'skus': skus,
-        'mac': mac,
-      }),
-    );
+    await persistSignedCache(store, secure, purchased);
   }
 
   Future<void> _tryRestoreOnStartup() async {
-    if (_restoreAttempted) return;
+    if (_restoreAttempted || _disposed) return;
     _restoreAttempted = true;
     try {
       await _store.restorePurchases().timeout(const Duration(seconds: 10));
@@ -394,6 +408,9 @@ class FakeIapRepository implements IapRepository {
     lastError = code;
     if (!_errors.isClosed) _errors.add(code);
   }
+
+  /// Testlerde doğrulama/kalıcılık hatalarını beslemek için kullanılır.
+  void reportError(String code) => _report(code);
 
   @override
   Future<void> initialize() async {}

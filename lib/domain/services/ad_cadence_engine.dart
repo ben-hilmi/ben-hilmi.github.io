@@ -7,12 +7,26 @@ import '../repositories/ad_repository.dart';
 /// farklı tarih gezintilerinde ve açıkça izin verilen aksiyonlarda tetiklenir;
 /// klavye açıkken veya UMP onayı yoksa reklam isteği atılmaz.
 class AdCadenceEngine {
-  AdCadenceEngine({required this.ads, DateTime Function()? now})
-    : _now = now ?? DateTime.now;
+  AdCadenceEngine({
+    required this.ads,
+    DateTime Function()? now,
+    Future<int> Function()? readShownCount,
+    Future<void> Function(int count)? writeShownCount,
+  }) : _now = now ?? DateTime.now,
+       // Genel hook adları korunurken alanlar özel tutulur.
+       // ignore: prefer_initializing_formals
+       _readShownCount = readShownCount,
+       // ignore: prefer_initializing_formals
+       _writeShownCount = writeShownCount;
 
   final AdRepository ads;
   final DateTime Function() _now;
+  final Future<int> Function()? _readShownCount;
+  final Future<void> Function(int)? _writeShownCount;
   final Set<String> _visitedDates = <String>{};
+
+  String? _restoreDay;
+  Future<int>? _restoreFuture;
 
   String? _localDay;
   int _distinctSwipesToday = 0;
@@ -31,6 +45,32 @@ class AdCadenceEngine {
     _visitedDates.clear();
     _distinctSwipesToday = 0;
     _adsShownToday = 0;
+    // Kalıcı sayaç async okunur; ilk aksiyondan önce [_restoreShownCount]
+    // ile beklenir, böylece restart sonrası ek reklam gösterilmez.
+    final Future<int> Function()? read = _readShownCount;
+    _restoreFuture = read == null ? null : read();
+    _restoreDay = todayKey;
+  }
+
+  Future<void> _restoreShownCount() async {
+    final Future<int>? pending = _restoreFuture;
+    final String? day = _restoreDay;
+    if (pending == null || day == null) return;
+    _restoreFuture = null;
+    _restoreDay = null;
+    try {
+      final int count = await pending;
+      if (day != _localDay) return;
+      if (count < 0) {
+        _adsShownToday = 0;
+      } else if (count > AdConstants.dailyCap) {
+        _adsShownToday = AdConstants.dailyCap;
+      } else {
+        _adsShownToday = count;
+      }
+    } on Object {
+      // Depolama okunamazsa sayaç sıfırdan devam eder; kadans durmaz.
+    }
   }
 
   Future<void> onDateChanged(String dateKey) async {
@@ -54,6 +94,7 @@ class AdCadenceEngine {
 
   Future<void> _countAndMaybeShow() async {
     if (_keyboardVisible) return;
+    await _restoreShownCount();
     _distinctSwipesToday++;
 
     if (_adsShownToday >= AdConstants.dailyCap) return;
@@ -70,7 +111,17 @@ class AdCadenceEngine {
     }
 
     final bool shown = await ads.showInterstitial();
-    if (shown) _adsShownToday++;
+    if (shown) {
+      _adsShownToday++;
+      final Future<void> Function(int)? write = _writeShownCount;
+      if (write != null) {
+        try {
+          await write(_adsShownToday);
+        } on Object {
+          // Kalıcılık hatası gerçekleşen gösterimi geri almaz.
+        }
+      }
+    }
     await ads.loadInterstitial();
   }
 }

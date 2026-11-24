@@ -20,6 +20,9 @@ class _FakeIapStore implements IapStore {
   int restoreCalls = 0;
   int completeCalls = 0;
 
+  /// Geri yükleme sırasında mağazadan geleceği simüle edilen faturalar.
+  final List<PurchaseDetails> restoreEmits = <PurchaseDetails>[];
+
   /// Çağrı sırasına göre enjekte edilen gecikmeler; timeout testleri için.
   final List<Duration> queryDelays = <Duration>[];
   final List<Duration> restoreDelays = <Duration>[];
@@ -52,6 +55,9 @@ class _FakeIapStore implements IapStore {
         : Duration.zero;
     if (delay.inMicroseconds > 0) await Future<void>.delayed(delay);
     restoreCalls++;
+    for (final PurchaseDetails purchase in restoreEmits) {
+      purchases.add(<PurchaseDetails>[purchase]);
+    }
   }
 
   @override
@@ -259,6 +265,41 @@ void main() {
     expect(iap.lastError, 'IAP_CACHE_INTEGRITY_FAILED');
     expect(platform.restoreCalls, 1);
   });
+
+  test(
+    'bozuk önbellek sonrası restore olayı dinleyici kurulduktan sonra işlenir',
+    () async {
+      final _FakeIapStore platform = _installFakeStore()
+        ..restoreEmits.add(
+          _purchase(AdConstants.sageSku, PurchaseStatus.restored),
+        );
+      final InMemoryPreferencesStore prefs = InMemoryPreferencesStore(
+        <String, String>{
+          AppConstants.prefPurchasedSkus: jsonEncode(<String, Object>{
+            'v': 'v2',
+            'skus': <String>[AdConstants.sageSku],
+            'mac': 'Ym96dWstbWFj',
+          }),
+        },
+      );
+      final InMemorySecureKeyValueStore secure = InMemorySecureKeyValueStore();
+      await secure.write('memoria_iap_integrity_key_v1', 'a2V5');
+      final StoreIapRepository iap = StoreIapRepository(
+        store: platform,
+        preferences: prefs,
+        secure: secure,
+      );
+      addTearDown(iap.dispose);
+
+      await iap.initialize();
+      await pumpEventQueue();
+
+      expect(platform.restoreCalls, 1);
+      expect(iap.lastError, 'IAP_CACHE_INTEGRITY_FAILED');
+      // Erken restore stream aboneliği olmadan yapılsaydı bu hak kaybolurdu.
+      expect(iap.isPurchased(AdConstants.sageSku), isTrue);
+    },
+  );
 
   test('kalıcılık hatası bildirilir ve hak verilmez', () async {
     final _FakeIapStore platform = _installFakeStore();

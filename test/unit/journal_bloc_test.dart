@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:memoria_flutter/core/crypto/key_manager.dart';
@@ -80,6 +82,50 @@ void main() {
 
     final JournalState state = await saved;
     expect(state.entries[dateKey]!.single.text, 'Yeni not');
+  });
+
+  test('geçiken stream olayı doğrudan yazmanın state ini geri almaz', () async {
+    const String dateKey = '2026-11-18';
+    const JournalEntry savedEntry = JournalEntry(
+      id: 'a',
+      time: '12:00',
+      text: 'Yeni not',
+    );
+    const JournalEntry staleEntry = JournalEntry(
+      id: 'old',
+      time: '08:00',
+      text: 'Eski not',
+    );
+
+    final Future<JournalState> saved = waitForMessage('kaydedildi');
+    bloc.add(const JournalEntrySubmitted(dateKey, savedEntry));
+    await saved;
+
+    final List<JournalState> emitted = <JournalState>[];
+    final StreamSubscription<JournalState> subscription = bloc.stream.listen(
+      emitted.add,
+    );
+    final Future<JournalState> marker = bloc.stream.firstWhere(
+      (JournalState state) => state.selectedDateKey == dateKey,
+    );
+
+    // Doğrudan yazma revizyonu yükselttikten sonra gelen eski stream olayı.
+    bloc.add(
+      JournalEntriesReceived(
+        <String, List<JournalEntry>>{
+          dateKey: <JournalEntry>[staleEntry],
+        },
+        0,
+        0,
+      ),
+    );
+    bloc.add(const JournalDateSelected(dateKey));
+    await marker;
+
+    // Yalnızca işaretçi olay emit edilir; bayat olay state'i ezmez.
+    expect(emitted, hasLength(1));
+    expect(bloc.state.entries[dateKey]!.single, savedEntry);
+    await subscription.cancel();
   });
 
   test('yedek içe aktarma özeti gösterilir', () async {

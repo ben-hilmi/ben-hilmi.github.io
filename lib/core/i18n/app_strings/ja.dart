@@ -10,6 +10,7 @@ const Map<String, String> _stringsJa = <String, String>{
   'restorePurchases': '購入を復元',
   'purchased': '購入済み',
   'storeUnavailable': 'ストアを利用できません。もう一度お試しください。',
+  'purchaseFailed': '購入を完了できませんでした。もう一度お試しください。',
   'sageTheme': 'セージテーマ',
   'blossomTheme': 'さくらテーマ',
   'themeLockedMessage': 'このテーマはロックされています',

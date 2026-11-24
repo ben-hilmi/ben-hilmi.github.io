@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 
 import '../../core/constants/ad_constants.dart';
@@ -20,11 +21,20 @@ export 'admob/ad_repository_ids.dart' show kMemoriaNativeAdFactory;
 /// Bu sınıf yalnızca yaşam döngüsünü orkestrasyon eden ince bir cephedir:
 /// onay, interstitial, rewarded ve native akışları kendi denetleyicilerindedir.
 class AdMobAdRepository implements AdRepository {
-  AdMobAdRepository({this.useTestIds = AdConstants.useTestIds})
-    : _context = AdRepositoryContext(useTestIds: useTestIds) {
+  AdMobAdRepository({
+    this.useTestIds = AdConstants.useTestIds,
+    AdRepositoryContext? context,
+    Future<void> Function()? sdkInitializer,
+    Future<void> Function()? consentRequester,
+  }) : _context = context ?? AdRepositoryContext(useTestIds: useTestIds),
+       _sdkInitializer = sdkInitializer ?? _initializeGoogleMobileAds,
+       // Genel parametre adı korunurken alan özel tutulur.
+       // ignore: prefer_initializing_formals
+       _consentRequester = consentRequester {
     _consent = AdMobConsentController(
       context: _context,
       onConsentWithdrawal: _clearCachedAdsForConsentWithdrawal,
+      onConsentGranted: _startSdkIfAllowed,
     );
     _interstitial = AdMobInterstitialController(context: _context);
     _rewarded = AdMobRewardedController(context: _context);
@@ -33,6 +43,10 @@ class AdMobAdRepository implements AdRepository {
 
   final bool useTestIds;
   final AdRepositoryContext _context;
+  final Future<void> Function() _sdkInitializer;
+  final Future<void> Function()? _consentRequester;
+  bool _sdkStarted = false;
+  Future<void>? _sdkInitFuture;
   late final AdMobConsentController _consent;
   late final AdMobInterstitialController _interstitial;
   late final AdMobRewardedController _rewarded;
@@ -62,10 +76,10 @@ class AdMobAdRepository implements AdRepository {
     if (_context.initialized) return _context.initCompleter.future;
     _context.initialized = true;
     try {
-      await MobileAds.instance.initialize().timeout(
-        const Duration(seconds: 15),
+      await consentBeforeSdk(
+        requestConsent: requestConsentUpdate,
+        startSdk: _startSdkIfAllowed,
       );
-      await requestConsentUpdate();
       await loadInterstitial();
       await loadRewarded();
       if (!_context.initCompleter.isCompleted) {
@@ -79,8 +93,49 @@ class AdMobAdRepository implements AdRepository {
     }
   }
 
+  /// UMP sonucu SDK başlatmasından önce tamamlanır.
+  ///
+  /// Onay yoksa [startSdk] kendi guard'ı ile hiçbir şey yapmaz; privacy
+  /// formuyla sonradan gelen onay aynı yolu yeniden çağırır.
+  @visibleForTesting
+  static Future<void> consentBeforeSdk({
+    required Future<void> Function() requestConsent,
+    required Future<void> Function() startSdk,
+  }) async {
+    await requestConsent();
+    await startSdk();
+  }
+
   @override
-  Future<void> requestConsentUpdate() => _consent.requestConsentUpdate();
+  Future<void> requestConsentUpdate() {
+    final Future<void> Function()? injected = _consentRequester;
+    if (injected != null) return injected();
+    return _consent.requestConsentUpdate();
+  }
+
+  /// Onay varsa SDK'yı tam bir kez başlatır; eşzamanlı çağrılar aynı future'ı bekler.
+  Future<void> _startSdkIfAllowed() {
+    if (_context.disposed || !_context.canRequestAds) {
+      return Future<void>.value();
+    }
+    if (_sdkStarted) return _sdkInitFuture ?? Future<void>.value();
+    _sdkStarted = true;
+    final Future<void> initializing = _sdkInitializer().catchError((
+      Object error,
+      StackTrace stack,
+    ) {
+      logAdWarning(error, stack);
+    });
+    _sdkInitFuture = initializing;
+    return initializing;
+  }
+
+  @visibleForTesting
+  Future<void> startSdkIfAllowed() => _startSdkIfAllowed();
+
+  static Future<void> _initializeGoogleMobileAds() async {
+    await MobileAds.instance.initialize().timeout(const Duration(seconds: 15));
+  }
 
   @override
   Future<void> loadInterstitial() => _interstitial.load();

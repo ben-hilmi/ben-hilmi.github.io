@@ -343,10 +343,28 @@ class LegacyWebPayloadConverter {
       'memoria_installed_at',
       'memoria_last_ad_shown',
       CryptoConstants.pinFailuresKey,
-      CryptoConstants.pinRetryAtKey,
     ]) {
       if (export.localStore[key] != null) {
         preferences[key] = export.localStore[key]!;
+      }
+    }
+    String? migrationDiagnostics;
+    final String? rawRetryAt = export.localStore[CryptoConstants.pinRetryAtKey];
+    if (rawRetryAt != null) {
+      final int? retryMillis = int.tryParse(rawRetryAt.trim());
+      final DateTime now = DateTime.now();
+      final int minMillis = now
+          .subtract(CryptoConstants.pinLockDuration)
+          .millisecondsSinceEpoch;
+      final int maxMillis = now
+          .add(CryptoConstants.pinLockDuration)
+          .millisecondsSinceEpoch;
+      if (retryMillis != null &&
+          retryMillis >= minMillis &&
+          retryMillis <= maxMillis) {
+        preferences[CryptoConstants.pinRetryAtKey] = '$retryMillis';
+      } else {
+        migrationDiagnostics = 'LEGACY_INVALID_PIN_RETRY_AT';
       }
     }
     for (final MapEntry<String, String> alias in <String, String>{
@@ -408,6 +426,7 @@ class LegacyWebPayloadConverter {
         preferences: preferences,
         rewardUntil: rewards,
         purchasedSkus: purchased,
+        diagnostics: migrationDiagnostics,
       ),
       hasLegacy: true,
       entries: encodeBackup ? null : BackupCodec.validateBackup(days).entries,

@@ -123,4 +123,13 @@ void main() {
     expect(await repository.hasPin(), isFalse);
     expect(await repository.remainingLockout(), isNull);
   });
+
+  test('uzak geleceğe veya bozuk pinRetryAt değerine kilitlenmez', () async {
+    await repository.setPin('1234');
+    await secure.write(CryptoConstants.pinRetryAtKey, '9999999999999999');
+
+    expect(await repository.remainingLockout(), isNull);
+    expect(await secure.read(CryptoConstants.pinRetryAtKey), isNull);
+    expect(await repository.verifyPin('1234'), isTrue);
+  });
 }

@@ -11,9 +11,13 @@ import 'package:memoria_flutter/core/utils/date_utils.dart';
 import 'package:memoria_flutter/data/models/journal_entry.dart';
 import 'package:memoria_flutter/data/repositories/journal_repository_impl.dart';
 import 'package:memoria_flutter/domain/services/pdf_export_service.dart';
+import 'package:memoria_flutter/domain/services/swipe_nudge.dart';
+import 'package:memoria_flutter/presentation/widgets/ghost_year.dart';
 import 'package:memoria_flutter/presentation/blocs/journal/journal_bloc.dart';
 import 'package:memoria_flutter/presentation/blocs/journal/journal_event.dart';
+import 'package:memoria_flutter/presentation/modals/backup_modal.dart';
 import 'package:memoria_flutter/presentation/screens/home_deck.dart';
+import 'package:memoria_flutter/presentation/screens/settings_screen.dart';
 import 'package:memoria_flutter/presentation/utils/deck_card_motion.dart';
 
 import '../helpers/faz3_app.dart';
@@ -314,6 +318,28 @@ void main() {
       tester.getBottomLeft(find.byKey(const Key('composer_send'))).dy,
       closeTo(capsule.bottom, 1.0),
     );
+  });
+
+  testWidgets('hayalet yıl etiketleri kart ofset penceresinde açılır', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(buildFaz3App().app);
+    await tester.pumpAndSettle();
+
+    final GhostYear next = tester.widget<GhostYear>(
+      find.byKey(const Key('deck_next_year')),
+    );
+    final GhostYear prev = tester.widget<GhostYear>(
+      find.byKey(const Key('deck_prev_year')),
+    );
+    // PARITY_CONTRACT §5: kart yukarıda 59-63% (gelecek), aşağıda 81-85%
+    // (geçmiş) aralığında hareket eder; etiketler aynı pencerede açılmalı.
+    expect(next.revealPast, isFalse);
+    expect(prev.revealPast, isTrue);
+    expect(SwipeNudgeVisual.futureReveal(.61), greaterThan(.5));
+    expect(SwipeNudgeVisual.futureReveal(.83), 0);
+    expect(SwipeNudgeVisual.pastReveal(.83), greaterThan(.5));
+    expect(SwipeNudgeVisual.pastReveal(.61), 0);
   });
 
   testWidgets('kaydırmada çapraz göstergeler ve kart düğmeleri gizlenir', (
@@ -707,6 +733,42 @@ void main() {
     );
     // Başarı toast'ının zamanlayıcısını boşalt.
     await tester.pump(const Duration(seconds: 3));
+  });
+
+  testWidgets('yedekleme kadansı ana ekran reklam motoruna bağlı', (
+    WidgetTester tester,
+  ) async {
+    final Faz3AppBundle bundle = buildFaz3App();
+    await tester.pumpWidget(bundle.app);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('deck_settings')));
+    await tester.pumpAndSettle();
+
+    final SettingsScreen settings = tester.widget<SettingsScreen>(
+      find.byType(SettingsScreen),
+    );
+    await tester.scrollUntilVisible(
+      find.byType(BackupActionsSection),
+      160,
+      scrollable: find.descendant(
+        of: find.byKey(const Key('settings_scroll')),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    final BackupActionsSection backup = tester.widget<BackupActionsSection>(
+      find.byType(BackupActionsSection),
+    );
+    expect(settings.onCadenceAction, isNotNull);
+    expect(backup.onCompleted, isNotNull);
+
+    // Üç aksiyon kadans eşiğine ulaşır; callback doğrudan showInterstitial
+    // değil, ana ekranın AdCadenceEngine'ini tetiklemeli.
+    settings.onCadenceAction!();
+    settings.onCadenceAction!();
+    settings.onCadenceAction!();
+    await tester.pumpAndSettle();
+    expect(bundle.ads.interstitialShows, 1);
   });
 
   testWidgets('PDF paylaşımı iptal edilirse takvim açık kalır, hata görünmez', (

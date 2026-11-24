@@ -46,9 +46,21 @@ class AdMobNativeController {
     required String slotId,
     required AdNativeStyle style,
   }) async {
-    if (context.disposed || !context.canRequestAds || isReady(placement)) {
+    if (context.disposed) return;
+    if (!context.canRequestAds) {
+      // Sessiz dönüş UI'yu belirsiz "loading" durumunda bırakır; izin yokluğunu
+      // diğer hata yollarıyla aynı olay akışında bildir.
+      context.emitNativeEvent(
+        AdNativeEvent(
+          placement: placement,
+          status: AdNativeStatus.failed,
+          slotId: slotId,
+          error: 'consent required',
+        ),
+      );
       return;
     }
+    if (isReady(placement)) return;
     if (_loading.contains(placement)) return;
     final int generation = (_generations[placement] ?? 0) + 1;
     _generations[placement] = generation;

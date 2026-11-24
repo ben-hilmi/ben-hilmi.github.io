@@ -329,7 +329,9 @@ extension _HomeDeckView on _HomeDeckState {
                           onTap: () => _shiftYear(SwipeDirection.next),
                           revealProgress: _swipeNudge.progress,
                           revealDateLabel: nextYearDate,
-                          revealPast: true,
+                          // Kart 59-63% aralığında yukarı çıkar; alt banttaki
+                          // gelecek yıl etiketi bu pencerede açılır.
+                          revealPast: false,
                           revealColor: t.dateText,
                         ),
                       ),
@@ -406,7 +408,9 @@ extension _HomeDeckView on _HomeDeckState {
                           onTap: () => _shiftYear(SwipeDirection.previous),
                           revealProgress: _swipeNudge.progress,
                           revealDateLabel: prevYearDate,
-                          revealPast: false,
+                          // Kart 81-85% aralığında aşağı iner; üst banttaki
+                          // geçmiş yıl etiketi bu pencerede açılır.
+                          revealPast: true,
                           revealColor: t.dateText,
                         ),
                       ),

@@ -182,6 +182,35 @@ void main() {
       expect(dayStore.records.single.provider, 'android');
     });
 
+    test(
+      'şifreli gün varken cihaz anahtarı yoksa kurtarma durumu döner',
+      () async {
+        const String dateKey = '2026-11-18';
+        final SealedDay sealed = await DayCipher().seal(
+          dateKey: dateKey,
+          plainText: '[]',
+          key: oldKey,
+        );
+        dayStore.records.add(DayRecord.fromSealed(dateKey, sealed));
+
+        final MigrationResult result = await serviceFor(
+          FakeBridge(
+            payload: const LegacyPayload(
+              backupJson:
+                  '{"2026-11-19":[{"id":"x","time":"12:00","text":"Not"}]}',
+            ),
+          ),
+        ).run();
+
+        expect(result.status, MigrationStatus.needsDeviceKeyRecovery);
+        expect(result.message, 'LEGACY_DEVICE_KEY_MISSING');
+        expect(await preferences.read(LegacyMigrationService.flagKey), isNull);
+        // Mevcut şifreli veri ne ezilir ne de silinir.
+        expect(dayStore.records, hasLength(1));
+        expect(dayStore.records.single.sealed.toJson(), sealed.toJson());
+      },
+    );
+
     test('geçersiz tarihli kayıt geçişi durdurur ve bayrak yazılmaz', () async {
       final LegacyPayload payload = LegacyPayload(
         sealedDays: <String, String>{'18-11-2026': '{}'},
@@ -381,6 +410,41 @@ void main() {
       expect(result.status, MigrationStatus.noLegacyData);
       expect(await preferences.read(LegacyMigrationService.flagKey), 'true');
     });
+
+    test(
+      'bozuk veya sınır dışı pinRetryAt migrasyonda atlanır ve tanılama üretir',
+      () async {
+        final FakeKeystoreDecryptor decryptor = FakeKeystoreDecryptor();
+        final LegacyWebConversion conversion =
+            await LegacyWebPayloadConverter(decryptor: decryptor).convert(
+              const LegacyWebExport(
+                localStore: <String, String>{
+                  CryptoConstants.pinHashStorageKey: _storedPin,
+                  CryptoConstants.pinRetryAtKey: '9999999999999999',
+                },
+                hasLegacy: true,
+              ),
+              nativeHasLegacy: true,
+            );
+
+        expect(
+          conversion.payload.preferences.containsKey(
+            CryptoConstants.pinRetryAtKey,
+          ),
+          isFalse,
+        );
+        expect(conversion.payload.diagnostics, 'LEGACY_INVALID_PIN_RETRY_AT');
+
+        final MigrationResult result = await serviceFor(
+          InMemoryLegacyBridge(
+            conversion.payload,
+            hasLegacy: conversion.hasLegacy,
+          ),
+        ).run();
+        expect(result.status, MigrationStatus.migrated);
+        expect(await preferences.read(CryptoConstants.pinRetryAtKey), isNull);
+      },
+    );
   });
 }
 

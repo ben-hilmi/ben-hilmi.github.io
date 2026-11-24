@@ -25,4 +25,9 @@ abstract final class PresentationPreferences {
     await preferences.write(AppConstants.prefNoteAppearance, mode);
     noteAppearance.value = mode;
   }
+
+  static void reset() {
+    noteAppearance.value = 'framed';
+    themePreview.value = null;
+  }
 }

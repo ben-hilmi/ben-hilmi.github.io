@@ -85,6 +85,47 @@ void main() {
     expect(await prefs.read('memoria_last_backup_at'), isNotNull);
   });
 
+  testWidgets(
+    'yedekleme tamamlanınca kadans haberini gönderir, hata halinde göndermez',
+    (WidgetTester tester) async {
+      final InMemoryPreferencesStore prefs = InMemoryPreferencesStore();
+      final InMemoryBackupFileService files = InMemoryBackupFileService();
+      int completed = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: BackupActionsSection(
+              tokens: AppThemes.midnight,
+              strings: tr,
+              backup: backup,
+              language: 'tr',
+              repository: repository(),
+              prefs: prefs,
+              files: files,
+              onMessage: (_) {},
+              onCompleted: () => completed++,
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.byKey(const Key('backup_normal')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('backup_submit')));
+      await tester.pumpAndSettle();
+      expect(completed, 1);
+
+      await tester.tap(find.byKey(const Key('backup_encrypted')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('backup_password')), 'kisa');
+      await tester.enterText(find.byKey(const Key('backup_confirm')), 'kisa');
+      await tester.tap(find.byKey(const Key('backup_submit')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('backup_error')), findsOneWidget);
+      expect(completed, 1);
+    },
+  );
+
   testWidgets('şifreli yedek parola kuralını zorunlu kılar', (
     WidgetTester tester,
   ) async {

@@ -86,6 +86,7 @@ extension _SettingsSecurity on _SettingsScreenState {
           prefs: context.read<PreferencesStore>(),
           files: _backupFiles,
           onMessage: _showMessage,
+          onCompleted: widget.onCadenceAction,
         ),
         Divider(color: t.extras.cardHeaderBorder, height: 12),
         if (_moreOptions)
