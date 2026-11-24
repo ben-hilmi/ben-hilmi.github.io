@@ -441,7 +441,7 @@ Ayrıca `composer_bar.dart:153` kompakt eşiği `width <= 600` kullanırken `Mem
 - Kontrast scripti: `tool/contrast_audit.dart`, `tool/accent_contrast_audit.dart` (geçici; rapor sonrası kaldırıldı).
 - Font doğrulama testi: gerçek `Outfit-Variable.ttf` `FontLoader` ile yüklenip `TextPainter` genişliği ölçüldü; sonuçlar §3.6'da.
 - Kaynak taramaları: `lib/presentation/screens/` (6 dosya), `lib/presentation/modals/` (7 dosya), `lib/presentation/widgets/` (13 dosya) — tamamı satır satır.
-- Değişiklik yapılmadı; swipe/UI migration işleri commit edilmedenWorking tree'de duruyor.
+- Rapor ölçüm anındaki kod durumunu belgeler. P0/P1 güvenlik, erişilebilirlik ve kalite kapıları bulguları ayrı commit'lerle uygulandı; P2 görsel/tutararlık temizlikleri (5 renkli not menüsü, yerelleştirilmiş reklam kapatma, ölü tanımlar) sonrasında tamamlandı. Yayın operasyonu maddeleri bu raporun kapsamı dışındadır.
 
 ## Ek B — En kritik dosya/satır işaretleri
 
