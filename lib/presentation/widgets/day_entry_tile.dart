@@ -114,15 +114,15 @@ class _EntryTileState extends State<EntryTile> {
               : entry.color != null
               ? accent.withValues(alpha: 0.35)
               : tokens.entryBorder,
-          width: widget.isHighlighted ? 1.2 : 1,
+          width: widget.isHighlighted ? MemoriaGeometry.focusBorderWidth : 1,
         ),
         boxShadow: widget.isHighlighted
             ? <BoxShadow>[
                 BoxShadow(
                   color: tokens.highlight.withValues(alpha: 0.22),
-                  blurRadius: 14,
+                  blurRadius: MemoriaGeometry.shadowBlurLg,
                   spreadRadius: 4,
-                  offset: const Offset(0, 4),
+                  offset: const Offset(0, MemoriaGeometry.shadowOffsetLg),
                 ),
               ]
             : null,
@@ -256,7 +256,10 @@ class _EntryTileState extends State<EntryTile> {
                 shape: BoxShape.circle,
                 color: accent,
                 boxShadow: <BoxShadow>[
-                  BoxShadow(color: accent.withValues(alpha: .5), blurRadius: 8),
+                  BoxShadow(
+                    color: accent.withValues(alpha: .5),
+                    blurRadius: MemoriaGeometry.shadowBlurXs,
+                  ),
                 ],
               ),
             ),
@@ -342,8 +345,8 @@ class _EntryImage extends StatelessWidget {
           boxShadow: <BoxShadow>[
             BoxShadow(
               color: tokens.cardElevation(false).withValues(alpha: 0.55),
-              blurRadius: 14,
-              offset: const Offset(0, 4),
+              blurRadius: MemoriaGeometry.shadowBlurLg,
+              offset: const Offset(0, MemoriaGeometry.shadowOffsetLg),
             ),
           ],
         ),

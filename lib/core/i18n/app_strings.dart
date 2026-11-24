@@ -75,6 +75,22 @@ class AppStrings {
   String get copySuccess => _v('copySuccess');
   String get edit => _v('edit');
   String get cardColor => _v('cardColor');
+  String get colorYellow => _v('colorYellow');
+  String get colorRed => _v('colorRed');
+  String get colorBlue => _v('colorBlue');
+  String get colorGreen => _v('colorGreen');
+  String get colorPurple => _v('colorPurple');
+
+  /// `EntryAccent.id` için yerelleştirilmiş renk adı.
+  String colorLabel(String id) => switch (id) {
+    'yellow' => colorYellow,
+    'red' => colorRed,
+    'blue' => colorBlue,
+    'green' => colorGreen,
+    'purple' => colorPurple,
+    _ => cardColor,
+  };
+
   String get deleteConfirm => _v('deleteConfirm');
   String get undo => _v('undo');
   String get moreMemories => _v('moreMemories');

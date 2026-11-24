@@ -117,7 +117,6 @@ void main() {
     expect(AppThemes.glass.appBgGradient, hasLength(3));
     expect(AppThemes.glass.appBgGradient!.first, const Color(0xFFEEE7DA));
     expect(AppThemes.glass.cardBlur, 16);
-    expect(AppThemes.glass.sendBgGradient!.last, const Color(0xFF805C2A));
   });
 
   test('gerçek Play Store SKU kimlikleri', () {

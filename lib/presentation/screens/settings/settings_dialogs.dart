@@ -148,7 +148,10 @@ class _SettingsPinPromptDialogState extends State<SettingsPinPromptDialog> {
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide(color: t.highlight, width: 1.2),
+              borderSide: BorderSide(
+                color: t.highlight,
+                width: MemoriaGeometry.focusBorderWidth,
+              ),
             ),
           ),
         ),

@@ -147,26 +147,11 @@ extension _CalendarChrome on _CalendarModalState {
           const SizedBox(width: 10),
           Expanded(child: Text(_s.goToDate, style: titleStyle)),
           if (!widget.embedded)
-            SizedBox(
-              width: MemoriaGeometry.modalCloseHit,
-              height: MemoriaGeometry.modalCloseHit,
-              child: Semantics(
-                button: true,
-                label: _s.close,
-                child: ExcludeSemantics(
-                  child: IconButton(
-                    key: const Key('calendar_close'),
-                    padding: EdgeInsets.zero,
-                    tooltip: _s.close,
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: Icon(
-                      Icons.close_rounded,
-                      size: 16,
-                      color: t.foreground,
-                    ),
-                  ),
-                ),
-              ),
+            MemoriaCloseButton(
+              buttonKey: const Key('calendar_close'),
+              label: _s.close,
+              onTap: () => Navigator.of(context).pop(),
+              color: t.foreground,
             ),
         ],
       ),

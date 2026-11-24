@@ -18,6 +18,7 @@ import '../../blocs/lock/lock_mode.dart';
 import '../../blocs/theme/theme_bloc.dart';
 import '../../blocs/theme/theme_event.dart';
 import '../../modals/app_dialog.dart';
+import '../../widgets/memoria_close_button.dart';
 
 part 'settings_appearance_controls.dart';
 part 'settings_purchase.dart';
@@ -89,20 +90,12 @@ class SettingsHeader extends StatelessWidget {
               ),
             ),
           ),
-          SizedBox(
-            width: MemoriaGeometry.modalCloseHit,
-            height: MemoriaGeometry.modalCloseHit,
-            child: IconButton(
-              key: const Key('settings_close'),
-              padding: EdgeInsets.zero,
-              tooltip: closeLabel,
-              onPressed: onClose,
-              icon: Icon(
-                Icons.close_rounded,
-                size: 20,
-                color: tokens.foreground,
-              ),
-            ),
+          MemoriaCloseButton(
+            buttonKey: const Key('settings_close'),
+            label: closeLabel,
+            onTap: onClose,
+            color: tokens.foreground,
+            iconSize: 20,
           ),
         ],
       ),

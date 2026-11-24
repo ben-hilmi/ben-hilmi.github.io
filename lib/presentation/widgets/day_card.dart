@@ -168,8 +168,15 @@ class DayCard extends StatelessWidget {
     return <BoxShadow>[
       BoxShadow(
         color: shade.withAlpha(focused ? 0x2B : 0x17),
-        blurRadius: focused ? 14 : 9,
-        offset: Offset(0, focused ? 4 : 3),
+        blurRadius: focused
+            ? MemoriaGeometry.shadowBlurLg
+            : MemoriaGeometry.shadowBlurMd,
+        offset: Offset(
+          0,
+          focused
+              ? MemoriaGeometry.shadowOffsetLg
+              : MemoriaGeometry.shadowOffsetMd,
+        ),
       ),
     ];
   }

@@ -113,6 +113,21 @@ abstract final class MemoriaGeometry {
   static const double reviewDialogMaxWidth = 360;
   static const double backupDialogMaxWidth = 380;
   static const double minimumTouchTarget = 44;
+
+  /// Gölge ve odak ölçeği: aynı derinlik her yerde aynı blur/offset çiftini
+  /// kullanır. Değerler mevcut v120 görünümünden birebir alınmıştır; yalnızca
+  /// tekrar eden sayısal literal'lar tek kaynağa bağlanır.
+  static const double shadowBlurXs = 8;
+  static const double shadowBlurSm = 6;
+  static const double shadowBlurMd = 9;
+  static const double shadowBlurLg = 14;
+  static const double shadowBlurDialog = 32;
+  static const double shadowOffsetSm = 2;
+  static const double shadowOffsetMd = 3;
+  static const double shadowOffsetLg = 4;
+  static const double shadowOffsetDialog = 12;
+  static const double focusBorderWidth = 1.2;
+
   static const double entryMenuWidth = 148;
   static const double entryMenuDot = 22;
   static const double entryMenuRowHeight = 44;

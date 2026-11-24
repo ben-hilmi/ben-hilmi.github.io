@@ -133,42 +133,6 @@ Future<T?> showMemoriaDialog<T>({
   );
 }
 
-/// Alt yüzey (bottom sheet) için aynı tema ve hareket kurallarını uygular.
-///
-/// İşlevsel akışı değiştirmez; yalnızca standart Material sheet'ini uygulama
-/// token'larına bağlar. `maxHeight` ekranın [MemoriaGeometry.sheetMaxHeightFraction]
-/// kadarıyla sınırlıdır ve klavye inset'i aşılmaz.
-Future<T?> showMemoriaBottomSheet<T>({
-  required BuildContext context,
-  required ThemeTokens tokens,
-  required WidgetBuilder builder,
-  String? semanticLabel,
-  bool isDismissible = true,
-  bool enableDrag = true,
-}) {
-  return showModalBottomSheet<T>(
-    context: context,
-    isDismissible: isDismissible,
-    enableDrag: enableDrag,
-    isScrollControlled: true,
-    backgroundColor: tokens.modalBg,
-    barrierColor: tokens.extras.modalOverlay,
-    constraints: BoxConstraints(
-      maxHeight:
-          MediaQuery.sizeOf(context).height *
-          MemoriaGeometry.sheetMaxHeightFraction,
-    ),
-    builder: (BuildContext context) => Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: Semantics(
-        container: true,
-        label: semanticLabel,
-        child: SafeArea(top: false, child: Builder(builder: builder)),
-      ),
-    ),
-  );
-}
-
 class _ModalEntrance extends StatelessWidget {
   const _ModalEntrance({required this.animation, required this.child});
 
@@ -214,8 +178,8 @@ class _MemoriaPanel extends StatelessWidget {
         boxShadow: <BoxShadow>[
           BoxShadow(
             color: extras.modalShadow,
-            blurRadius: 32,
-            offset: const Offset(0, 12),
+            blurRadius: MemoriaGeometry.shadowBlurDialog,
+            offset: const Offset(0, MemoriaGeometry.shadowOffsetDialog),
           ),
         ],
       ),

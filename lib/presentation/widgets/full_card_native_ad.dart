@@ -32,6 +32,7 @@ class FullCardNativeAd extends StatefulWidget {
     required this.tokens,
     required this.onGesture,
     this.closeLabel,
+    this.language = 'tr',
   });
 
   final FullCardAdFlowState flow;
@@ -39,9 +40,10 @@ class FullCardNativeAd extends StatefulWidget {
   final ThemeTokens tokens;
   final FullCardGestureCallback onGesture;
 
-  /// `null` ise `AppStrings` varsayılan dili (Türkçe) kullanılır; çağıran taraf
+  /// `null` ise [language] dilindeki "Kapat" kullanılır; çağıran taraf
   /// yerelleştirilmiş `style.dismissLabel` değerini geçmelidir.
   final String? closeLabel;
+  final String language;
 
   @override
   State<FullCardNativeAd> createState() => _FullCardNativeAdState();
@@ -217,7 +219,8 @@ class _FullCardNativeAdState extends State<FullCardNativeAd>
   Widget build(BuildContext context) {
     final ThemeTokens t = widget.tokens;
     final Size size = MediaQuery.sizeOf(context);
-    final String closeLabel = widget.closeLabel ?? AppStrings.tr.close;
+    final String closeLabel =
+        widget.closeLabel ?? AppStrings(widget.language).close;
     return Positioned.fill(
       child: Listener(
         behavior: HitTestBehavior.opaque,

@@ -206,8 +206,8 @@ class _ComposerBarState extends State<ComposerBar> {
         ? <BoxShadow>[
             BoxShadow(
               color: Colors.black.withValues(alpha: t.isDark ? .22 : .10),
-              offset: const Offset(0, 3),
-              blurRadius: 9,
+              offset: const Offset(0, MemoriaGeometry.shadowOffsetMd),
+              blurRadius: MemoriaGeometry.shadowBlurMd,
             ),
           ]
         : null;

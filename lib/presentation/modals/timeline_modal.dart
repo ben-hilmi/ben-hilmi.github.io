@@ -201,8 +201,8 @@ class TimelineModal extends StatelessWidget {
                 boxShadow: <BoxShadow>[
                   BoxShadow(
                     color: t.cardShadow,
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
+                    blurRadius: MemoriaGeometry.shadowBlurXs,
+                    offset: const Offset(0, MemoriaGeometry.shadowOffsetSm),
                   ),
                 ],
               ),
@@ -429,8 +429,8 @@ class TimelineModal extends StatelessWidget {
                     boxShadow: <BoxShadow>[
                       BoxShadow(
                         color: t.cardShadow,
-                        blurRadius: 6,
-                        offset: const Offset(0, 2),
+                        blurRadius: MemoriaGeometry.shadowBlurSm,
+                        offset: const Offset(0, MemoriaGeometry.shadowOffsetSm),
                       ),
                     ],
                   ),
@@ -555,8 +555,8 @@ class TimelineModal extends StatelessWidget {
                 boxShadow: <BoxShadow>[
                   BoxShadow(
                     color: t.cardShadow,
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
+                    blurRadius: MemoriaGeometry.shadowBlurXs,
+                    offset: const Offset(0, MemoriaGeometry.shadowOffsetSm),
                   ),
                 ],
               ),

@@ -554,7 +554,10 @@ class _PasswordFieldState extends State<_PasswordField> {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(_radiusSm),
-          borderSide: BorderSide(color: t.highlight, width: 1.2),
+          borderSide: BorderSide(
+            color: t.highlight,
+            width: MemoriaGeometry.focusBorderWidth,
+          ),
         ),
         suffixIcon: Semantics(
           button: true,

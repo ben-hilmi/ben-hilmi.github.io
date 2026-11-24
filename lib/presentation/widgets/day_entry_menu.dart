@@ -15,7 +15,7 @@ import '../../data/models/journal_entry.dart';
 /// Vite `DayEntryMenu.jsx` karşılığı: not kartının sağ üstündeki "..." menüsü.
 ///
 /// - Genişlik [MemoriaGeometry.entryMenuWidth]
-/// - Renk seçenekleri: `default`, sarı ve kırmızı (v120)
+/// - Renk seçenekleri: `default` + `EntryAccent.all` (kartla aynı 5 kimlik)
 /// - Düzenle / Kopyala / Sil satırları
 /// - Dışına dokunma veya kapat düğmesi menüyü kapatır
 void showDayEntryMenu({
@@ -36,7 +36,7 @@ void showDayEntryMenu({
   final double screenH = mq.size.height;
 
   const double menuWidth = MemoriaGeometry.entryMenuWidth;
-  const double estimatedHeight = MemoriaGeometry.entryMenuRowHeight * 6 + 24;
+  const double estimatedHeight = MemoriaGeometry.entryMenuRowHeight * 7 + 24;
   final double maxRight = screenW > menuWidth + 28 ? screenW - menuWidth : 14;
   final double right = (screenW - buttonRect.right).clamp(14, maxRight);
   final bool openUpward =
@@ -323,6 +323,8 @@ class _EntryMenuPanel extends StatelessWidget {
         ),
       ),
       // 3'erli iki satır: her renk 44×44 dokunma hücresine sahip olur.
+      // `rail` tonu kart başlığındaki kimlikle birebir aynıdır; `surface`
+      // yalnızca dolgu rengi olarak kullanılır (bkz. EntryAccent.background).
       child: Wrap(
         alignment: WrapAlignment.spaceAround,
         runAlignment: WrapAlignment.center,
@@ -334,15 +336,12 @@ class _EntryMenuPanel extends StatelessWidget {
             label: strings.cardColor,
             onTap: () => onColorSelected(null),
           ),
-          for (final EntryAccent accent in <EntryAccent>[
-            EntryAccent.yellow,
-            EntryAccent.red,
-          ])
+          for (final EntryAccent accent in EntryAccent.all)
             _colorDot(
               key: Key('entry_color_${accent.id}'),
-              color: accent.surface,
+              color: accent.rail,
               active: current == accent.id,
-              label: accent.label,
+              label: strings.colorLabel(accent.id),
               onTap: () => onColorSelected(accent.id),
             ),
         ],

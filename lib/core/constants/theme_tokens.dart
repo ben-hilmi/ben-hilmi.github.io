@@ -46,10 +46,8 @@ class ThemeTokens {
     required this.cardBlur,
     required this.modalBlur,
     this.appBgGradient,
-    this.sendBgGradient,
     required this.phoneBg,
     required this.phoneBorder,
-    this.phoneBlur = 0,
     this.caret,
     this.navigationIcon,
   });
@@ -77,7 +75,6 @@ class ThemeTokens {
   final Color inputFocusBg;
   final Color inputFocusBorder;
   final Color sendBg;
-  final List<Color>? sendBgGradient;
   final Color modalBg;
   final double modalBlur;
   final Color highlight;
@@ -91,7 +88,6 @@ class ThemeTokens {
   final Color? navigationIcon;
   final Color phoneBg;
   final Color phoneBorder;
-  final double phoneBlur;
   final bool isDark;
 
   bool get hasGradient => appBgGradient != null && appBgGradient!.isNotEmpty;
@@ -155,6 +151,9 @@ class ThemeTokens {
     );
     final Color onAccent = id == 'blossom' ? Colors.white : accentFill.color;
     final Color filledBg = id == 'blossom' ? sendBg : accentFill.start;
+    // `fromSeed` yalnızca M3 bileşenlerinin (switch, slider, snackbar) ton
+    // ailesini üretir; görsel kimlik yukarıdaki token'lardan gelir. Kaldırılırsa
+    // Material bileşenleri temanın v120 paleti dışına çıkar; bu yüzden korunur.
     final ColorScheme scheme =
         ColorScheme.fromSeed(
           seedColor: highlight,
@@ -576,7 +575,6 @@ abstract final class AppThemes {
     inputFocusBg: const Color(0xFF304B39),
     inputFocusBorder: _rgba(_sageAccent, .55),
     sendBg: const Color(0xFF6E8C6A),
-    sendBgGradient: const <Color>[Color(0xFF6E8C6A), Color(0xFF4E6A52)],
     modalBg: const Color(0xFF22342B),
     navigationIcon: const Color(0xFFCCDCD0),
     modalBlur: 30,
@@ -617,7 +615,6 @@ abstract final class AppThemes {
     inputFocusBg: const Color(0xFFFFFFFF),
     inputFocusBorder: _rgba(_lightAccent, .46),
     sendBg: const Color(_lightAccent),
-    sendBgGradient: const <Color>[Color(_lightAccent), Color(0xFF513783)],
     modalBg: const Color(0xFFFCFBFE),
     navigationIcon: const Color(0xFF544B65),
     modalBlur: 30,
@@ -656,7 +653,6 @@ abstract final class AppThemes {
     inputFocusBg: const Color(0xFF484058),
     inputFocusBorder: _rgba(_dimAccent, .5),
     sendBg: const Color(_dimAccent),
-    sendBgGradient: const <Color>[Color(_dimAccent), Color(0xFF9B72D3)],
     modalBg: const Color(0xFF30283D),
     navigationIcon: const Color(0xFFDBD0E5),
     modalBlur: 30,
@@ -697,7 +693,6 @@ abstract final class AppThemes {
     inputFocusBg: const Color(0xFF3B3C44),
     inputFocusBorder: _rgba(_midnightAccent, .55),
     sendBg: const Color(_midnightAccent),
-    sendBgGradient: const <Color>[Color(_midnightAccent), Color(0xFFB87824)],
     modalBg: const Color(0xFF25262E),
     navigationIcon: const Color(0xFFD2CFDA),
     modalBlur: 30,
@@ -742,7 +737,6 @@ abstract final class AppThemes {
     inputFocusBg: const Color(0xFFFFFDF7),
     inputFocusBorder: _rgba(_glassEdge, .34),
     sendBg: const Color(_glassEdge),
-    sendBgGradient: const <Color>[Color(_glassEdge), Color(0xFF805C2A)],
     modalBg: const Color(0xFFFAF5EA),
     navigationIcon: const Color(0xFF6A553A),
     modalBlur: 32,
@@ -756,7 +750,6 @@ abstract final class AppThemes {
     caret: _rgba(0x272118, .95),
     phoneBg: _rgba(0xFAF6EC, .56),
     phoneBorder: _rgba(0xFFFCF2, .95),
-    phoneBlur: 20,
     isDark: false,
   );
 
@@ -786,7 +779,6 @@ abstract final class AppThemes {
     inputFocusBg: const Color(0xFFFFF0F8),
     inputFocusBorder: const Color(0xFFA32A60),
     sendBg: const Color(0xFFB82B67),
-    sendBgGradient: const <Color>[Color(0xFFB82B67), Color(0xFFA32A60)],
     modalBg: const Color(0xFFFCE6F0),
     navigationIcon: const Color(0xFFA32A60),
     modalBlur: 30,

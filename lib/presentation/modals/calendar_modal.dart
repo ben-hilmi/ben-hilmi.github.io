@@ -11,6 +11,7 @@ import '../../core/utils/date_utils.dart';
 import '../../core/utils/memoria_feedback.dart';
 import '../../core/utils/motion.dart';
 import '../../data/models/journal_entry.dart';
+import '../widgets/memoria_close_button.dart';
 
 part 'calendar/calendar_chrome.dart';
 part 'calendar/calendar_grid.dart';

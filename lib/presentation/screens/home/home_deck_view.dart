@@ -286,6 +286,7 @@ extension _HomeDeckView on _HomeDeckState {
                                           onGesture: _fullCardAd.onGesture,
                                           closeLabel:
                                               _currentAdStyle?.dismissLabel,
+                                          language: _language,
                                         ),
                                       // Vite `MorphFab`: mutlak konumlu; akışta
                                       // 48px'lik bir satır bırakmaz.
