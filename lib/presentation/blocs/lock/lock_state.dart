@@ -1,6 +1,6 @@
 import 'lock_mode.dart';
 
-enum LockStatus { unknown, unlocked, locked }
+enum LockStatus { unknown, unlocked, locked, initFailed }
 
 class LockState {
   const LockState({
@@ -16,6 +16,10 @@ class LockState {
   final String? error;
   final Duration? remainingLockout;
   final bool biometricsAvailable;
+
+  /// Başlatmanın sonuçlandığını gösterir. `initFailed` da sonuçtur; rehber
+  /// beklerken `unknown` dışındaki durumlarda sonsuza dek beklenmez.
+  bool get isSettled => status != LockStatus.unknown;
 
   LockState copyWith({
     LockStatus? status,

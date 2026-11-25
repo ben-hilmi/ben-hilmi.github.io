@@ -19,6 +19,7 @@ import 'package:memoria_flutter/presentation/modals/backup_modal.dart';
 import 'package:memoria_flutter/presentation/screens/home_deck.dart';
 import 'package:memoria_flutter/presentation/screens/settings_screen.dart';
 import 'package:memoria_flutter/presentation/utils/deck_card_motion.dart';
+import 'package:memoria_flutter/presentation/utils/home_deck_layout.dart';
 
 import '../helpers/faz3_app.dart';
 import '../helpers/in_memory_day_store.dart';
@@ -375,7 +376,11 @@ void main() {
     final Finder composer = find.byKey(const Key('deck_composer_dock'));
     final Rect restingPaper = tester.getRect(paper);
     final Rect restingComposer = tester.getRect(composer);
-    for (final Offset delta in [const Offset(-130, 0), const Offset(0, -36)]) {
+    for (final Offset delta in const <Offset>[
+      Offset(-130, 0),
+      Offset(0, -36),
+      Offset(0, 36),
+    ]) {
       expect(settings.hitTestable(), findsOneWidget);
       expect(menu.hitTestable(), findsOneWidget);
       final pointer = await tester.startGesture(tester.getCenter(stage));
@@ -391,17 +396,22 @@ void main() {
       final Rect safeArea = tester.getRect(
         find.byKey(const Key('deck_top_safe_area')),
       );
+      final double cardExtension = HomeDeckLayout.ghostYearCardExtension(
+        bandHeight: GhostYear.bandHeight(tester.element(stage)),
+        fontSize: GhostYear.scaledFontSize(tester.element(stage)),
+      );
       expect(stageBounds.top + clip.top, safeArea.bottom);
       if (horizontal) {
-        expect(clip.bottom, stageBounds.height);
+        // Yatay kaydırmada alt bant yalnızca büyüyen kart kenarını kapsar.
+        expect(clip.bottom, stageBounds.height + cardExtension);
       } else {
         expect(stageBounds.top + clip.bottom, restingComposer.top);
       }
       expect(tester.getRect(paper), restingPaper);
       expect(tester.getRect(composer), restingComposer);
-      for (final String key in ['deck_prev_year', 'deck_next_year']) {
-        expect(opacity(key), horizontal ? 0 : 1);
-      }
+      // Yatay: iki yıl gizli. Dikey: yalnızca karşı yıl gizli (§9.4).
+      expect(opacity('deck_prev_year'), horizontal || delta.dy < 0 ? 0 : 1);
+      expect(opacity('deck_next_year'), horizontal || delta.dy > 0 ? 0 : 1);
       for (final String key in [
         'deck_ghost_previous_day',
         'deck_ghost_next_day',
@@ -411,10 +421,12 @@ void main() {
       expect(settings.hitTestable(), findsNothing);
       expect(menu.hitTestable(), findsNothing);
       expect(todayButton.hitTestable(), findsNothing);
-      expect(
-        tester.getCenter(nextYear).dy,
-        closeTo(yearAtRest + delta.dy * .06, .1),
-      );
+      // `YearParallax` yalnızca hedef yılı izler; aşağı kaydırmada gelecek
+      // yıl sabit kalır (§9.4).
+      final double expectedYearDy = horizontal || delta.dy > 0
+          ? yearAtRest
+          : yearAtRest + delta.dy * .06;
+      expect(tester.getCenter(nextYear).dy, closeTo(expectedYearDy, .1));
 
       await pointer.up();
       // Yayı oturması ve hayalet odometresi ayrı pompalarla tamamlanır.

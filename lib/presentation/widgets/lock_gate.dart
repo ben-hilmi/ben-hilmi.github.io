@@ -8,6 +8,7 @@ import '../blocs/lock/lock_event.dart';
 import '../blocs/lock/lock_state.dart' as lock;
 import '../blocs/lock/lock_mode.dart';
 import '../blocs/theme/theme_bloc.dart';
+import 'lock_gate_status.dart';
 import 'lock_screen.dart';
 
 /// Arka plan / kilit durumunu izler; kilitliyse PIN ekranını gösterir.
@@ -67,11 +68,36 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     return BlocBuilder<LockBloc, lock.LockState>(
       builder: (BuildContext context, lock.LockState state) {
-        // Başlatma tamamlanmadan (unknown) özel içeriği asla gösterme.
-        final bool locked =
+        // Başlatma tamamlanmadan özel içeriği asla gösterme; ancak kesin
+        // bir kilit modu yokken PIN de isteme.
+        final bool pinRequired =
             state.status == lock.LockStatus.locked ||
-            state.status == lock.LockStatus.unknown;
-        final bool hidden = locked || (_obscured && state.mode != LockMode.off);
+            (state.status == lock.LockStatus.unlocked &&
+                _obscured &&
+                state.mode != LockMode.off);
+        final Widget? overlay = switch (state.status) {
+          lock.LockStatus.initFailed => LockGateStatus.failed(
+            key: const ValueKey<String>('lock_gate_init_failed'),
+            tokens: context.watch<ThemeBloc>().state.tokens,
+            language: widget.language,
+            error: state.error,
+            onRetry: () => context.read<LockBloc>().add(const LockAppStarted()),
+          ),
+          lock.LockStatus.unknown => LockGateStatus.checking(
+            key: const ValueKey<String>('lock_gate_checking'),
+            tokens: context.watch<ThemeBloc>().state.tokens,
+            language: widget.language,
+          ),
+          _ =>
+            pinRequired
+                ? LockScreen(
+                    key: const ValueKey<String>('lock_gate_locked'),
+                    tokens: context.watch<ThemeBloc>().state.tokens,
+                    language: widget.language,
+                  )
+                : null,
+        };
+        final bool hidden = overlay != null;
         return Stack(
           fit: StackFit.expand,
           children: <Widget>[
@@ -82,14 +108,7 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
                 child: TickerMode(enabled: !hidden, child: widget.child),
               ),
             ),
-            if (hidden)
-              Positioned.fill(
-                child: LockScreen(
-                  key: const ValueKey<String>('lock_gate_locked'),
-                  tokens: context.watch<ThemeBloc>().state.tokens,
-                  language: widget.language,
-                ),
-              ),
+            if (overlay != null) Positioned.fill(child: overlay),
           ],
         );
       },

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
@@ -294,8 +295,8 @@ class _MorphFabState extends State<MorphFab>
 /// - komşu gün farklı aydaysa etiket hafta günü yerine ay kısaltmasıdır
 ///   (`DateLabels.monthAbbrev`)
 /// - anı göstergesi takvim `_countIndicator` diliyle (nokta / iki nokta / ✦)
-/// - sürükleme `highlight`'ı (0..1) sayıyı `t.highlight` tonuna kaydırır ve
-///   hafif bir glow verir
+/// - pasif rakam hafif blur ile çizilir; sürükleme `highlight`'ı (0..1)
+///   blur'u kapatıp sayıyı `t.highlight` tonuna kaydırır ve glow verir
 class GhostDayIndicator extends StatefulWidget {
   const GhostDayIndicator({
     super.key,
@@ -432,24 +433,33 @@ class _GhostDayIndicatorState extends State<GhostDayIndicator>
                 emphasis * MemoriaGeometry.ghostDragTint,
               ) ??
               base;
-    return Text(
-      date.day.toString(),
-      maxLines: 1,
-      style: TextStyle(
-        color: color,
-        fontSize: widget.compact ? 13 : 34,
-        fontWeight: widget.compact ? FontWeight.w600 : FontWeight.w300,
-        height: 1,
-        fontFamily: 'Outfit',
-        fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
-        shadows: emphasis <= 0
-            ? null
-            : <Shadow>[
-                Shadow(
-                  color: t.highlight.withValues(alpha: .45 * emphasis),
-                  blurRadius: MemoriaGeometry.ghostDragGlow * emphasis,
-                ),
-              ],
+    // Pasif rakam hafif focus-dışıdır; sürükleme ilerlemesi arttıkça aynı
+    // `highlight` eğrisi blur'u kapatır. `reduceMotion` altında net kalır.
+    final double blur = reduceMotion(context)
+        ? 0
+        : MemoriaGeometry.ghostPassiveBlur * (1 - emphasis);
+    return ImageFiltered(
+      enabled: blur > .1,
+      imageFilter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
+      child: Text(
+        date.day.toString(),
+        maxLines: 1,
+        style: TextStyle(
+          color: color,
+          fontSize: widget.compact ? 13 : 34,
+          fontWeight: widget.compact ? FontWeight.w600 : FontWeight.w300,
+          height: 1,
+          fontFamily: 'Outfit',
+          fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+          shadows: emphasis <= 0
+              ? null
+              : <Shadow>[
+                  Shadow(
+                    color: t.highlight.withValues(alpha: .45 * emphasis),
+                    blurRadius: MemoriaGeometry.ghostDragGlow * emphasis,
+                  ),
+                ],
+        ),
       ),
     );
   }

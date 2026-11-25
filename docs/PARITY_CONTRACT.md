@@ -217,6 +217,23 @@ Değişenler:
   imzasıyla ilerleme oranını (0..1) hayalet sayısına taşır; sayı
   `Color.lerp(ghostNum, t.highlight, ·ghostDragTint)` ile tonlanır ve
   `ghostDragGlow` (12 px) glow kazanır. Ölçek/konum/fade davranışı değişmez.
+- Pasif hayalet gün rakamı `ghostPassiveBlur` (1.3 px) focus-dışı çizilir;
+  aynı `highlight` 0→1 ilerlemesi blur'u 0'a indirir ve sayı netleşir.
+  `reduceMotion` altında blur hiç uygulanmaz; opaklık, kenar fade maskesi,
+  ölçek/konum ve `IgnorePointer` davranışı değişmez.
+- Hayalet yıl bantları gerçek sürüklemeye bağlı küçük bir tarih caption'ı
+  gösterir: üst bant `dy > 0`, alt bant `dy < 0` yönünde tepki verir;
+  caption `ghostYearCaptionStart` (12 px) ile `ghostYearCaptionFull`
+  (36 px) arasında fade-in yapar ve **büyümeden önce** görünür. Alt bantta
+  caption yılın üstünde, üst bantta yılın altındadır. Metin
+  `HomeDeckLayout.yearDateLabel` çıktısıdır (ör. `25 Kasım`), 8 px ile çizilir.
+  Yıl + caption birlikte, yan hayalet günlerle aynı dilde
+  `ghostYearGrowthStart` (24 px) → `ghostYearGrowthFull` (72 px) aralığında
+  `ghostYearDragScale` (.25) kadar büyür; pasif yıl yazı boyutu
+  `ghostYearFontSize` (15 px) ile daha sakin okunur. Nudge
+  `revealDateLabel` crossfade'i korunur ve aktifken caption bastırılır.
+  `GhostYear.bandHeight` 22 px, hit alanı 44 dp ve `ghost_year_band` /
+  `ghost_year_hit_area` key'leri değişmez.
 - Anı göstergesi takvim `_countIndicator` diliyle çizilir: 1 nokta, 2
   nokta, ≥4 `✦` (`deck_ghost_memory` key'i).
 - Kompakt mod (`gutter < 40`) artık yalnız sayı yerine sayı + küçük etiket
@@ -237,7 +254,98 @@ Test notu: `home_deck_test.dart` "kaydırmada çapraz göstergeler" testi,
 odometre animasyonunun 180 ms'lik kontrol geri dönüş sayacını erken
 ateşlemesi nedeniyle ayrı pompalara alındı (`pump()` + `pump(400ms)` +
 100/100 + `pumpAndSettle`). Premium kapsam `test/widget/ghost_premium_test.dart`
-ile (6 test) ve `date_labels_test.dart` `monthAbbrev` testi ile doğrulanır.
+ile (13 test), `test/unit/ghost_year_caption_test.dart` ve
+`date_labels_test.dart` `monthAbbrev` testi ile doğrulanır.
+
+### 9.2 Açılış kilit kapısı — 25.11.2026
+
+Açılışta PIN ekranı yalnızca **kesinleşmiş** bir kilit modu varsa çizilir:
+
+- `LockBloc` hâlâ `unknown` iken `LockGate` özel içeriği gizler ama PIN
+  tuş takımı veya doğrulama yazısı göstermez; yalnızca uygulama arka planı
+  renginde sessiz `lock_gate_checking` ekranı çizilir. `LockStrings.lockChecking`
+  bu kapıda kullanılmaz.
+- `initialize()` / `hasPin()` / `remainingLockout()` hata verirse durum
+  `LockStatus.initFailed` olur; `lock_gate_init_failed` ekranı hata mesajı ve
+  `lock_gate_retry` düğmesiyle gösterilir. İçerik yine gizli kalır; hata
+  durumunda asla PIN istenmez.
+- Retry, `LockAppStarted` olayını yeniden gönderir; başarılı olursa `mode`
+  `off` ise içerik açılır, `pin`/`device` ise mevcut kilit ekranı devreye girer.
+- `LockAppResumed` sırasındaki bir okuma hatası da aynı `initFailed` kapısına
+  yönlendirilir; mod `off` iken arka plandan dönüşte yanlışlıkla PIN ekranı
+  açılmaz.
+- Yanlış PIN ve biyometri hataları kilit ekranı üzerinde kalır; `error` alanı
+  tek başına PIN ekranını seçmek için kullanılmaz.
+
+Değişmeyenler: `LockMode` değerleri (`off`/`device`/`pin`), eski kurulumda
+mod yoksa PIN hash’inin `pin` modu sayılması, `memoria_lock_mode` /
+`diary_pin_hash` anahtarları, `LockGate` lifecycle gizleme davranışı ve
+`lock_gate_locked` key’i.
+
+Test notu: `test/unit/lock_bloc_test.dart` initFailed/retry ve resume hata
+dallarını, `test/widget/lock_gate_test.dart` nötr doğrulama, retry ve gerçek
+pin modu ekranını doğrular.
+
+### 9.3 Hayalet yıl boşluğunun karta aktarılması — 25.11.2026
+
+Pasif hayalet yıl fontu 18 px'ten 15 px'e indirilince bant içinde oluşan
+dikey pay kartın görsel kenarlarına aktarılır:
+
+- `GhostYear.scaledFontSize(context)` bant yüksekliğiyle aynı ölçeklenmiş
+  fontu üretir. `HomeDeckLayout.ghostYearCardExtension` =
+  `((bandHeight - scaledFontSize) / 2 + headerShift) × ratio` değerini
+  döndürür (negatifse 0). `ghostYearHeaderShift` 3 px ve `slack / 2` ile
+  sınırlıdır; `ghostYearCardExtensionRatio` 1,5'tir (mevcut payın yarısı
+  kadar daha büyütme). Sonuç bant yüksekliğiyle sınırlıdır.
+- `GhostYear` rakamı üst bantta 3 px **yukarı**, alt bantta 3 px **aşağı**
+  kaydırır (`transformHitTests: false`). Kazanılan iç boşluk aynı ölçüde kart
+  uzantısına eklenir: üst bandın alt kenarı kartın üstünü, alt bandın üst
+  kenarı kartın altını büyütür. Kart yüksekliği
+  `stageHeight + 2 × extension` olur ve `Stack` içinde merkezde tutulur.
+- Kırpma penceresi üstte bant yüksekliğini, altta ise kart uzantısını (dikey
+  kaydırmada bant yüksekliğini) kapsar. Böylece büyüyen kenarlar kırpılmaz;
+  yıl overlay'i `Stack` sırası gereği kartın üzerinde kalır.
+- Pay her zaman bant/rakam oranına bağlıdır: normal ölçekte kenar başına
+  `(3,5 + 3) × 1,5 = 9,75 px`, büyük `textScaler` ile bant `font + 4`
+  olduğunda kayma `2 px`'e kırpılır ve `(2 + 2) × 1,5 = 6 px` uzama olur.
+  Kart kenarı yılın altına/üstüne yaklaşır; yıl overlay'i `Stack` sırası
+  gereği kartın üzerinde kalır. 44 dp hit alanı bant merkezinde ve 22 px
+  görsel bant sabit kalır.
+
+Değişmeyenler: `GhostYear.bandHeight` (22 px taban), `ghost_year_band` /
+`ghost_year_hit_area` / `deck_prev_year` / `deck_next_year` key'leri, 44 dp
+dokunma hedefi, yatay `edge`/`ghostWidth` matematiği, opaklıklar, nudge
+pencereleri ve `reduceMotion` kapıları. Bu statik geometri olduğu için ek
+animasyon veya `reduceMotion` dalı yoktur.
+
+Test notu: saf matematik `test/unit/home_deck_layout_test.dart` ile, kart
+yüksekliği ve kırpma penceresi `test/widget/ghost_premium_test.dart` /
+`test/widget/home_deck_test.dart` ile doğrulanır.
+
+### 9.4 Dikey kaydırmada karşı yılın gizlenmesi — 25.11.2026
+
+Kart yukarı kayarken (`drag.dy < 0`) üst banttaki **geçmiş yıl**, aşağı
+kayarken (`drag.dy > 0`) alt banttaki **gelecek yıl** kaybolur; hedef yıl
+görünür kalır ve caption/büyüme davranışı değişmez.
+
+- `HomeDeckLayout.hidesGhostYear(drag, past: ...)` saf yön hesabıdır.
+  `ghostYearHideThreshold` (2 px) ve altındaki mikro hareketler gizleme yapmaz;
+  yatay kaydırmada (`dx != 0`) zaten `_deckSwipeAxis.horizontal` kapısı iki
+  yılı da gizler.
+- `_swipeIndicator` yatay kaydırmada her iki yılı gizlemeye devam eder; dikey
+  kaydırmada yalnızca karşı yılı `Opacity(0)` + `IgnorePointer` ile gizler.
+  Bantlar `Column` / `Positioned` içinde yer kapladığı için düzen kayması olmaz.
+- Sürükleme iptal edilip `_deckDrag` sıfırlandığında veya sayfa değişip
+  `_restoreDeckControls()` çalıştığında iki yıl geri gelir.
+
+Değişmeyenler: yatay kaydırmada iki yılın birlikte gizlenmesi, yan gün
+göstergelerinin dikey kaydırmada gizlenmesi, bant yüksekliği (22 px), 44 dp
+hit alanı, yıl key'leri, opaklıklar, nudge pencereleri ve `reduceMotion`
+davranışı. Gizleme mevcut `Opacity` katmanında yapılır; yeni animasyon yoktur.
+
+Test notu: yön matematiği `test/unit/home_deck_layout_test.dart` ile, sürükleme
+sırasındaki görünürlük `test/widget/home_deck_test.dart` ve
+`test/widget/ghost_premium_test.dart` ile doğrulanır.
 
 ## 10. Mimari kapılar
 

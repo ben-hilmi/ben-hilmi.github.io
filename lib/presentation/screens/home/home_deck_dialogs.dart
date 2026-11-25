@@ -158,9 +158,9 @@ extension _HomeDeckDialogs on _HomeDeckState {
       if (!mounted) return;
       final LockBloc lockBloc = context.read<LockBloc>();
       lock.LockStatus status = lockBloc.state.status;
-      if (status == lock.LockStatus.unknown) {
+      if (!lockBloc.state.isSettled) {
         status = (await lockBloc.stream.firstWhere(
-          (lock.LockState s) => s.status != lock.LockStatus.unknown,
+          (lock.LockState s) => s.isSettled,
         )).status;
       }
       // Vite `AppStandaloneModals.jsx:42` — rehber yalnızca `!isLocked` iken

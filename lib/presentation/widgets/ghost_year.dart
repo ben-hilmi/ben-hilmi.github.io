@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/constants/memoria_geometry.dart';
 import '../../core/utils/motion.dart';
+import '../utils/home_deck_layout.dart';
 import '../../domain/services/swipe_nudge.dart';
 
 /// Yıl önizlemesi ve dikey geçiş için hayalet yıl göstergesi.
@@ -13,7 +14,9 @@ import '../../domain/services/swipe_nudge.dart';
 /// Premium katman (25.11.2026, `docs/PARITY_CONTRACT.md` §9.1): yıl değişince
 /// etiket odometre gibi yuvarlanır (`reduceMotion` altında anında değişir),
 /// rakamlar tabular figures ile sabit genişlikte kalır ve `rollLag` ile
-/// üst/alt bant arasında hafif bir stagger oluşur.
+/// üst/alt bant arasında hafif bir stagger oluşur. Gerçek sürüklemede küçük
+/// bir tarih caption'ı önce görünür, ardından yıl + caption birlikte hafifçe
+/// büyür (§9.1). Alt bantta caption yılın üstünde, üst bantta altındadır.
 class GhostYear extends StatefulWidget {
   const GhostYear({
     super.key,
@@ -26,11 +29,11 @@ class GhostYear extends StatefulWidget {
     this.revealDateLabel,
     this.revealPast = false,
     this.revealColor,
+    this.dragMotion,
     this.rollLag = 0,
   });
 
   static const double _bandHeight = 22;
-  static const double _fontSize = 18;
 
   final int year;
   final String yearSuffix;
@@ -42,13 +45,41 @@ class GhostYear extends StatefulWidget {
   final bool revealPast;
   final Color? revealColor;
 
+  /// Gerçek sürükleme; yön/miktar caption'ı açar (nudge progress'inden ayrı).
+  final ValueListenable<Offset>? dragMotion;
+
   /// Stagger (0..1): bu bant yuvarlanmaya animasyonun kaçta başlasın.
   final double rollLag;
 
-  static double bandHeight(BuildContext context) => math.max(
-    _bandHeight,
-    MediaQuery.textScalerOf(context).scale(_fontSize) + 4,
-  );
+  /// `TextScaler` uygulanmış pasif yıl fontu. Bant yüksekliği ve karta
+  /// aktarılan boşluk (§9.3) aynı ölçekten türetilir.
+  static double scaledFontSize(BuildContext context) =>
+      MediaQuery.textScalerOf(context).scale(MemoriaGeometry.ghostYearFontSize);
+
+  static double bandHeight(BuildContext context) =>
+      math.max(_bandHeight, scaledFontSize(context) + 4);
+
+  /// Dikey sürüklemenin yön/mesafesini caption opaklık girdisine (0..1)
+  /// çevirir. Üst bant [`past`] için `dy > 0`, alt bant için `dy < 0` doğrudur.
+  static double captionProgress(Offset drag, {required bool past}) {
+    final double directed = past ? drag.dy : -drag.dy;
+    return ((directed - MemoriaGeometry.ghostYearCaptionStart) /
+            (MemoriaGeometry.ghostYearCaptionFull -
+                MemoriaGeometry.ghostYearCaptionStart))
+        .clamp(0.0, 1.0);
+  }
+
+  /// Aynı yön/mesafeyi büyüme girdisine (0..1) çevirir.
+  ///
+  /// `ghostYearGrowthStart` caption eşiğinden büyük olduğu için caption önce
+  /// görünür, büyüme sonra başlar.
+  static double growthProgress(Offset drag, {required bool past}) {
+    final double directed = past ? drag.dy : -drag.dy;
+    return ((directed - MemoriaGeometry.ghostYearGrowthStart) /
+            (MemoriaGeometry.ghostYearGrowthFull -
+                MemoriaGeometry.ghostYearGrowthStart))
+        .clamp(0.0, 1.0);
+  }
 
   @override
   State<GhostYear> createState() => _GhostYearState();
@@ -103,7 +134,7 @@ class _GhostYearState extends State<GhostYear>
     textAlign: TextAlign.center,
     style: TextStyle(
       color: widget.color,
-      fontSize: GhostYear._fontSize,
+      fontSize: MemoriaGeometry.ghostYearFontSize,
       height: 1,
       fontWeight: FontWeight.w600,
       letterSpacing: 1,
@@ -147,6 +178,100 @@ class _GhostYearState extends State<GhostYear>
     );
   }
 
+  /// Gerçek sürüklemede tarih caption'ı ve hafif büyüme uygular.
+  ///
+  /// Caption `ghostYearCaptionStart`..`Full` arasında fade-in yapar; büyüme
+  /// daha geç başlar (`ghostYearGrowthStart`..`Full`), böylece caption önce
+  /// görünür. Alt bantta caption yılın üstünde, üst bantta yılın altındadır;
+  /// iki öğe birlikte ölçeklenir. Nudge crossfade'i aktifken ikisi de
+  /// bastırılır; `reduceMotion` altında büyüme yapılmaz, caption eşik
+  /// geçildiğinde anında görünür. Bant yüksekliği ve hit alanı değişmez.
+  Widget _withCaption(BuildContext context, Widget child) {
+    final ValueListenable<Offset>? drag = widget.dragMotion;
+    final String? date = widget.revealDateLabel;
+    if (drag == null || date == null) return child;
+
+    final bool reduced = reduceMotion(context);
+    final double size =
+        MemoriaGeometry.ghostYearCaptionSize *
+        MediaQuery.textScalerOf(context).scale(1);
+
+    Widget compose(Offset offset) {
+      final bool past = widget.revealPast;
+      final double caption = GhostYear.captionProgress(offset, past: past);
+      final double growth = reduced
+          ? 0
+          : GhostYear.growthProgress(offset, past: past);
+      if (caption <= 0 && growth <= 0) return child;
+
+      final Widget body;
+      if (caption <= 0) {
+        body = child;
+      } else {
+        final Widget captionText = Opacity(
+          opacity: reduced ? 1 : Curves.easeOut.transform(caption),
+          child: Text(
+            date,
+            key: Key(
+              past ? 'ghost_year_past_caption' : 'ghost_year_future_caption',
+            ),
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: widget.revealColor ?? widget.color,
+              fontSize: size,
+              height: 1,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        );
+        body = Stack(
+          alignment: Alignment.center,
+          clipBehavior: Clip.none,
+          children: <Widget>[
+            // Caption üstteyse yıl aşağı, alttaysa yukarı kaydırılır;
+            // böylece iki satır çakışmadan birlikte ölçeklenir.
+            Transform.translate(
+              offset: Offset(0, past ? -size : size),
+              child: child,
+            ),
+            if (past)
+              Positioned(left: 0, right: 0, bottom: 0, child: captionText)
+            else
+              Positioned(left: 0, right: 0, top: 0, child: captionText),
+          ],
+        );
+      }
+
+      if (growth <= 0) return body;
+      return Transform.scale(
+        scale: 1 + MemoriaGeometry.ghostYearDragScale * growth,
+        transformHitTests: false,
+        child: body,
+      );
+    }
+
+    final ValueListenable<double>? nudge = widget.revealProgress;
+    if (nudge == null) {
+      return ValueListenableBuilder<Offset>(
+        valueListenable: drag,
+        builder: (BuildContext context, Offset offset, _) => compose(offset),
+        child: child,
+      );
+    }
+    return ValueListenableBuilder<double>(
+      valueListenable: nudge,
+      builder: (BuildContext context, double nudgeValue, Widget? nudgeChild) {
+        if (nudgeValue > .01) return nudgeChild!;
+        return ValueListenableBuilder<Offset>(
+          valueListenable: drag,
+          builder: (BuildContext context, Offset offset, _) => compose(offset),
+          child: nudgeChild,
+        );
+      },
+      child: child,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final Widget label = _withRoll(_label(widget.year));
@@ -181,6 +306,20 @@ class _GhostYearState extends State<GhostYear>
             ),
           );
 
+    // Rakamı üst bantta yukarı, alt bantta aşağı kaydırırız (§9.3). Büyük
+    // `textScaler` ile kayma boşluğa göre sınırlanır; kazanılan iç boşluk
+    // `ghostYearCardExtension` ile kart kenarına aktarılır. Görsel kaydırma
+    // hit test'ini etkilemez, 44 dp hedef bantta merkezde kalır.
+    final double shift = HomeDeckLayout.ghostYearHeaderShift(
+      bandHeight: GhostYear.bandHeight(context),
+      fontSize: GhostYear.scaledFontSize(context),
+    );
+    final Widget shifted = Transform.translate(
+      offset: Offset(0, widget.revealPast ? -shift : shift),
+      transformHitTests: false,
+      child: _withCaption(context, content),
+    );
+
     return SizedBox(
       key: const Key('ghost_year_band'),
       height: GhostYear.bandHeight(context),
@@ -193,7 +332,7 @@ class _GhostYearState extends State<GhostYear>
           key: const Key('ghost_year_hit_area'),
           behavior: HitTestBehavior.opaque,
           onTap: widget.onTap,
-          child: Center(widthFactor: 1, child: content),
+          child: Center(widthFactor: 1, child: shifted),
         ),
       ),
     );

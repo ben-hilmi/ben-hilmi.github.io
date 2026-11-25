@@ -127,6 +127,42 @@ abstract final class MemoriaGeometry {
   /// Kompakt hayalet gün etiketinin (hafta günü / ay) yazı boyutu.
   static const double ghostCompactLabelSize = 9;
 
+  /// Pasif hayalet gün rakamının focus-dışı blur yarıçapı (px).
+  ///
+  /// Sürükleme `highlight` değeri 0→1 iken blur aynı oranda 0'a iner.
+  static const double ghostPassiveBlur = 1.3;
+
+  /// Hayalet yıl caption'ının yazı boyutu (px, textScaler ile ölçeklenir).
+  static const double ghostYearCaptionSize = 8;
+
+  /// Pasif hayalet yıl rakamının yazı boyutu (px).
+  ///
+  /// Eski 18 px'ten daha sakin okunur; bant yüksekliği (22 px) değişmez.
+  static const double ghostYearFontSize = 15;
+
+  /// Hayalet yılı üst/alt header yönünde dışa kaydırma (px, §9.3).
+  ///
+  /// Kazanılan iç boşluk aynı miktarda kart uzantısına aktarılır; bant
+  /// yüksekliği ve 44 dp hit alanı değişmez.
+  static const double ghostYearHeaderShift = 3;
+
+  /// Kazanılan yıl boşluğunun kart uzantısına çarpanı (§9.3).
+  ///
+  /// `1.5`, mevcut payın yarısı kadar daha büyütme demektir.
+  static const double ghostYearCardExtensionRatio = 1.5;
+
+  /// Caption'ın görünmeye başladığı / tam opak olduğu dikey mesafe (px).
+  /// Büyümeden önce görünür (`ghostYearGrowthStart` değerinden küçük).
+  static const double ghostYearCaptionStart = 12;
+  static const double ghostYearCaptionFull = 36;
+
+  /// Yıl + caption'ın birlikte büyümeye başladığı / tam büyüdüğü mesafe (px).
+  static const double ghostYearGrowthStart = 24;
+  static const double ghostYearGrowthFull = 72;
+
+  /// Sürüklemede yıl + caption'ın azami büyüme oranı (1 + bu değer).
+  static const double ghostYearDragScale = .25;
+
   // --- Paylaşılan yüzey ölçüleri -------------------------------------------
   /// Toast ve hata bildirimi aynı genişlikte ve aynı yükseklikte hizalanır.
   static const double noticeMaxWidth = 360;

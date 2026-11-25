@@ -363,6 +363,10 @@ extension _HomeDeckView on _HomeDeckState {
                     // Alt Hayalet Yıl (Örn: 2027)
                     _swipeIndicator(
                       hiddenOn: SwipeAxis.horizontal,
+                      // Aşağı kaydırmada bu gelecek yıl gizlenir; yukarı
+                      // kaydırmada hedef olarak görünür kalır (§9.4).
+                      hiddenOnDrag: (Offset drag) =>
+                          HomeDeckLayout.hidesGhostYear(drag, past: false),
                       child: YearParallax(
                         yearMotion: _deckDrag,
                         factor: DeckCardMotion.yearGhostParallax,
@@ -376,6 +380,7 @@ extension _HomeDeckView on _HomeDeckState {
                           onTap: () => _shiftYear(SwipeDirection.next),
                           revealProgress: _swipeNudge.progress,
                           revealDateLabel: nextYearDate,
+                          dragMotion: _deckDrag,
                           // Kart 59-63% aralığında yukarı çıkar; alt banttaki
                           // gelecek yıl etiketi bu pencerede açılır.
                           revealPast: false,
@@ -445,6 +450,10 @@ extension _HomeDeckView on _HomeDeckState {
                   child: Center(
                     child: _swipeIndicator(
                       hiddenOn: SwipeAxis.horizontal,
+                      // Yukarı kaydırmada bu geçmiş yıl gizlenir; aşağı
+                      // kaydırmada hedef olarak görünür kalır (§9.4).
+                      hiddenOnDrag: (Offset drag) =>
+                          HomeDeckLayout.hidesGhostYear(drag, past: true),
                       child: YearParallax(
                         yearMotion: _deckDrag,
                         factor: DeckCardMotion.yearGhostParallax,
@@ -458,6 +467,7 @@ extension _HomeDeckView on _HomeDeckState {
                           onTap: () => _shiftYear(SwipeDirection.previous),
                           revealProgress: _swipeNudge.progress,
                           revealDateLabel: prevYearDate,
+                          dragMotion: _deckDrag,
                           // Kart 81-85% aralığında aşağı iner; üst banttaki
                           // geçmiş yıl etiketi bu pencerede açılır.
                           revealPast: true,
@@ -671,19 +681,36 @@ extension _HomeDeckView on _HomeDeckState {
     );
   }
 
-  Widget _swipeIndicator({required SwipeAxis hiddenOn, required Widget child}) {
+  Widget _swipeIndicator({
+    required SwipeAxis hiddenOn,
+    required Widget child,
+    bool Function(Offset drag)? hiddenOnDrag,
+  }) {
     return ValueListenableBuilder<SwipeAxis?>(
       valueListenable: _deckSwipeAxis,
-      builder: (context, axis, child) {
-        final bool hidden = axis == hiddenOn;
-        return IgnorePointer(
-          ignoring: hidden,
-          child: Opacity(opacity: hidden ? 0 : 1, child: child),
+      builder: (BuildContext context, SwipeAxis? axis, Widget? axisChild) {
+        if (axis == hiddenOn) {
+          return _swipeVisibility(hidden: true, child: axisChild!);
+        }
+        if (hiddenOnDrag == null) {
+          return _swipeVisibility(hidden: false, child: axisChild!);
+        }
+        return ValueListenableBuilder<Offset>(
+          valueListenable: _deckDrag,
+          builder: (BuildContext context, Offset drag, Widget? dragChild) =>
+              _swipeVisibility(hidden: hiddenOnDrag(drag), child: dragChild!),
+          child: axisChild,
         );
       },
       child: child,
     );
   }
+
+  Widget _swipeVisibility({required bool hidden, required Widget child}) =>
+      IgnorePointer(
+        ignoring: hidden,
+        child: Opacity(opacity: hidden ? 0 : 1, child: child),
+      );
 
   Widget _buildCardStage(
     BuildContext context,
@@ -694,8 +721,15 @@ extension _HomeDeckView on _HomeDeckState {
     double cardWidth,
     double topReveal,
   ) {
-    final Size cardSize = Size(cardWidth, stageSize.height);
-    final double bottomReveal = GhostYear.bandHeight(context);
+    final double bandHeight = GhostYear.bandHeight(context);
+    final double cardExtension = HomeDeckLayout.ghostYearCardExtension(
+      bandHeight: bandHeight,
+      fontSize: GhostYear.scaledFontSize(context),
+    );
+    // Küçük yıl rakamlarının bant içinde bıraktığı pay kartın üst/alt kenarına
+    // aktarılır; Stack merkezde tuttuğu için iki kenar eşit uzar (§9.3).
+    final Size cardSize = Size(cardWidth, stageSize.height + cardExtension * 2);
+    final double bottomReveal = bandHeight;
     final Map<DeckCardRole, DateTime> dates = {
       DeckCardRole.previousDay: JournalDateUtils.addDays(currentDate, -1),
       DeckCardRole.nextDay: JournalDateUtils.addDays(currentDate, 1),
@@ -705,14 +739,16 @@ extension _HomeDeckView on _HomeDeckState {
     };
     return ValueListenableBuilder<SwipeAxis?>(
       valueListenable: _deckSwipeAxis,
-      builder: (context, axis, child) => ClipRect(
-        key: const Key('deck_card_stage'),
-        clipper: _DeckViewportClip(
-          topReveal,
-          axis == SwipeAxis.vertical ? bottomReveal : 0,
-        ),
-        child: child,
-      ),
+      builder: (context, axis, child) {
+        final double bottomClip = axis == SwipeAxis.vertical
+            ? bottomReveal
+            : cardExtension;
+        return ClipRect(
+          key: const Key('deck_card_stage'),
+          clipper: _DeckViewportClip(topReveal, bottomClip),
+          child: child,
+        );
+      },
       child: Stack(
         alignment: Alignment.center,
         clipBehavior: Clip.none,

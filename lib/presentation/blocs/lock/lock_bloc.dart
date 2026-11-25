@@ -75,14 +75,14 @@ class LockBloc extends Bloc<LockEvent, LockState> {
         );
       }
     } catch (error, stack) {
-      // Fail closed: initialize hatası status'u unknown bırakırsa LockGate
-      // çocuğu kilitsiz gösterir. Kilitli durum + görünür hata güvenlidir.
+      // Fail closed: içerik gizli kalır, ancak kesinleşmemiş kilit modu için
+      // PIN istenmez. LockGate initFailed durumunda retry ekranı çizer.
       AppLogger.warn('lock_init', error, stack);
       final Duration? remainingLockout = await _safeRemainingLockout();
       if (!isClosed) {
         emit(
           LockState(
-            status: LockStatus.locked,
+            status: LockStatus.initFailed,
             mode: state.mode,
             biometricsAvailable: state.biometricsAvailable,
             remainingLockout: remainingLockout,
@@ -243,10 +243,11 @@ class LockBloc extends Bloc<LockEvent, LockState> {
         }
       }
     } on Object {
+      // Okuma hatası kilit modunu doğrulamaz; PIN yerine retry kapısı güvenli.
       if (!isClosed) {
         emit(
           state.copyWith(
-            status: LockStatus.locked,
+            status: LockStatus.initFailed,
             error: _strings.errorGeneric,
           ),
         );
