@@ -4,6 +4,7 @@ import '../../core/constants/memoria_geometry.dart';
 import '../../core/constants/theme_tokens.dart';
 import '../../core/i18n/timeline_strings.dart';
 import '../../core/utils/date_labels.dart';
+import 'feather_icon.dart';
 
 /// Günün tarihi ve haftanın günü.
 class HeaderDate extends StatelessWidget {
@@ -99,12 +100,11 @@ class EmptyPrompt extends StatelessWidget {
                   children: <Widget>[
                     if (isFocused) ...<Widget>[
                       ExcludeSemantics(
-                        child: Icon(
-                          Icons.edit_outlined,
+                        child: FeatherIcon(
                           color: tokens.id == 'blossom'
-                              ? tokens.navigationIcon
-                              : tokens.highlight.withValues(alpha: .70),
-                          size: 21,
+                              ? tokens.navigationIcon ?? tokens.highlight
+                              : tokens.highlight.withValues(alpha: .82),
+                          size: 24,
                         ),
                       ),
                       const SizedBox(height: 10),
