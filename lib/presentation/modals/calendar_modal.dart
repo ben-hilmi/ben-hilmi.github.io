@@ -23,9 +23,12 @@ typedef CalendarPdfExportCallback = Future<void> Function(String monthPrefix);
 /// v120 `CalendarModal.jsx` karşılığı.
 ///
 /// - panel `min(420px, 100%)`, radius 24, `16px` iç boşluk (ortak dialog kabuğu)
-/// - ay başlığına dokununca 12 yıllık (4 kolonlu) seçici
-/// - dokunma 38 px / fare 40 px yatay, 45 px dikey eşikli kaydırma;
-///   kaydırmadan sonra 220 ms boyunca gün dokunuşları bastırılır
+/// - ay başlığına dokununca 12 yıllık (4 kolonlu) seçici; başlıktaki
+///   chevron her iki modda tıklanabilirliği görsel olarak işaretler
+/// - dokunma 38 px / fare 40 px yatay eşikli kaydırma (yalnız ay);
+///   kaydırmadan sonra 220 ms boyunca gün dokunuşları bastırılır.
+///   25.11.2026: dikey yıl kaydırması kaldırıldı, yıl yalnızca başlık
+///   seçicisinden değişir (bkz. `docs/PARITY_CONTRACT.md` §7.1)
 /// - hücrelerde seçili gün, bugün, hafta sonu, gelecek, not/fotoğraf durumları
 /// - altta "Aylık Akış", isteğe bağlı PDF ve "Bugüne Dön" aksiyonları
 class CalendarModal extends StatefulWidget {
@@ -164,15 +167,6 @@ class _CalendarModalState extends State<CalendarModal>
     });
   }
 
-  void _shiftYear(int delta) {
-    MemoriaFeedback.selection();
-    setState(() {
-      _month = DateTime(_month.year + delta, _month.month, 1);
-      _slideDir = delta > 0 ? _CalendarSlide.next : _CalendarSlide.prev;
-      _replayGridAnimation();
-    });
-  }
-
   void _openYearPicker() {
     MemoriaFeedback.selection();
     setState(() {
@@ -227,9 +221,9 @@ class _CalendarModalState extends State<CalendarModal>
     }
 
     final double deltaX = event.position.dx - start.position.dx;
-    final double deltaY = event.position.dy - start.position.dy;
     final double absX = deltaX.abs();
-    final double absY = deltaY.abs();
+    // Dikey eksen yalnızca çaprazlık kontrolünde; yıl değişimi yok.
+    final double absY = (event.position.dy - start.position.dy).abs();
     final bool mouse =
         start.kind == PointerDeviceKind.mouse ||
         start.kind == PointerDeviceKind.trackpad;
@@ -238,11 +232,6 @@ class _CalendarModalState extends State<CalendarModal>
     if (absX > horizontalThreshold && absX > absY * 1.2) {
       _markSwipe();
       _shiftMonth(deltaX < 0 ? 1 : -1);
-      return;
-    }
-    if (!widget.embedded && absY > 45 && absY > absX * 1.2) {
-      _markSwipe();
-      _shiftYear(deltaY < 0 ? 1 : -1);
     }
   }
 

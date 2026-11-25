@@ -102,8 +102,6 @@ const Map<String, String> _stringsTr = <String, String>{
   'returnWord': 'DÖN',
   'monthSummary': 'Aylık Akış',
   'selectYear': 'Yıl seç',
-  'calendarHint':
-      'Ay değiştirmek için yana, yıl değiştirmek için yukarı/aşağı kaydırın',
   'calendarPdfTemplate': '{m} İndir (PDF)',
   'pdfPreparing': 'PDF hazırlanıyor...',
   'pdfError': 'PDF oluşturulamadı. Lütfen tekrar deneyin.',

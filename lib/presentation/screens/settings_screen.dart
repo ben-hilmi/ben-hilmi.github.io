@@ -75,6 +75,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _hapticsEnabled = true;
   bool _feedbackBusy = false;
   bool _lockBusy = false;
+  final ScrollController _scrollController = ScrollController();
   Future<SecuritySummary> _securitySummary = Future<SecuritySummary>.value(
     SecuritySummary.empty,
   );
@@ -91,6 +92,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   void dispose() {
+    _scrollController.dispose();
     _messageTimer?.cancel();
     final ThemeTokens? closingPreview =
         PresentationPreferences.themePreview.value;
@@ -252,6 +254,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               const SizedBox(height: 10),
               Expanded(
                 child: ListView(
+                  controller: _scrollController,
                   key: const Key('settings_scroll'),
                   padding: const EdgeInsets.only(bottom: 4),
                   children: <Widget>[
@@ -279,8 +282,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   expanded: _moreOptions,
                   child: TextButton.icon(
                     key: const Key('settings_more_options'),
-                    onPressed: () =>
-                        setState(() => _moreOptions = !_moreOptions),
+                    onPressed: () {
+                      setState(() => _moreOptions = !_moreOptions);
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        if (_scrollController.hasClients) {
+                          _scrollController.animateTo(
+                            _moreOptions
+                                ? _scrollController.position.maxScrollExtent
+                                : 0.0,
+                            duration: const Duration(milliseconds: 300),
+                            curve: Curves.easeInOut,
+                          );
+                        }
+                      });
+                    },
                     style: TextButton.styleFrom(
                       backgroundColor: t.accentSoft,
                       foregroundColor: t.dateText,

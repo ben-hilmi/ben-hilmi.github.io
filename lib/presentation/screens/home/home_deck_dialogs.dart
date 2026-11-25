@@ -44,6 +44,7 @@ extension _HomeDeckDialogs on _HomeDeckState {
       context: context,
       tokens: tokens,
       semanticLabel: s.goToDate,
+      maxWidth: 350,
       alignment: Alignment.center,
       builder: (BuildContext dialogContext) => CalendarModal(
         selectedDateKey: selectedKey,

@@ -105,6 +105,28 @@ abstract final class MemoriaGeometry {
   static const Duration fabCollapseDelay = Duration(milliseconds: 2200);
   static const Duration pinShake = Duration(milliseconds: 500);
 
+  // --- Hayalet gün/yıl göstergeleri (premium katman, 25.11.2026) ----------
+  /// Tarih/yıl değişiminde odometre gibi yuvarlanma süresi.
+  static const Duration ghostRoll = Duration(milliseconds: 320);
+
+  /// Stagger oranı (0..1): gelecek/sağ gösterge yuvarlanmaya ne zaman başlar.
+  static const double ghostRollLag = .18;
+
+  /// Yuvarlanma sırasında içeriğin kaydığı mesafe (px).
+  static const double ghostRollSlide = 12;
+
+  /// Kenar fade maskesinin dış kenarda tam saydamlaştığı pay (0..1).
+  static const double ghostFadeOuter = .30;
+
+  /// Sürükleme vurgusunun hayalet sayıya taşıdığı `t.highlight` oranı.
+  static const double ghostDragTint = .75;
+
+  /// Sürükleme vurgusundaki glow blur yarıçapı (px).
+  static const double ghostDragGlow = 12;
+
+  /// Kompakt hayalet gün etiketinin (hafta günü / ay) yazı boyutu.
+  static const double ghostCompactLabelSize = 9;
+
   // --- Paylaşılan yüzey ölçüleri -------------------------------------------
   /// Toast ve hata bildirimi aynı genişlikte ve aynı yükseklikte hizalanır.
   static const double noticeMaxWidth = 360;

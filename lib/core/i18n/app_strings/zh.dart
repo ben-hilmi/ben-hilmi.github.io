@@ -101,7 +101,6 @@ const Map<String, String> _stringsZh = <String, String>{
   'returnWord': '返回',
   'monthSummary': '月度视图',
   'selectYear': '选择年份',
-  'calendarHint': '左右滑动切换月份，上下滑动切换年份',
   'calendarPdfTemplate': '下载 {m} (PDF)',
   'pdfPreparing': '正在准备 PDF...',
   'pdfError': '无法创建 PDF，请重试。',

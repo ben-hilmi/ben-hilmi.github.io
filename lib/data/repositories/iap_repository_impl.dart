@@ -18,6 +18,8 @@ import '../../domain/repositories/iap_repository.dart';
 /// sözleşme testlerin gerçek plugin'i hiç kurmadan aynı akışı doğrulamasını
 /// sağlar. Üretimde [_PluginIapStore] bu sözleşmeyi plugin'e devreder.
 abstract interface class IapStore {
+  Future<bool> isAvailable();
+
   Stream<List<PurchaseDetails>> get purchaseStream;
 
   Future<ProductDetailsResponse> queryProductDetails(Set<String> identifiers);
@@ -33,6 +35,9 @@ class _PluginIapStore implements IapStore {
   _PluginIapStore(this._iap);
 
   final InAppPurchase _iap;
+
+  @override
+  Future<bool> isAvailable() => _iap.isAvailable();
 
   @override
   Stream<List<PurchaseDetails>> get purchaseStream => _iap.purchaseStream;
@@ -116,6 +121,20 @@ class StoreIapRepository implements IapRepository {
     if (_disposed) return;
     await loadCachedPurchases();
     if (_disposed) return;
+    try {
+      final bool available = await _store.isAvailable().timeout(
+        const Duration(seconds: 3),
+        onTimeout: () => false,
+      );
+      if (!available || _disposed) {
+        _report(iapStoreUnavailable);
+        return;
+      }
+    } on Object catch (error, stack) {
+      _report(iapStoreUnavailable);
+      AppLogger.warn(_tag, error, stack);
+      return;
+    }
     _subscription = _store.purchaseStream.listen(
       (List<PurchaseDetails> purchases) {
         _purchaseQueue = _purchaseQueue
@@ -332,6 +351,14 @@ class StoreIapRepository implements IapRepository {
     if (_purchased.contains(sku)) return true;
 
     try {
+      final bool available = await _store.isAvailable().timeout(
+        const Duration(seconds: 3),
+        onTimeout: () => false,
+      );
+      if (!available) {
+        _report(iapStoreUnavailable);
+        return false;
+      }
       final ProductDetailsResponse response = await _store
           .queryProductDetails(<String>{sku})
           .timeout(const Duration(seconds: 10));
@@ -355,6 +382,14 @@ class StoreIapRepository implements IapRepository {
   Future<void> restore() async {
     await initialize();
     try {
+      final bool available = await _store.isAvailable().timeout(
+        const Duration(seconds: 3),
+        onTimeout: () => false,
+      );
+      if (!available) {
+        _report(iapStoreUnavailable);
+        return;
+      }
       await _store.restorePurchases().timeout(const Duration(seconds: 10));
     } on TimeoutException catch (error, stack) {
       _report(iapStoreUnavailable);

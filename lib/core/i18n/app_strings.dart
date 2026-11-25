@@ -229,7 +229,6 @@ class AppStrings {
   String get returnWord => _v('returnWord');
   String get monthSummary => _v('monthSummary');
   String get selectYear => _v('selectYear');
-  String get calendarHint => _v('calendarHint');
   String get calendarPdfTemplate => _v('calendarPdfTemplate');
 
   String calendarPdfLabel(String month) =>

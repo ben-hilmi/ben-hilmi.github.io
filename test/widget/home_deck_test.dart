@@ -417,7 +417,12 @@ void main() {
       );
 
       await pointer.up();
-      await tester.pumpAndSettle(const Duration(milliseconds: 20));
+      // Yayı oturması ve hayalet odometresi ayrı pompalarla tamamlanır.
+      // `pumpAndSettle`, odometre animasyonu boyunca sanal saati 180 ms'lik
+      // kontrol geri dönüş sayacının ötesine taşır ve sayacı erken ateşlerdi
+      // (PARITY_CONTRACT §9.1 — hayalet premium katmanı).
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
       expect(settings.hitTestable(), findsNothing);
       expect(menu.hitTestable(), findsNothing);
       await tester.pump(const Duration(milliseconds: 100));

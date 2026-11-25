@@ -153,6 +153,34 @@ extension _HomeDeckView on _HomeDeckState {
                                   final double ghostOpacity = lightMode
                                       ? 0.60
                                       : 0.55;
+                                  // Premium katman: ay sınırı bağlamı ve
+                                  // anı göstergesi için komşu gün verisi.
+                                  final DateTime prevGhostDate =
+                                      JournalDateUtils.addDays(currentDate, -1);
+                                  final DateTime nextGhostDate =
+                                      JournalDateUtils.addDays(currentDate, 1);
+                                  final bool prevGhostCrossMonth =
+                                      prevGhostDate.month !=
+                                          currentDate.month ||
+                                      prevGhostDate.year != currentDate.year;
+                                  final bool nextGhostCrossMonth =
+                                      nextGhostDate.month !=
+                                          currentDate.month ||
+                                      nextGhostDate.year != currentDate.year;
+                                  final int prevGhostEntries =
+                                      journal
+                                          .entries[JournalDateUtils.key(
+                                            prevGhostDate,
+                                          )]
+                                          ?.length ??
+                                      0;
+                                  final int nextGhostEntries =
+                                      journal
+                                          .entries[JournalDateUtils.key(
+                                            nextGhostDate,
+                                          )]
+                                          ?.length ??
+                                      0;
                                   return Stack(
                                     clipBehavior: Clip.none,
                                     children: <Widget>[
@@ -168,18 +196,24 @@ extension _HomeDeckView on _HomeDeckState {
                                               previous: true,
                                               cardWidth: cardWidth,
                                               opacity: ghostOpacity,
-                                              child: GhostDayIndicator(
-                                                key: const Key(
-                                                  'deck_ghost_previous_day',
-                                                ),
-                                                compact: compactGhosts,
-                                                date: JournalDateUtils.addDays(
-                                                  currentDate,
-                                                  -1,
-                                                ),
-                                                language: _language,
-                                                tokens: t,
-                                              ),
+                                              builder:
+                                                  (
+                                                    BuildContext context,
+                                                    double highlight,
+                                                  ) => GhostDayIndicator(
+                                                    key: const Key(
+                                                      'deck_ghost_previous_day',
+                                                    ),
+                                                    compact: compactGhosts,
+                                                    date: prevGhostDate,
+                                                    language: _language,
+                                                    tokens: t,
+                                                    monthContext:
+                                                        prevGhostCrossMonth,
+                                                    entryCount:
+                                                        prevGhostEntries,
+                                                    highlight: highlight,
+                                                  ),
                                             ),
                                           ),
                                         ),
@@ -195,18 +229,30 @@ extension _HomeDeckView on _HomeDeckState {
                                               previous: false,
                                               cardWidth: cardWidth,
                                               opacity: ghostOpacity,
-                                              child: GhostDayIndicator(
-                                                key: const Key(
-                                                  'deck_ghost_next_day',
-                                                ),
-                                                compact: compactGhosts,
-                                                date: JournalDateUtils.addDays(
-                                                  currentDate,
-                                                  1,
-                                                ),
-                                                language: _language,
-                                                tokens: t,
-                                              ),
+                                              builder:
+                                                  (
+                                                    BuildContext context,
+                                                    double highlight,
+                                                  ) => GhostDayIndicator(
+                                                    key: const Key(
+                                                      'deck_ghost_next_day',
+                                                    ),
+                                                    compact: compactGhosts,
+                                                    date: nextGhostDate,
+                                                    language: _language,
+                                                    tokens: t,
+                                                    monthContext:
+                                                        nextGhostCrossMonth,
+                                                    entryCount:
+                                                        nextGhostEntries,
+                                                    highlight: highlight,
+                                                    // Stagger: geçmiş (sol)
+                                                    // önce, gelecek (sağ)
+                                                    // ardından yuvarlanır.
+                                                    rollLag: MemoriaGeometry
+                                                        .ghostRollLag,
+                                                    fadeTowardRight: true,
+                                                  ),
                                             ),
                                           ),
                                         ),
@@ -334,6 +380,9 @@ extension _HomeDeckView on _HomeDeckState {
                           // gelecek yıl etiketi bu pencerede açılır.
                           revealPast: false,
                           revealColor: t.dateText,
+                          // Stagger: üst banttaki geçmiş yıl önce yuvarlanır,
+                          // alttaki gelecek yıl ardından gelir.
+                          rollLag: MemoriaGeometry.ghostRollLag,
                         ),
                       ),
                     ),
@@ -575,23 +624,27 @@ extension _HomeDeckView on _HomeDeckState {
     );
   }
 
+  /// Hayalet günü sürüklemeyle canlandırır.
+  ///
+  /// 2. katman (25.11.2026): ilerleme büyümesiyle hayalet gün `t.highlight`
+  /// tonuna geçer ve hafif bir glow kazanır (`highlight` 0..1, renk
+  /// `reduceMotion` altında kapanır); ölçek/konum davranışı değişmez.
   Widget _animatedGhostDay({
     required bool previous,
     required double cardWidth,
     required double opacity,
-    required Widget child,
+    required Widget Function(BuildContext context, double highlight) builder,
   }) {
     final bool reduced = reduceMotion(context);
     return _swipeIndicator(
       hiddenOn: SwipeAxis.vertical,
       child: ValueListenableBuilder<Offset>(
         valueListenable: _deckDrag,
-        child: child,
-        builder: (context, drag, child) {
+        builder: (context, drag, _) {
           final double direction = previous ? 1 : -1;
           final double distance = drag.dx * direction;
           if (distance <= 0 || cardWidth <= 0) {
-            return Opacity(opacity: opacity, child: child);
+            return Opacity(opacity: opacity, child: builder(context, 0));
           }
           final double progress = distance / cardWidth;
           final double growth = Curves.easeOut.transform(
@@ -600,12 +653,13 @@ extension _HomeDeckView on _HomeDeckState {
           final double fade = Curves.easeInOut.transform(
             ((progress - .20) / .28).clamp(0.0, 1.0),
           );
+          final double highlight = reduced ? 0 : growth;
           final double emphasis = reduced
               ? opacity
               : opacity + (.9 - opacity) * growth;
           final Widget indicator = Opacity(
             opacity: emphasis * (1 - fade),
-            child: child,
+            child: builder(context, highlight),
           );
           if (reduced) return indicator;
           return Transform.translate(

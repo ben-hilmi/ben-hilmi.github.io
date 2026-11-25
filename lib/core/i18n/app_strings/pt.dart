@@ -103,7 +103,6 @@ const Map<String, String> _stringsPt = <String, String>{
   'returnWord': 'VOLTAR',
   'monthSummary': 'Resumo Mensal',
   'selectYear': 'Selecionar ano',
-  'calendarHint': 'Deslize para os lados para o mês, cima/baixo para o ano',
   'calendarPdfTemplate': 'Baixar {m} (PDF)',
   'pdfPreparing': 'Preparando PDF...',
   'pdfError': 'Não foi possível criar o PDF. Tente novamente.',

@@ -105,7 +105,6 @@ const Map<String, String> _stringsDe = <String, String>{
   'returnWord': 'ZURÜCK',
   'monthSummary': 'Monatsansicht',
   'selectYear': 'Jahr wählen',
-  'calendarHint': 'Seitlich wischen für Monat, hoch/runter für Jahr',
   'calendarPdfTemplate': '{m} herunterladen (PDF)',
   'pdfPreparing': 'PDF wird vorbereitet...',
   'pdfError': 'PDF konnte nicht erstellt werden. Bitte erneut versuchen.',

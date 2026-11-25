@@ -101,7 +101,6 @@ const Map<String, String> _stringsJa = <String, String>{
   'returnWord': '戻る',
   'monthSummary': '月間表示',
   'selectYear': '年を選択',
-  'calendarHint': '横スワイプで月、上下スワイプで年',
   'calendarPdfTemplate': '{m}をダウンロード (PDF)',
   'pdfPreparing': 'PDFを準備中...',
   'pdfError': 'PDFを作成できませんでした。もう一度お試しください。',

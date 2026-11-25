@@ -105,6 +105,110 @@ abstract final class DateLabels {
     ],
   };
 
+  /// Ay sınırı bağlamı (hayalet gün göstergesi) için kısaltılmış ay adları.
+  /// `months` ile aynı 7 dil ve sıralama; CJK dillerinde tam ay adı zaten
+  /// kısa olduğu için `months` ile aynıdır.
+  static const Map<String, List<String>> monthAbbrevs = <String, List<String>>{
+    'tr': <String>[
+      'Oca',
+      'Şub',
+      'Mar',
+      'Nis',
+      'May',
+      'Haz',
+      'Tem',
+      'Ağu',
+      'Eyl',
+      'Eki',
+      'Kas',
+      'Ara',
+    ],
+    'en': <String>[
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ],
+    'de': <String>[
+      'Jan',
+      'Feb',
+      'Mär',
+      'Apr',
+      'Mai',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Okt',
+      'Nov',
+      'Dez',
+    ],
+    'ja': <String>[
+      '1月',
+      '2月',
+      '3月',
+      '4月',
+      '5月',
+      '6月',
+      '7月',
+      '8月',
+      '9月',
+      '10月',
+      '11月',
+      '12月',
+    ],
+    'ko': <String>[
+      '1월',
+      '2월',
+      '3월',
+      '4월',
+      '5월',
+      '6월',
+      '7월',
+      '8월',
+      '9월',
+      '10월',
+      '11월',
+      '12월',
+    ],
+    'zh': <String>[
+      '1月',
+      '2月',
+      '3月',
+      '4月',
+      '5月',
+      '6月',
+      '7月',
+      '8月',
+      '9月',
+      '10月',
+      '11月',
+      '12月',
+    ],
+    'pt': <String>[
+      'Jan',
+      'Fev',
+      'Mar',
+      'Abr',
+      'Mai',
+      'Jun',
+      'Jul',
+      'Ago',
+      'Set',
+      'Out',
+      'Nov',
+      'Dez',
+    ],
+  };
+
   static const Map<String, List<String>> weekdays = <String, List<String>>{
     'tr': <String>['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'],
     'en': <String>['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
@@ -119,6 +223,14 @@ abstract final class DateLabels {
   static String monthName(int month, String language) {
     final String code = AppLocale.canonical(language);
     final List<String> list = months[code] ?? months[AppLocale.fallback]!;
+    return list[(month - 1).clamp(0, 11)];
+  }
+
+  /// Ay sınırı bağlamı için kısaltılmış ay adı (`'Kas'`, `'Nov'`, `'11月'`).
+  static String monthAbbrev(int month, String language) {
+    final String code = AppLocale.canonical(language);
+    final List<String> list =
+        monthAbbrevs[code] ?? monthAbbrevs[AppLocale.fallback]!;
     return list[(month - 1).clamp(0, 11)];
   }
 

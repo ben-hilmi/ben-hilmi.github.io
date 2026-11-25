@@ -60,14 +60,15 @@ extension _CalendarGrid on _CalendarModalState {
                               style: monthStyle,
                             ),
                           ),
-                          if (widget.embedded) ...<Widget>[
-                            const SizedBox(width: 4),
-                            Icon(
-                              Icons.expand_more_rounded,
-                              size: 17,
-                              color: t.secondaryText,
-                            ),
-                          ],
+                          // Chevron yıl seçicisinin tek görsel işaretidir;
+                          // her iki modda da başlık tıklanabilirliğini duyurur.
+                          const SizedBox(width: 4),
+                          Icon(
+                            Icons.expand_more_rounded,
+                            key: const Key('calendar_title_chevron'),
+                            size: 17,
+                            color: t.secondaryText,
+                          ),
                         ],
                       ),
                       const SizedBox(height: 2),
@@ -118,7 +119,7 @@ extension _CalendarGrid on _CalendarModalState {
             ),
         ],
       ),
-      const SizedBox(height: 4),
+      const SizedBox(height: 2),
       _animatedGrid(
         context,
         GridView.builder(
@@ -127,9 +128,9 @@ extension _CalendarGrid on _CalendarModalState {
           physics: const NeverScrollableScrollPhysics(),
           gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: 7,
-            mainAxisExtent: 46,
-            crossAxisSpacing: 4,
-            mainAxisSpacing: 4,
+            mainAxisExtent: 34,
+            crossAxisSpacing: 3,
+            mainAxisSpacing: 3,
           ),
           itemCount: cells,
           itemBuilder: (BuildContext context, int index) {
@@ -170,21 +171,7 @@ extension _CalendarGrid on _CalendarModalState {
           },
         ),
       ),
-      if (!widget.embedded) ...<Widget>[
-        const SizedBox(height: 6),
-        Text(
-          _s.calendarHint,
-          key: const Key('calendar_nav_hint'),
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            color: t.secondaryText,
-            fontFamily: 'Outfit',
-            fontSize: 11,
-            height: 1.4,
-          ),
-        ),
-      ],
-      const SizedBox(height: 8),
+      const SizedBox(height: 4),
       _footer(t),
     ];
   }

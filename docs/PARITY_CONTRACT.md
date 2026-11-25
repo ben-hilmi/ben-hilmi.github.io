@@ -120,6 +120,28 @@ hatasına karşı unit test ile korunur.
   kaydetme penceresini kullanır; iptal false döner. Diğer platformlarda
   Printing paylaşımı sürer. Android davranışı cihazda doğrulanmayı bekler.
 
+### 7.1 Takvim gezinme sözleşmesi — 25.11.2026
+
+- **Yalnızca iki gezinme düzeyi:** ay = sol/sağ ok + yatay kaydırma
+  (dokunma 38 px, fare 40 px, `absX > absY * 1.2`); yıl = ay başlığına
+  dokunarak açılan 12 yıllık ızgara.
+- **Dikey kaydırma yıl değiştirmez.** Vite `CalendarModal.jsx`'teki yukarı/
+  aşağı kaydırma ile yıl geçişi kaldırıldı; `calendar_hint` / `calendarHint`
+  ipucu metni ve `calendar_nav_hint` key'i 7 dilden silindi
+  (`AppStrings` anahtar sayısı 206 → 205).
+- **Başlık chevronu (`calendar_title_chevron`) her iki modda görünür** ve
+  yıl seçicisinin tek görsel işaretidir; yalnız `embedded` modda gösterilen
+  eski koşul kaldırıldı.
+- Kaldırılanlar: `CalendarModal._shiftYear`, `_handlePointerUp` dikey dalı,
+  `_PointerStart` Y ekseni eşikleri (45 px) ve 220 ms dokunma bastırma
+  sözleşmesi **yatay kaydırma için korunur** (bastırma mantığı değişmedi).
+- Ana ekran kart sahnesinin dikey hayalet yıl geçişi
+  (`deck_gesture_tracker`, `deck_prev_year` / `deck_next_year`, `_shiftYear`
+  çağrıları §9) **bu değişiklikten etkilenmez**.
+- Doğrulama: `calendar_modal_parity_test.dart` — dikey kaydırma artık hiçbir
+  şeyi değiştirmez, chevron her iki modda görünür, `calendar_nav_hint`
+  yoktur; `i18n_parity_test.dart` 205 anahtar bekler.
+
 ## 8. Saf sunum yardımcıları
 
 - `presentation/utils/deck_page_math.dart`: `PageView` indeksi ↔ `dateKey`
@@ -171,6 +193,51 @@ hatasına karşı unit test ile korunur.
 - Bu refactor `jumpToPage` kadans düzeltmesini, reklam kapılarını, swipe
   yönlerini, modal barrier gesture'ını ve `deck_* / composer_* / full_card_* /
   timeline_modal_ad_*` key'lerini değiştirmez.
+
+### 9.1 Hayalet gün/yıl premium katmanı — 25.11.2026
+
+Kapsam: **1. ve 2. katman** uygulandı; 3. katman (hayalet güne dokunma,
+yıl bandı hairline) parite sözleşmesi gerektirdiği için bilinçli olarak
+ertelendi.
+
+Değişenler:
+- `GhostDayIndicator` (gün) ve `GhostYear` (yıl) odometre yuvarlanmasına
+  geçti: gün/yıl sayısı değişince çıkan içerik yukarı kayarak söner, giren
+  içerik alttan gelir. Süre `MemoriaGeometry.ghostRoll` (320 ms), stagger
+  `ghostRollLag` (.18 — geçmiş/sol önce, gelecek/sağ sonra), kayma
+  `ghostRollSlide` (12 px). `reduceMotion` açıkken içerik anında değişir,
+  yuvarlanma çizilmez (`motionDuration` + `didUpdateWidget` kapısı).
+- Kenar fade maskesi: `ShaderMask` + `BlendMode.dstIn`, dış kenar
+  `ghostFadeOuter` (.30) oranında saydamlığa iner; yön `fadeTowardRight`
+  ile sağ göstergede dış kenar sağ, solda soldur.
+- Hafta sonu etiketi `t.highlight` tonuna geçer (takvimle aynı renk dili);
+  ay sınırında (`monthContext`) etiket hafta günü yerine
+  `DateLabels.monthAbbrev` kısaltmasıdır.
+- Sürükleme vurgusu: `_animatedGhostDay` `builder(context, highlight)`
+  imzasıyla ilerleme oranını (0..1) hayalet sayısına taşır; sayı
+  `Color.lerp(ghostNum, t.highlight, ·ghostDragTint)` ile tonlanır ve
+  `ghostDragGlow` (12 px) glow kazanır. Ölçek/konum/fade davranışı değişmez.
+- Anı göstergesi takvim `_countIndicator` diliyle çizilir: 1 nokta, 2
+  nokta, ≥4 `✦` (`deck_ghost_memory` key'i).
+- Kompakt mod (`gutter < 40`) artık yalnız sayı yerine sayı + küçük etiket
+  (`ghostCompactLabelSize` 9) + anı göstergesi gösterir.
+- Tüm rakamlar `FontFeature.tabularFigures()` ile sabit genişlikte kalır.
+
+Değişmeyenler (parite):
+- `edge` / `ghostWidth` yatay matematiği, `deck_ghost_previous_day` /
+  `deck_ghost_next_day` / `deck_prev_year` / `deck_next_year` /
+  `ghost_year_band` / `ghost_year_hit_area` key'leri, `GhostYear.bandHeight`
+  ve bant yüksekliği 22 px.
+- Hayalet göstergeler `IgnorePointer` ile kalır (dokunma Katman 3).
+- Hayalet opaklıkları: açık tema 0.60, koyu tema 0.55.
+- `_shiftYear` çağrıları, swipe nudge penceresi (59-63% / 81-85%) ve
+  kontrol görünürlük sayacı.
+
+Test notu: `home_deck_test.dart` "kaydırmada çapraz göstergeler" testi,
+odometre animasyonunun 180 ms'lik kontrol geri dönüş sayacını erken
+ateşlemesi nedeniyle ayrı pompalara alındı (`pump()` + `pump(400ms)` +
+100/100 + `pumpAndSettle`). Premium kapsam `test/widget/ghost_premium_test.dart`
+ile (6 test) ve `date_labels_test.dart` `monthAbbrev` testi ile doğrulanır.
 
 ## 10. Mimari kapılar
 

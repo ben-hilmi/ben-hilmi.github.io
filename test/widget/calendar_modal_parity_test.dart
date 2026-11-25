@@ -6,21 +6,20 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:memoria_flutter/core/constants/memoria_geometry.dart';
 import 'package:memoria_flutter/core/constants/theme_tokens.dart';
-import 'package:memoria_flutter/core/i18n/app_strings.dart';
 import 'package:memoria_flutter/data/models/journal_entry.dart';
 import 'package:memoria_flutter/presentation/modals/calendar_modal.dart';
 
 /// Vite `CalendarModal.jsx` / `CalendarCells.jsx` / `CalendarYearPicker.jsx`
-/// davranış paritesi: kaydırma sözleşmesi, ipucu, yıl ızgarası, göstergeler
-/// ve PDF durumları.
+/// davranış paritesi: kaydırma sözleşmesi, yıl ızgarası, göstergeler
+/// ve PDF durumları. 25.11.2026: dikey yıl kaydırması ve `calendarHint`
+/// kaldırıldı; yıl yalnızca ay başlığındaki seçiciden değişir.
 void main() {
-  const AppStrings en = AppStrings('en');
-
   Future<void> pumpModal(
     WidgetTester tester, {
     String language = 'en',
     double width = 420,
     String selectedDateKey = '2026-06-15',
+    bool embedded = false,
     JournalEntries entries = const <String, List<JournalEntry>>{},
     void Function(String key)? onSelected,
     Future<void> Function(String monthPrefix)? onExportPdf,
@@ -37,6 +36,7 @@ void main() {
                 selectedDateKey: selectedDateKey,
                 tokens: AppThemes.midnight,
                 language: language,
+                embedded: embedded,
                 entries: entries,
                 onSelected: onSelected ?? (String key) {},
                 onExportPdf: onExportPdf,
@@ -85,20 +85,25 @@ void main() {
         await swipeGrid(tester, const Offset(-35, 0));
         expect(find.text('June 2026'), findsOneWidget);
 
-        // absX 50 > 38 olsa bile absY 50 > absX * 1.2 değil; absY 45 değil.
+        // absX 50 > 38 olsa bile absY 50 > absX * 1.2 değil; yatay eksen
+        // baskın olmadığı için ay değişmez.
         await swipeGrid(tester, const Offset(50, -50));
         expect(find.text('June 2026'), findsOneWidget);
       },
     );
 
-    testWidgets('dokunma: 45 px üzeri dikey kaydırma yılı değiştirir', (
+    testWidgets('dokunma: dikey kaydırma hiçbir şeyi değiştirmez', (
       WidgetTester tester,
     ) async {
       await pumpModal(tester);
 
-      // absY 70 > 45 ve 70 > 8 * 1.2 → yukarı: sonraki yıl.
+      // 25.11.2026: dikey yıl kaydırması kaldırıldı; yıl yalnızca ay
+      // başlığındaki seçimden değişir.
       await swipeGrid(tester, const Offset(8, -70));
-      expect(find.text('June 2027'), findsOneWidget);
+      expect(find.text('June 2026'), findsOneWidget);
+
+      await swipeGrid(tester, const Offset(8, 70));
+      expect(find.text('June 2026'), findsOneWidget);
     });
 
     testWidgets('fare: 40 px eşiği kullanılır', (WidgetTester tester) async {
@@ -168,20 +173,32 @@ void main() {
     });
   });
 
-  testWidgets('AppStrings.calendarHint ızgaradan aşağıda gösterilir', (
+  testWidgets('modal modda ay başlığı chevronu görünür ve yıl seçiciyi açar', (
     WidgetTester tester,
   ) async {
     await pumpModal(tester);
 
-    expect(find.byKey(const Key('calendar_nav_hint')), findsOneWidget);
-    expect(find.text(en.calendarHint), findsOneWidget);
-    final Rect grid = tester.getRect(
-      find.byKey(const Key('calendar_month_grid')),
-    );
-    final Rect hint = tester.getRect(
-      find.byKey(const Key('calendar_nav_hint')),
-    );
-    expect(hint.top, greaterThan(grid.bottom));
+    // Modal (embedded=false): chevron artık da görünür ve tıklanabilirliği
+    // görsel olarak işaretler; ipucu metni kaldırıldı.
+    expect(find.byKey(const Key('calendar_title_chevron')), findsOneWidget);
+    expect(find.byKey(const Key('calendar_nav_hint')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('calendar_month_title')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('calendar_year_grid')), findsOneWidget);
+    expect(find.byKey(const Key('calendar_back_to_month')), findsOneWidget);
+  });
+
+  testWidgets('gömülü panelde chevron görünür, ipucu ve kapatma yoktur', (
+    WidgetTester tester,
+  ) async {
+    // Gömülü mod ayrı testte: pumpWidget aynı tipte ağaçta State'i
+    // yeniden kullandığı için yıl seçici durumu testler arasında taşınır.
+    await pumpModal(tester, embedded: true);
+
+    expect(find.byKey(const Key('calendar_title_chevron')), findsOneWidget);
+    expect(find.byKey(const Key('calendar_nav_hint')), findsNothing);
+    expect(find.byKey(const Key('calendar_close')), findsNothing);
   });
 
   testWidgets('yıl seçici 4 kolonlu; seçili ve bu yıl ayrı vurgulanır', (

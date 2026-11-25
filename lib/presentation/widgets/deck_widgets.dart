@@ -285,50 +285,292 @@ class _MorphFabState extends State<MorphFab>
 }
 
 /// Gün kartının arkasında görünen komşu gün numarası.
-class GhostDayIndicator extends StatelessWidget {
+///
+/// Premium katman (25.11.2026, `docs/PARITY_CONTRACT.md` §9.1):
+/// - gün sayısı değişince odometre gibi yuvarlanan rakamlar
+///   (`reduceMotion` altında anında değişir, `MemoriaGeometry.ghostRoll`)
+/// - kenar fade maskesi: içerik dış (ekran) kenarına doğru solar
+/// - hafta sonunda etiket `t.highlight` tonuna geçer
+/// - komşu gün farklı aydaysa etiket hafta günü yerine ay kısaltmasıdır
+///   (`DateLabels.monthAbbrev`)
+/// - anı göstergesi takvim `_countIndicator` diliyle (nokta / iki nokta / ✦)
+/// - sürükleme `highlight`'ı (0..1) sayıyı `t.highlight` tonuna kaydırır ve
+///   hafif bir glow verir
+class GhostDayIndicator extends StatefulWidget {
   const GhostDayIndicator({
     super.key,
     required this.date,
     required this.language,
     required this.tokens,
     this.compact = false,
+    this.monthContext = false,
+    this.entryCount = 0,
+    this.highlight = 0,
+    this.rollLag = 0,
+    this.fadeTowardRight = false,
   });
 
   final DateTime date;
   final String language;
   final ThemeTokens tokens;
+
+  /// Dar olukta sayı küçülür ve etiket `ghostCompactLabelSize`e iner;
+  /// kenar matematiği (`edge`) değişmez.
   final bool compact;
 
+  /// Komşu gün farklı aydaysa etiket ay kısaltmasıdır (ay sınırı bağlamı).
+  final bool monthContext;
+
+  /// Komşu günün anı sayısı; takvim `_countIndicator` dili çizilir.
+  final int entryCount;
+
+  /// Sürükleme vurgusu (0..1): `t.highlight` tonu + glow.
+  final double highlight;
+
+  /// Stagger (0..1): bu gösterge yuvarlanmaya animasyonun kaçta başlasın.
+  final double rollLag;
+
+  /// Kenar fade'i hangi yöne (dış kenar) solsun; sol göstergede false.
+  final bool fadeTowardRight;
+
   @override
-  Widget build(BuildContext context) {
-    final Widget number = Text(
-      date.day.toString(),
-      maxLines: 1,
-      style: TextStyle(
-        color: tokens.extras.ghostNum,
-        fontSize: compact ? 13 : 34,
-        fontWeight: compact ? FontWeight.w600 : FontWeight.w300,
-        height: 1,
-        fontFamily: 'Outfit',
-      ),
+  State<GhostDayIndicator> createState() => _GhostDayIndicatorState();
+}
+
+class _GhostDayIndicatorState extends State<GhostDayIndicator>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _roll;
+  DateTime? _outgoing;
+  bool _outgoingForward = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _roll = AnimationController(
+      vsync: this,
+      duration: MemoriaGeometry.ghostRoll,
     );
-    if (compact) return FittedBox(fit: BoxFit.scaleDown, child: number);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _roll.duration = motionDuration(context, MemoriaGeometry.ghostRoll);
+  }
+
+  @override
+  void didUpdateWidget(GhostDayIndicator old) {
+    super.didUpdateWidget(old);
+    // Yalnız gün sayısı değişince yuvarlanır; yıl gezinmesinde (aynı gün
+    // sayısı) etiket anında değişir, gereksiz hareket oluşmaz.
+    if (old.date.day == widget.date.day) return;
+    _outgoingForward = widget.date.isAfter(old.date);
+    _outgoing = old.date;
+    if (reduceMotion(context)) {
+      _outgoing = null;
+      return;
+    }
+    _roll.forward(from: 0).whenComplete(() {
+      if (mounted && _outgoing != null) {
+        setState(() => _outgoing = null);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _roll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      _fadeEdges(_withRoll(_content(widget.date)));
+
+  /// Verilen tarih için içerik. Kompakt modda sayı + küçük etiket satırı
+  /// (daha önce yalnız sayıydı; ay/hafta sonu/anı bağlamı dar olukta da
+  /// görünür kalır, yatay ölçüler değişmez).
+  Widget _content(DateTime date) {
+    final Widget number = _number(date);
+    if (widget.compact) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          FittedBox(fit: BoxFit.scaleDown, child: number),
+          const SizedBox(height: 1),
+          _label(date, small: true),
+          if (widget.entryCount > 0) ...<Widget>[
+            const SizedBox(height: 1),
+            _memoryIndicator(),
+          ],
+        ],
+      );
+    }
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
         number,
         const SizedBox(height: 2),
-        Text(
-          DateLabels.weekday(date, language).toUpperCase(),
-          style: TextStyle(
-            color: tokens.extras.ghostLabel,
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-            letterSpacing: 0.5,
-            fontFamily: 'Outfit',
+        _label(date),
+        if (widget.entryCount > 0) ...<Widget>[
+          const SizedBox(height: 3),
+          _memoryIndicator(),
+        ],
+      ],
+    );
+  }
+
+  Widget _number(DateTime date) {
+    final ThemeTokens t = widget.tokens;
+    final double emphasis = widget.highlight.clamp(0.0, 1.0);
+    final Color base = t.extras.ghostNum;
+    final Color color = emphasis <= 0
+        ? base
+        : Color.lerp(
+                base,
+                t.highlight,
+                emphasis * MemoriaGeometry.ghostDragTint,
+              ) ??
+              base;
+    return Text(
+      date.day.toString(),
+      maxLines: 1,
+      style: TextStyle(
+        color: color,
+        fontSize: widget.compact ? 13 : 34,
+        fontWeight: widget.compact ? FontWeight.w600 : FontWeight.w300,
+        height: 1,
+        fontFamily: 'Outfit',
+        fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+        shadows: emphasis <= 0
+            ? null
+            : <Shadow>[
+                Shadow(
+                  color: t.highlight.withValues(alpha: .45 * emphasis),
+                  blurRadius: MemoriaGeometry.ghostDragGlow * emphasis,
+                ),
+              ],
+      ),
+    );
+  }
+
+  Widget _label(DateTime date, {bool small = false}) {
+    final ThemeTokens t = widget.tokens;
+    final bool crossMonth = widget.monthContext;
+    final bool weekend = date.weekday >= DateTime.saturday;
+    final String text =
+        (crossMonth
+                ? DateLabels.monthAbbrev(date.month, widget.language)
+                : DateLabels.weekday(date, widget.language))
+            .toUpperCase();
+    return Text(
+      text,
+      maxLines: 1,
+      style: TextStyle(
+        // Hafta sonu vurgusu takvimin `t.highlight` ailesiyle aynı dil.
+        color: !crossMonth && weekend ? t.highlight : t.extras.ghostLabel,
+        fontSize: small ? MemoriaGeometry.ghostCompactLabelSize : 12,
+        fontWeight: FontWeight.w600,
+        letterSpacing: small ? 0.3 : 0.5,
+        height: 1,
+        fontFamily: 'Outfit',
+        fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+      ),
+    );
+  }
+
+  /// Takvim `_countIndicator` dili: 1 nokta / 2 nokta / ≥4 ✦.
+  Widget _memoryIndicator() {
+    final Color color = widget.tokens.highlight;
+    final int count = widget.entryCount;
+    if (count >= 4) {
+      return Text(
+        '✦',
+        key: const Key('deck_ghost_memory'),
+        style: TextStyle(
+          color: color,
+          fontFamily: 'Outfit',
+          fontSize: 9,
+          height: 1,
+        ),
+      );
+    }
+    if (count >= 2) {
+      return Row(
+        key: const Key('deck_ghost_memory'),
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          _dot(color, 4, 1),
+          const SizedBox(width: 2.5),
+          _dot(color, 4, .7),
+        ],
+      );
+    }
+    return _dot(color, 4.5, 1, key: const Key('deck_ghost_memory'));
+  }
+
+  Widget _dot(Color color, double size, double opacity, {Key? key}) =>
+      Container(
+        key: key,
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: opacity),
+          shape: BoxShape.circle,
+        ),
+      );
+
+  /// Odometre: çıkan içerik yukarı (ileri) kayarak söner, giren içerik
+  /// alttan gelir; `rollLag` sağ göstergeyi hafif geciktirir (stagger).
+  Widget _withRoll(Widget incoming) {
+    final DateTime? outgoingDate = _outgoing;
+    if (outgoingDate == null) return incoming;
+    final double lag = widget.rollLag.clamp(0.0, .6);
+    final double v = _roll.value;
+    final double inT = smoothOutCurve.transform(
+      ((v - lag) / (1 - lag)).clamp(0.0, 1.0),
+    );
+    final double outT = Curves.easeInCubic.transform((v / .55).clamp(0.0, 1.0));
+    final double dir = _outgoingForward ? 1 : -1;
+    final double slide = MemoriaGeometry.ghostRollSlide;
+    return Stack(
+      clipBehavior: Clip.none,
+      alignment: Alignment.center,
+      children: <Widget>[
+        Opacity(
+          opacity: 1 - outT,
+          child: Transform.translate(
+            offset: Offset(0, -dir * slide * outT),
+            child: _content(outgoingDate),
+          ),
+        ),
+        Opacity(
+          opacity: inT,
+          child: Transform.translate(
+            offset: Offset(0, dir * slide * (1 - inT)),
+            child: incoming,
           ),
         ),
       ],
+    );
+  }
+
+  /// Kenar fade maskesi: dış (ekran) kenarı0'a, iç kenar tam opaklığa iner.
+  Widget _fadeEdges(Widget child) {
+    final bool toRight = widget.fadeTowardRight;
+    return ShaderMask(
+      blendMode: BlendMode.dstIn,
+      shaderCallback: (Rect bounds) => LinearGradient(
+        begin: toRight ? Alignment.centerLeft : Alignment.centerRight,
+        end: toRight ? Alignment.centerRight : Alignment.centerLeft,
+        colors: const <Color>[
+          Color(0xFFFFFFFF),
+          Color(0xFFFFFFFF),
+          Color(0x00FFFFFF),
+        ],
+        stops: <double>[0, 1 - MemoriaGeometry.ghostFadeOuter, 1],
+      ).createShader(bounds),
+      child: child,
     );
   }
 }

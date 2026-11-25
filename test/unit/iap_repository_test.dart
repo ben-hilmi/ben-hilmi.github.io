@@ -28,6 +28,10 @@ class _FakeIapStore implements IapStore {
   final List<Duration> restoreDelays = <Duration>[];
   int _queryCalls = 0;
   int _restoreCalls = 0;
+  bool isStoreAvailable = true;
+
+  @override
+  Future<bool> isAvailable() async => isStoreAvailable;
 
   @override
   Stream<List<PurchaseDetails>> get purchaseStream => purchases.stream;

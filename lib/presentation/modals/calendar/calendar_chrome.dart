@@ -118,7 +118,7 @@ extension _CalendarChrome on _CalendarModalState {
           letterSpacing: 0.2,
         );
     return Container(
-      padding: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.only(bottom: 6),
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: t.extras.cardHeaderBorder)),
       ),
@@ -181,7 +181,7 @@ extension _CalendarChrome on _CalendarModalState {
     final Widget? pdf = widget.onExportPdf == null ? null : _pdfFooterButton(t);
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
-        final bool stacked = pdf != null && constraints.maxWidth < 340;
+        final bool stacked = pdf != null && constraints.maxWidth < 305;
         final Widget actions = Row(
           children: <Widget>[
             Expanded(child: summary),
@@ -227,10 +227,8 @@ extension _CalendarChrome on _CalendarModalState {
           ),
           onTap: _pdfBusy ? null : _handleExportPdf,
           child: Container(
-            constraints: const BoxConstraints(
-              minHeight: MemoriaGeometry.minimumTouchTarget,
-            ),
-            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+            constraints: const BoxConstraints(minHeight: 36),
+            padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(
                 MemoriaGeometry.modalRadiusCompact * .6,
@@ -242,8 +240,8 @@ extension _CalendarChrome on _CalendarModalState {
               children: <Widget>[
                 if (_pdfBusy)
                   SizedBox(
-                    width: 15,
-                    height: 15,
+                    width: 14,
+                    height: 14,
                     child: CircularProgressIndicator(
                       strokeWidth: 2,
                       valueColor: AlwaysStoppedAnimation<Color>(t.highlight),
@@ -252,10 +250,10 @@ extension _CalendarChrome on _CalendarModalState {
                 else
                   Icon(
                     Icons.picture_as_pdf_outlined,
-                    size: 15,
+                    size: 14,
                     color: t.highlight,
                   ),
-                const SizedBox(width: 6),
+                const SizedBox(width: 4),
                 Flexible(
                   child: Text(
                     widget.embedded && !_pdfBusy ? 'PDF' : label,
@@ -264,7 +262,7 @@ extension _CalendarChrome on _CalendarModalState {
                     style: TextStyle(
                       color: t.entryText,
                       fontFamily: 'Outfit',
-                      fontSize: 12,
+                      fontSize: 11,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -331,10 +329,8 @@ extension _CalendarChrome on _CalendarModalState {
           ),
           onTap: onPressed,
           child: Container(
-            constraints: const BoxConstraints(
-              minHeight: MemoriaGeometry.minimumTouchTarget,
-            ),
-            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+            constraints: const BoxConstraints(minHeight: 36),
+            padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(
                 MemoriaGeometry.modalRadiusCompact * .6,
@@ -344,8 +340,8 @@ extension _CalendarChrome on _CalendarModalState {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: <Widget>[
-                Icon(icon, size: 15, color: t.highlight),
-                const SizedBox(width: 6),
+                Icon(icon, size: 14, color: t.highlight),
+                const SizedBox(width: 4),
                 Flexible(
                   child: Text(
                     label,
@@ -353,7 +349,7 @@ extension _CalendarChrome on _CalendarModalState {
                     style: TextStyle(
                       color: t.entryText,
                       fontFamily: 'Outfit',
-                      fontSize: 12,
+                      fontSize: 11,
                       fontWeight: FontWeight.w600,
                     ),
                   ),

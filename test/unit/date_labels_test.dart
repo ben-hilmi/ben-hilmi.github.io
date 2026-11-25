@@ -32,4 +32,22 @@ void main() {
     expect(DateLabels.monthName(11, 'en'), 'November');
     expect(DateLabels.monthName(11, 'pt'), 'Novembro');
   });
+
+  test('ay kısaltmaları 7 dilde ay adlarıyla aynı sıralamadadır', () {
+    // Ay sınırı bağlamı (hayalet gün göstergesi, PARITY_CONTRACT §9.1).
+    expect(
+      DateLabels.monthAbbrevs.keys.toSet(),
+      DateLabels.months.keys.toSet(),
+    );
+    for (final String lang in DateLabels.months.keys) {
+      expect(DateLabels.monthAbbrevs[lang]!.length, 12);
+    }
+    expect(DateLabels.monthAbbrev(11, 'tr'), 'Kas');
+    expect(DateLabels.monthAbbrev(11, 'en'), 'Nov');
+    expect(DateLabels.monthAbbrev(1, 'en'), 'Jan');
+    // CJK'de tam ay adı zaten kısa; kısaltma `months` ile aynıdır.
+    expect(DateLabels.monthAbbrev(11, 'ja'), DateLabels.monthName(11, 'ja'));
+    // Bilinmeyen dil yedeğe düşer (monthName ile aynı davranış).
+    expect(DateLabels.monthAbbrev(11, 'xx'), DateLabels.monthAbbrev(11, 'tr'));
+  });
 }

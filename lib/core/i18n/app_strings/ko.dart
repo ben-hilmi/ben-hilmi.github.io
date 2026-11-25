@@ -101,7 +101,6 @@ const Map<String, String> _stringsKo = <String, String>{
   'returnWord': '이동',
   'monthSummary': '월별 보기',
   'selectYear': '연도 선택',
-  'calendarHint': '좌우로 밀어 월, 위아래로 밀어 연도',
   'calendarPdfTemplate': '{m} 다운로드 (PDF)',
   'pdfPreparing': 'PDF 준비 중...',
   'pdfError': 'PDF를 만들 수 없습니다. 다시 시도해 주세요.',
