@@ -119,6 +119,14 @@ class ThemeTokens {
 
   Color get navButtonActiveBg => _mix(highlight, cardBgFocus, .20);
 
+  /// Üst gezinme düğmelerinin kontrol yüzeyi.
+  ///
+  /// Gün kartındaki "bugüne dön" FAB'ı dolgusuz olduğu için bu yüzeyi kullanmaz.
+  ///
+  /// Değer mevcut nav yüzeyi karışımıyla birebir aynıdır; tema özel istisna yok.
+  Color get controlSurface =>
+      Color.lerp(cardBgFocus, navButtonBg, .48) ?? cardBgFocus;
+
   Color get navButtonBorder => accentEdge.withValues(alpha: .36);
 
   Color get navButtonHoverBorder => accentEdge.withValues(alpha: .46);

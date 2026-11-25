@@ -42,10 +42,7 @@ void main() {
     for (final ThemeTokens theme in AppThemes.all) {
       final Color card = Color.alphaBlend(theme.cardBgFocus, theme.appBg);
       final Color note = Color.alphaBlend(theme.entryBg, card);
-      final Color navigation = Color.alphaBlend(
-        Color.lerp(theme.cardBgFocus, theme.navButtonBg, .48)!,
-        card,
-      );
+      final Color navigation = Color.alphaBlend(theme.controlSurface, card);
       final Color panel = Color.alphaBlend(theme.modalBg, theme.appBg);
       expect(
         contrast(theme.entryText, note),

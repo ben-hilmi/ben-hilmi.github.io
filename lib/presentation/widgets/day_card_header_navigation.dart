@@ -201,11 +201,7 @@ class _HeaderButtonState extends State<HeaderButton> {
                               alpha: .14,
                             ),
                           ),
-                          color: Color.lerp(
-                            tokens.cardBgFocus,
-                            tokens.navButtonBg,
-                            .48,
-                          ),
+                          color: tokens.controlSurface,
                           boxShadow: <BoxShadow>[
                             BoxShadow(
                               color: tokens.cardShadow,

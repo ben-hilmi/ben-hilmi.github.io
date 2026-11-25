@@ -202,9 +202,8 @@ class _MorphFabState extends State<MorphFab>
         onEnter: (_) => _setHovered(true),
         onExit: (_) => _setHovered(false),
         child: Material(
-          color: widget.tokens.id == 'blossom'
-              ? widget.tokens.entryBg
-              : widget.tokens.cardBgFocus,
+          // Dolgu ve gölge yok: yazı, çerçeve ve ikon tema renklerinde kalır.
+          color: Colors.transparent,
           borderRadius: BorderRadius.circular(MemoriaGeometry.fabRadius),
           child: InkWell(
             key: const Key('morph_fab_today'),
@@ -254,13 +253,6 @@ class _MorphFabState extends State<MorphFab>
                       color: widget.tokens.accentBorder,
                       width: MemoriaGeometry.fabBorderWidth,
                     ),
-                    boxShadow: <BoxShadow>[
-                      BoxShadow(
-                        color: widget.tokens.extras.sendShadow,
-                        blurRadius: 12,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
