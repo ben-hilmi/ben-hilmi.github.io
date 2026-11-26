@@ -295,8 +295,9 @@ dikey pay kartın görsel kenarlarına aktarılır:
   fontu üretir. `HomeDeckLayout.ghostYearCardExtension` =
   `((bandHeight - scaledFontSize) / 2 + headerShift) × ratio` değerini
   döndürür (negatifse 0). `ghostYearHeaderShift` 3 px ve `slack / 2` ile
-  sınırlıdır; `ghostYearCardExtensionRatio` 1,5'tir (mevcut payın yarısı
-  kadar daha büyütme). Sonuç bant yüksekliğiyle sınırlıdır.
+  sınırlıdır; `ghostYearCardExtensionRatio` 0,75'tir (mevcut payın dörtte
+  üçü kadar uzatma; rakamla kart kenarı arasında ince bir boşluk kalır).
+  Sonuç bant yüksekliğiyle sınırlıdır.
 - `GhostYear` rakamı üst bantta 3 px **yukarı**, alt bantta 3 px **aşağı**
   kaydırır (`transformHitTests: false`). Kazanılan iç boşluk aynı ölçüde kart
   uzantısına eklenir: üst bandın alt kenarı kartın üstünü, alt bandın üst

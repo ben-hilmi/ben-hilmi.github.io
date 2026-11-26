@@ -78,6 +78,13 @@ void main() {
       addTearDown(tester.view.reset);
       await tester.pumpWidget(buildFaz3App().app);
       await tester.pumpAndSettle();
+      // Açılış odağı ilk kaydırmada kalkar; geometri ölçümünü bu geçişten
+      // ayırmak için besteci odaktan erken çıkarılır.
+      tester
+          .widget<TextField>(find.byKey(const Key('composer_input')))
+          .focusNode!
+          .unfocus();
+      await tester.pumpAndSettle();
       final Finder stage = find.byKey(const Key('deck_card_stage'));
       tester
           .element(stage)

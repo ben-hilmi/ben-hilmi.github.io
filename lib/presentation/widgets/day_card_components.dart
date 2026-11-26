@@ -71,14 +71,12 @@ class EmptyPrompt extends StatelessWidget {
     required this.text,
     required this.isFocused,
     this.onTap,
-    this.onPointerDown,
   });
 
   final ThemeTokens tokens;
   final String text;
   final bool isFocused;
   final VoidCallback? onTap;
-  final PointerDownEventListener? onPointerDown;
 
   @override
   Widget build(BuildContext context) {
@@ -87,42 +85,39 @@ class EmptyPrompt extends StatelessWidget {
         primary: false,
         physics: const NeverScrollableScrollPhysics(),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        child: Listener(
-          onPointerDown: onPointerDown,
-          child: Semantics(
-            button: onTap != null,
-            child: GestureDetector(
-              onTap: onTap,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: isFocused ? 260 : 240),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    if (isFocused) ...<Widget>[
-                      ExcludeSemantics(
-                        child: FeatherIcon(
-                          color: tokens.id == 'blossom'
-                              ? tokens.navigationIcon ?? tokens.highlight
-                              : tokens.highlight.withValues(alpha: .82),
-                          size: 24,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                    ],
-                    Text(
-                      text,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: tokens.emptyText,
-                        fontSize: isFocused ? 17 : 14,
-                        fontWeight: isFocused
-                            ? FontWeight.w600
-                            : FontWeight.w500,
-                        height: 1.45,
+        child: Semantics(
+          button: onTap != null,
+          child: GestureDetector(
+            onTap: onTap,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: isFocused ? 260 : 240),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  if (isFocused) ...<Widget>[
+                    ExcludeSemantics(
+                      child: FeatherIcon(
+                        color: tokens.id == 'blossom'
+                            ? tokens.navigationIcon ?? tokens.highlight
+                            : tokens.highlight.withValues(alpha: .82),
+                        size: 88,
                       ),
                     ),
+                    const SizedBox(height: 16),
                   ],
-                ),
+                  Text(
+                    text,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: tokens.emptyText,
+                      fontSize: isFocused ? 17 : 14,
+                      fontWeight: isFocused
+                          ? FontWeight.w600
+                          : FontWeight.w500,
+                      height: 1.45,
+                    ),
+                  ),
+                ],
               ),
             ),
           ),

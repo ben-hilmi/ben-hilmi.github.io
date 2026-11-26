@@ -1,5 +1,3 @@
-import 'dart:ui';
-
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -271,11 +269,10 @@ class _EntryTileState extends State<EntryTile> {
 
   Widget _body(ThemeTokens tokens, String text) {
     return Listener(
-      onPointerDown: (event) {
-        if (event.kind == PointerDeviceKind.mouse) {
-          widget.onControlPointerDown?.call(event);
-        }
-      },
+      // Dokunmatik uzun basma ile metin seçimi de bir kontrol etkileşimidir:
+      // seçim sürüklemesinin gün/yıl kaydırmasına dönüşmemesi için bütün
+      // pointer türleri dışlanır.
+      onPointerDown: widget.onControlPointerDown,
       child: SelectableText(
         text,
         style: TextStyle(

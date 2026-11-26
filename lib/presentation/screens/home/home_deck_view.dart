@@ -335,21 +335,36 @@ extension _HomeDeckView on _HomeDeckState {
                                           language: _language,
                                         ),
                                       // Vite `MorphFab`: mutlak konumlu; akışta
-                                      // 48px'lik bir satır bırakmaz.
+                                      // 48px'lik bir satır bırakmaz. Kart
+                                      // ortalandığı için sağ kenar `gutter`
+                                      // kadar içeridedir; tuş kartın içinde
+                                      // kalacak şekilde `gutter` + içerki pay
+                                      // kadar sağa çekilir. Taslak `fabRight`
+                                      // (15px) payı görsel olarak fazla
+                                      // bulundu; tuş kenara 6px daha yaklaştırılır.
                                       if (journal.selectedDateKey !=
                                           JournalDateUtils.todayKey())
                                         Positioned(
-                                          right: MemoriaGeometry.fabRight,
+                                          right: gutter +
+                                              MemoriaGeometry.fabRight -
+                                              6,
                                           bottom: MemoriaGeometry.fabBottomGap,
                                           child: DeckControlVisibility(
                                             visible: _deckControlsVisible,
-                                            child: MorphFab(
-                                              tokens: t,
-                                              label: s.todayBtn,
-                                              todayWord: s.todayWord,
-                                              returnWord: s.returnWord,
-                                              dateKey: journal.selectedDateKey,
-                                              onTap: _jumpToToday,
+                                            child: Listener(
+                                              onPointerDown: (event) =>
+                                                  _gestures.excludePointer(
+                                                    event.pointer,
+                                                  ),
+                                              child: MorphFab(
+                                                tokens: t,
+                                                label: s.todayBtn,
+                                                todayWord: s.todayWord,
+                                                returnWord: s.returnWord,
+                                                dateKey:
+                                                    journal.selectedDateKey,
+                                                onTap: _jumpToToday,
+                                              ),
                                             ),
                                           ),
                                         ),
@@ -751,22 +766,32 @@ extension _HomeDeckView on _HomeDeckState {
           child: child,
         );
       },
-      child: Stack(
+      // Stack, gelen sıkı sahne kısıtlarıyla sınırlanır; kartın bantlara
+      // doğru uzanan `cardExtension` payı ancak Stack sahneden büyük
+      // çizilerek verilebilir. OverflowBox ortalar, klip kenarları korur (§9.3).
+      child: OverflowBox(
         alignment: Alignment.center,
-        clipBehavior: Clip.none,
-        children: [
-          for (final date in dates.entries)
-            _deckCard(
-              date.key,
-              JournalDateUtils.key(date.value),
-              cardSize,
-              stageSize,
-              topReveal,
-              bottomReveal,
-              tokens,
-              journal,
-            ),
-        ],
+        minWidth: stageSize.width,
+        maxWidth: stageSize.width,
+        minHeight: stageSize.height + cardExtension * 2,
+        maxHeight: stageSize.height + cardExtension * 2,
+        child: Stack(
+          alignment: Alignment.center,
+          clipBehavior: Clip.none,
+          children: [
+            for (final date in dates.entries)
+              _deckCard(
+                date.key,
+                JournalDateUtils.key(date.value),
+                cardSize,
+                stageSize,
+                topReveal,
+                bottomReveal,
+                tokens,
+                journal,
+              ),
+          ],
+        ),
       ),
     );
   }

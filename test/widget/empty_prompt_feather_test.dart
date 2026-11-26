@@ -61,7 +61,7 @@ void main() {
               ? tokens.navigationIcon ?? tokens.highlight
               : tokens.highlight.withValues(alpha: .82),
         );
-        expect(icon.size, 24);
+        expect(icon.size, 88);
       },
     );
   }

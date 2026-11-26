@@ -202,6 +202,11 @@ class _HomeDeckState extends State<HomeDeck>
   final GlobalKey _calendarPaneKey = GlobalKey();
   bool _composerFocused = false;
 
+  /// `LockGate` açılış doğrulaması sırasında `ExcludeFocus` uyguladığı için
+  /// TextField'ın `autofocus` isteği kaybolabilir. Kilit açılınca odağı bir
+  /// kez geri kurmak için kullanılır.
+  bool _composerFocusPending = true;
+
   /// Vite `useSwipeNudge`: rehber ziyareti başına tek oynatma hakkı.
   late final SwipeNudge _swipeNudge;
   late final AnimationController _nudgeAnimation;
@@ -320,8 +325,14 @@ class _HomeDeckState extends State<HomeDeck>
       if (mounted && !_adDisposed) {
         _updateAdBlocked();
         _reminders.handlePrivacyChange(state.mode.value != 'off');
+        if (state.status == lock.LockStatus.unlocked) {
+          _restoreInitialComposerFocus();
+        }
       }
     });
+    if (context.read<LockBloc>().state.status == lock.LockStatus.unlocked) {
+      _restoreInitialComposerFocus();
+    }
     _currentPageKey = context.read<JournalBloc>().state.selectedDateKey;
     final JournalRepository journal = context.read<JournalRepository>();
     _draft = HomeDeckDraftController(
@@ -427,6 +438,19 @@ class _HomeDeckState extends State<HomeDeck>
     editingEntry: _editingEntry != null,
     composerHasText: (_composerText ?? '').isNotEmpty,
   );
+
+  /// Açılışta kilit doğrulaması bitene kadar besteci odağı alınamaz; kilit
+  /// açıldığında tek seferlik olarak yeniden istenir. Rehber oynayacaksa veya
+  /// taslak geri yüklenecekse odak bilinçli olarak verilmez.
+  void _restoreInitialComposerFocus() {
+    if (!_composerFocusPending) return;
+    _composerFocusPending = false;
+    if (_guideWillPlay || _restoredComposer) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _composerFocus.hasFocus || _navigationBlocked) return;
+      _composerFocus.requestFocus();
+    });
+  }
 
   void _updateAdBlocked() {
     if (_adDisposed) return;
@@ -740,9 +764,10 @@ class _HomeDeckState extends State<HomeDeck>
 
   /// Vite `TimelineModal`: aylık özet gömülü görünüm değil, üst hizalı modal
   /// olarak açılır. Gün seçimi journal bloc'u günceller ve modal kapanır.
+  /// Geçiş reklamı gösterilmez; özet akışındaki tek reklam modal içindeki
+  /// native banner'dır (`TimelineModal.adBuilder`).
   Future<void> _openTimeline(ThemeTokens tokens) async {
     if (_navigationBlocked) return;
-    unawaited(_cadence.onInterstitialAction());
     final JournalBloc bloc = context.read<JournalBloc>();
     await showMemoriaDialog<void>(
       context: context,

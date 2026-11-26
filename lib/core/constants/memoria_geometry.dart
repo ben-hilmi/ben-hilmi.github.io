@@ -149,7 +149,7 @@ abstract final class MemoriaGeometry {
   /// Kazanılan yıl boşluğunun kart uzantısına çarpanı (§9.3).
   ///
   /// `1.5`, mevcut payın yarısı kadar daha büyütme demektir.
-  static const double ghostYearCardExtensionRatio = 1.5;
+  static const double ghostYearCardExtensionRatio = 0.75;
 
   /// Caption'ın görünmeye başladığı / tam opak olduğu dikey mesafe (px).
   /// Büyümeden önce görünür (`ghostYearGrowthStart` değerinden küçük).

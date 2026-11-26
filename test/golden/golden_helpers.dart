@@ -114,6 +114,7 @@ Widget themedShowcase(ThemeTokens tokens) {
             tokens: tokens,
             onSubmit: (_) {},
             hint: const AppStrings('tr').composerHint,
+            autoFocus: false,
           ),
         ],
       ),

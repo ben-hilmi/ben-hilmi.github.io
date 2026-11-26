@@ -8,7 +8,7 @@ import 'package:memoria_flutter/presentation/utils/home_deck_layout.dart';
 /// ağacı kullanılmaz.
 void main() {
   group('HomeDeckLayout.ghostYearCardExtension', () {
-    test('22 px bantta 15 px yıl: kazanılan pay yarı oranında büyütülür', () {
+    test('22 px bantta 15 px yıl: kazanılan pay oranında büyütülür', () {
       final double extension = HomeDeckLayout.ghostYearCardExtension(
         bandHeight: 22,
         fontSize: MemoriaGeometry.ghostYearFontSize,
@@ -20,7 +20,7 @@ void main() {
         extension,
         closeTo(gained * MemoriaGeometry.ghostYearCardExtensionRatio, 1e-12),
       );
-      expect(extension, closeTo(9.75, 1e-12));
+      expect(extension, closeTo(4.875, 1e-12));
       expect(
         extension / MemoriaGeometry.ghostYearCardExtensionRatio,
         closeTo(gained, 1e-12),
@@ -38,14 +38,14 @@ void main() {
       );
     });
 
-    test('büyük textScaler ile bant font + 4 olur, pay 6 px olur', () {
+    test('büyük textScaler ile bant font + 4 olur, pay 3 px olur', () {
       // 15 px × 1.5 = 22.5 px font; GhostYear.bandHeight = max(22, 22.5 + 4).
       final double extension = HomeDeckLayout.ghostYearCardExtension(
         bandHeight: 26.5,
         fontSize: 22.5,
       );
 
-      expect(extension, closeTo(6, 1e-12));
+      expect(extension, closeTo(3, 1e-12));
     });
 
     test('header kayması boşluğun yarısıyla sınırlıdır', () {
@@ -54,8 +54,8 @@ void main() {
         fontSize: 12,
       );
 
-      // slack = 10 → taban 5, kayma en fazla 5 olabilir; kazanç 8 × 1,5.
-      expect(extension, closeTo(12, 1e-12));
+      // slack = 10 → taban 5, kayma en fazla 5 olabilir; kazanç 8 × 0,75.
+      expect(extension, closeTo(6, 1e-12));
       expect(extension, lessThanOrEqualTo(22));
       expect(
         HomeDeckLayout.ghostYearHeaderShift(

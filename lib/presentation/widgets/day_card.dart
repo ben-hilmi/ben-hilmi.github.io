@@ -283,7 +283,6 @@ class DayCard extends StatelessWidget {
                                 text: strings.emptyPrompt,
                                 isFocused: isFocused,
                                 onTap: onCompose,
-                                onPointerDown: onControlPointerDown,
                               )
                             : Listener(
                                 onPointerDown: onEntriesPointerDown,

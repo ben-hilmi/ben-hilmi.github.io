@@ -32,34 +32,46 @@ class SwipeNudgeOverlay extends StatelessWidget {
     final Color surface = _surface;
     final Color ink = _ink;
 
-    Widget caption(SwipeNudgeCaption which, double start, double end) {
+    /// Metin kendi kaydırma yönüne yerleştirilir: sağa kaydır → sağda,
+    /// sola → solda, yukarı → üstte, aşağı → altta. Dar kartlarda taşmaması
+    /// için genişlik sınırlanır, uzun etiketler iki satıra sarılır.
+    Widget caption(
+      SwipeNudgeCaption which,
+      double start,
+      double end,
+      Offset offset,
+    ) {
       final double opacity = SwipeNudgeVisual.captionOpacity(
         progress,
         start: start,
         end: end,
       );
-      return Opacity(
-        opacity: opacity,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
-          decoration: BoxDecoration(
-            color: surface,
-            borderRadius: BorderRadius.circular(
-              MemoriaGeometry.modalRadiusCompact * .6,
+      return Transform.translate(
+        offset: offset,
+        child: Opacity(
+          opacity: opacity,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+            constraints: const BoxConstraints(maxWidth: 116),
+            decoration: BoxDecoration(
+              color: surface,
+              borderRadius: BorderRadius.circular(
+                MemoriaGeometry.modalRadiusCompact * .6,
+              ),
+              boxShadow: <BoxShadow>[
+                BoxShadow(color: tokens.cardShadow, blurRadius: 12),
+              ],
             ),
-            boxShadow: <BoxShadow>[
-              BoxShadow(color: tokens.cardShadow, blurRadius: 12),
-            ],
-          ),
-          child: Text(
-            SwipeNudgeVisual.caption(language, which),
-            key: Key('swipe_nudge_caption_${which.name}'),
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: ink,
-              fontSize: 13,
-              fontWeight: FontWeight.w500,
-              height: 1.35,
+            child: Text(
+              SwipeNudgeVisual.caption(language, which),
+              key: Key('swipe_nudge_caption_${which.name}'),
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: ink,
+                fontSize: 11,
+                fontWeight: FontWeight.w500,
+                height: 1.35,
+              ),
             ),
           ),
         ),
@@ -118,20 +130,40 @@ class SwipeNudgeOverlay extends StatelessWidget {
               ),
             ),
           ),
+          // Eski `1 + 36 / maxHeight` hizası metinleri kartın dışına atıyordu.
+          // Artık dört metin de elin etrafında, kendi yönünde durur.
           Positioned.fill(
             child: LayoutBuilder(
               builder: (BuildContext context, BoxConstraints c) {
-                if (c.maxHeight <= 0) return const SizedBox.shrink();
+                final double dx = c.maxWidth * .25;
+                // Dikey metinler yatay olanlardan daha yakın durur; elin
+                // hemen üstü/altı hissini verir.
+                final double dy = c.maxHeight * .22;
                 return Align(
-                  alignment: Alignment(0, 1 + 36 / c.maxHeight),
+                  alignment: const Alignment(0, .04),
                   child: Stack(
                     clipBehavior: Clip.none,
                     alignment: Alignment.center,
                     children: <Widget>[
-                      caption(SwipeNudgeCaption.right, .06, .19),
-                      caption(SwipeNudgeCaption.left, .29, .41),
-                      caption(SwipeNudgeCaption.up, .54, .66),
-                      caption(SwipeNudgeCaption.down, .76, .91),
+                      caption(
+                        SwipeNudgeCaption.right,
+                        .06,
+                        .19,
+                        Offset(dx, 0),
+                      ),
+                      caption(
+                        SwipeNudgeCaption.left,
+                        .29,
+                        .41,
+                        Offset(-dx, 0),
+                      ),
+                      caption(SwipeNudgeCaption.up, .54, .66, Offset(0, -dy)),
+                      caption(
+                        SwipeNudgeCaption.down,
+                        .76,
+                        .91,
+                        Offset(0, dy),
+                      ),
                     ],
                   ),
                 );

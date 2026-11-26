@@ -82,6 +82,7 @@ void main() {
         tokens: AppThemes.midnight,
         onSubmit: (_) {},
         hint: const AppStrings('tr').composerHint,
+        autoFocus: false,
       ),
       tokens: AppThemes.midnight,
     );

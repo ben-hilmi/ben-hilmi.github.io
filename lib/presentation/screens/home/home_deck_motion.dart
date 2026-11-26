@@ -162,9 +162,12 @@ extension _HomeDeckMotion on _HomeDeckState {
       unawaited(_settleDeckSwipe(SwipeAxis.vertical, direction));
 
   void _onPointerDown(PointerDownEvent event) {
+    // Besteci odaklıyken ilk dokunuş klavyeyi kapatır; aynı hareketin
+    // kaydırma olarak da sayılması gerekir, aksi hâlde kullanıcı ikinci kez
+    // kaydırmak zorunda kalır. `down()` ayrıca child control'lerin koyduğu
+    // `excludePointer` işaretini de bu noktada tüketir.
     if (_composerFocused && !_navigationBlocked) {
       FocusManager.instance.primaryFocus?.unfocus();
-      return;
     }
     if (!_deckSettling && _fullCardAd.state.value?.active != true) {
       _gestures.down(event);

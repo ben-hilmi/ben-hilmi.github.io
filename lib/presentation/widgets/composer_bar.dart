@@ -298,6 +298,7 @@ class _ComposerBarState extends State<ComposerBar> {
                         textInputAction: TextInputAction.newline,
                         onChanged: widget.onTextChanged,
                         focusNode: _focus,
+                        autofocus: widget.autoFocus,
                         style: TextStyle(
                           color: t.entryText,
                           fontSize: 15,
