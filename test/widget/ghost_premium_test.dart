@@ -236,7 +236,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('pasif hayalet rakamı blur ile çizilir, vurguyla netleşir', (
+  testWidgets('pasif hayalet rakamı 0.92 ölçekle çizilir, vurguyla 1.0a gelir', (
     WidgetTester tester,
   ) async {
     Widget tree({required double highlight, bool reduced = false}) =>
@@ -254,19 +254,54 @@ void main() {
           ),
         );
 
-    Finder blurLayer() => find.ancestor(
-      of: find.text('25'),
-      matching: find.byType(ImageFiltered),
-    );
+    double numberScale() => tester
+        .widget<Transform>(
+          find.ancestor(
+            of: find.text('25'),
+            matching: find.byType(Transform),
+          ).first,
+        )
+        .transform
+        .storage[0];
 
     await tester.pumpWidget(tree(highlight: 0));
-    expect(tester.widget<ImageFiltered>(blurLayer()).enabled, isTrue);
+    expect(numberScale(), closeTo(.92, 1e-6));
 
     await tester.pumpWidget(tree(highlight: 1));
-    expect(tester.widget<ImageFiltered>(blurLayer()).enabled, isFalse);
+    expect(numberScale(), closeTo(1.0, 1e-6));
 
     await tester.pumpWidget(tree(highlight: 0, reduced: true));
-    expect(tester.widget<ImageFiltered>(blurLayer()).enabled, isFalse);
+    expect(numberScale(), closeTo(1.0, 1e-6));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('hayalet gün kısaltması gün sayısının tam altında ortalanır', (
+    WidgetTester tester,
+  ) async {
+    Future<void> verifyCentered(DateTime date, String label) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Center(
+            child: SizedBox(
+              width: 64,
+              child: Center(
+                child: GhostDayIndicator(
+                  date: date,
+                  language: 'tr',
+                  tokens: AppThemes.midnight,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      final Rect numberRect = tester.getRect(find.text('${date.day}'));
+      final Rect labelRect = tester.getRect(find.text(label));
+      expect(labelRect.center.dx, closeTo(numberRect.center.dx, 1.5));
+    }
+
+    await verifyCentered(DateTime(2026, 11, 25), 'ÇAR');
+    await verifyCentered(DateTime(2026, 11, 27), 'CUM');
     expect(tester.takeException(), isNull);
   });
 
@@ -628,6 +663,82 @@ void main() {
     caption = tester.getRect(find.byKey(const Key('ghost_year_past_caption')));
     year = tester.getRect(find.text('2025'));
     expect(caption.top, greaterThanOrEqualTo(year.bottom - 1));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('hayalet yıl sürüklemede derinlik, vurgu ve solma uygular', (
+    WidgetTester tester,
+  ) async {
+    final ValueNotifier<Offset> drag = ValueNotifier<Offset>(Offset.zero);
+    addTearDown(drag.dispose);
+
+    Widget tree({bool reduced = false}) => MaterialApp(
+      home: MediaQuery(
+        data: MediaQueryData(disableAnimations: reduced),
+        child: Center(
+          child: SizedBox(
+            width: 200,
+            child: GhostYear(
+              year: 2027,
+              yearSuffix: '',
+              color: AppThemes.midnight.year.future,
+              glow: AppThemes.midnight.year.futureGlow,
+              highlightColor: AppThemes.midnight.highlight,
+              onTap: () {},
+              revealDateLabel: '25 Kasım',
+              dragMotion: drag,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    double outerScale() => tester
+        .widgetList<Transform>(
+          find.ancestor(
+            of: find.text('2027'),
+            matching: find.byType(Transform),
+          ),
+        )
+        .last
+        .transform
+        .storage[0];
+
+    double yearOpacity() => tester
+        .widgetList<Opacity>(
+          find.ancestor(
+            of: find.text('2027'),
+            matching: find.byType(Opacity),
+          ),
+        )
+        .fold(1.0, (double value, Opacity layer) => value * layer.opacity);
+
+    await tester.pumpWidget(tree());
+    expect(outerScale(), closeTo(.92, 1e-6));
+    expect(yearOpacity(), 1.0);
+
+    // Dikey sürüklemede vurguyla ölçek 1.0'a çıkar, renk highlight'a yaklaşır.
+    drag.value = const Offset(0, -72);
+    await tester.pump();
+    expect(outerScale(), closeTo(1.0, 1e-6));
+    final Text highlighted = tester.widget<Text>(find.text('2027'));
+    expect(
+      highlighted.style!.color,
+      Color.lerp(
+        AppThemes.midnight.year.future,
+        AppThemes.midnight.highlight,
+        MemoriaGeometry.ghostDragTint,
+      ),
+    );
+
+    // Uzun sürüklemede hedef kart yaklaşırken hayalet yıl yumuşakça söner.
+    drag.value = const Offset(0, -320);
+    await tester.pump();
+    expect(yearOpacity(), lessThan(.3));
+
+    await tester.pumpWidget(tree(reduced: true));
+    expect(outerScale(), closeTo(1.0, 1e-6));
+    expect(yearOpacity(), 1.0);
     expect(tester.takeException(), isNull);
   });
 }

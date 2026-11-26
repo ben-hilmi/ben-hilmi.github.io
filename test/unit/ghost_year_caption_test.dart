@@ -57,4 +57,30 @@ void main() {
       expect(GhostYear.growthProgress(const Offset(0, 96), past: false), 0);
     });
   });
+
+  group('GhostYear.emphasisProgress & fadeProgress', () {
+    test('doğru yönde vurgu 0..1 artar, ters yönde 0 kalır', () {
+      expect(GhostYear.emphasisProgress(Offset.zero, past: true), 0);
+      expect(
+        GhostYear.emphasisProgress(const Offset(0, 36), past: true),
+        greaterThan(.5),
+      );
+      expect(GhostYear.emphasisProgress(const Offset(0, 72), past: true), 1);
+      expect(GhostYear.emphasisProgress(const Offset(0, -72), past: false), 1);
+      expect(GhostYear.emphasisProgress(const Offset(0, -72), past: true), 0);
+    });
+
+    test('solma dikey yolculuğun %20..%48 aralığında çalışır', () {
+      expect(GhostYear.fadeProgress(const Offset(0, 100), past: true), 0);
+      expect(
+        GhostYear.fadeProgress(const Offset(0, 250), past: true),
+        inInclusiveRange(0.01, 0.99),
+      );
+      expect(
+        GhostYear.fadeProgress(const Offset(0, -360), past: false),
+        closeTo(1, 1e-12),
+      );
+      expect(GhostYear.fadeProgress(const Offset(0, -360), past: true), 0);
+    });
+  });
 }

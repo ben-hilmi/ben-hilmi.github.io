@@ -385,6 +385,7 @@ extension _HomeDeckView on _HomeDeckState {
                           // gelecek yıl etiketi bu pencerede açılır.
                           revealPast: false,
                           revealColor: t.dateText,
+                          highlightColor: t.highlight,
                           // Stagger: üst banttaki geçmiş yıl önce yuvarlanır,
                           // alttaki gelecek yıl ardından gelir.
                           rollLag: MemoriaGeometry.ghostRollLag,
@@ -472,6 +473,7 @@ extension _HomeDeckView on _HomeDeckState {
                           // geçmiş yıl etiketi bu pencerede açılır.
                           revealPast: true,
                           revealColor: t.dateText,
+                          highlightColor: t.highlight,
                         ),
                       ),
                     ),

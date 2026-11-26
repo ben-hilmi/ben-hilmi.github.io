@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
@@ -377,21 +376,33 @@ class _GhostDayIndicatorState extends State<GhostDayIndicator>
   }
 
   @override
-  Widget build(BuildContext context) =>
-      _fadeEdges(_withRoll(_content(widget.date)));
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _roll,
+    builder: (BuildContext context, _) => _withRoll(_content(widget.date)),
+  );
 
   /// Verilen tarih için içerik. Kompakt modda sayı + küçük etiket satırı
   /// (daha önce yalnız sayıydı; ay/hafta sonu/anı bağlamı dar olukta da
   /// görünür kalır, yatay ölçüler değişmez).
   Widget _content(DateTime date) {
-    final Widget number = _number(date);
+    final Widget number = FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.center,
+      child: _number(date),
+    );
+    final Widget label = FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.center,
+      child: _label(date, small: widget.compact),
+    );
     if (widget.compact) {
       return Column(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: <Widget>[
-          FittedBox(fit: BoxFit.scaleDown, child: number),
+          number,
           const SizedBox(height: 1),
-          _label(date, small: true),
+          label,
           if (widget.entryCount > 0) ...<Widget>[
             const SizedBox(height: 1),
             _memoryIndicator(),
@@ -401,10 +412,11 @@ class _GhostDayIndicatorState extends State<GhostDayIndicator>
     }
     return Column(
       mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: <Widget>[
         number,
         const SizedBox(height: 2),
-        _label(date),
+        label,
         if (widget.entryCount > 0) ...<Widget>[
           const SizedBox(height: 3),
           _memoryIndicator(),
@@ -425,21 +437,20 @@ class _GhostDayIndicatorState extends State<GhostDayIndicator>
                 emphasis * MemoriaGeometry.ghostDragTint,
               ) ??
               base;
-    // Pasif rakam hafif focus-dışıdır; sürükleme ilerlemesi arttıkça aynı
-    // `highlight` eğrisi blur'u kapatır. `reduceMotion` altında net kalır.
-    final double blur = reduceMotion(context)
-        ? 0
-        : MemoriaGeometry.ghostPassiveBlur * (1 - emphasis);
-    return ImageFiltered(
-      enabled: blur > .1,
-      imageFilter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
+    // Blur yerine net tipografi + hafif ölçek derinliği (0.92 -> 1.0).
+    final double scale = reduceMotion(context) ? 1.0 : (.92 + .08 * emphasis);
+    return Transform.scale(
+      alignment: Alignment.center,
+      scale: scale,
       child: Text(
         date.day.toString(),
+        textAlign: TextAlign.center,
+        softWrap: false,
         maxLines: 1,
         style: TextStyle(
           color: color,
           fontSize: widget.compact ? 13 : 34,
-          fontWeight: widget.compact ? FontWeight.w600 : FontWeight.w300,
+          fontWeight: widget.compact ? FontWeight.w600 : FontWeight.w400,
           height: 1,
           fontFamily: 'Outfit',
           fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
@@ -465,18 +476,26 @@ class _GhostDayIndicatorState extends State<GhostDayIndicator>
                 ? DateLabels.monthAbbrev(date.month, widget.language)
                 : DateLabels.weekday(date, widget.language))
             .toUpperCase();
-    return Text(
-      text,
-      maxLines: 1,
-      style: TextStyle(
-        // Hafta sonu vurgusu takvimin `t.highlight` ailesiyle aynı dil.
-        color: !crossMonth && weekend ? t.highlight : t.extras.ghostLabel,
-        fontSize: small ? MemoriaGeometry.ghostCompactLabelSize : 12,
-        fontWeight: FontWeight.w600,
-        letterSpacing: small ? 0.3 : 0.5,
-        height: 1,
-        fontFamily: 'Outfit',
-        fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+    final double letterSpacing = small ? 0.3 : 0.5;
+    // Flutter `letterSpacing` değerini son karakterden sonra da ekler; sol
+    // denge payı görsel merkezi üstteki gün sayısının tam altında tutar.
+    return Padding(
+      padding: EdgeInsets.only(left: letterSpacing),
+      child: Text(
+        text,
+        textAlign: TextAlign.center,
+        softWrap: false,
+        maxLines: 1,
+        style: TextStyle(
+          // Hafta sonu vurgusu takvimin `t.highlight` ailesiyle aynı dil.
+          color: !crossMonth && weekend ? t.highlight : t.extras.ghostLabel,
+          fontSize: small ? MemoriaGeometry.ghostCompactLabelSize : 12,
+          fontWeight: FontWeight.w600,
+          letterSpacing: letterSpacing,
+          height: 1,
+          fontFamily: 'Outfit',
+          fontFeatures: const <FontFeature>[FontFeature.tabularFigures()],
+        ),
       ),
     );
   }
@@ -554,25 +573,6 @@ class _GhostDayIndicatorState extends State<GhostDayIndicator>
           ),
         ),
       ],
-    );
-  }
-
-  /// Kenar fade maskesi: dış (ekran) kenarı0'a, iç kenar tam opaklığa iner.
-  Widget _fadeEdges(Widget child) {
-    final bool toRight = widget.fadeTowardRight;
-    return ShaderMask(
-      blendMode: BlendMode.dstIn,
-      shaderCallback: (Rect bounds) => LinearGradient(
-        begin: toRight ? Alignment.centerLeft : Alignment.centerRight,
-        end: toRight ? Alignment.centerRight : Alignment.centerLeft,
-        colors: const <Color>[
-          Color(0xFFFFFFFF),
-          Color(0xFFFFFFFF),
-          Color(0x00FFFFFF),
-        ],
-        stops: <double>[0, 1 - MemoriaGeometry.ghostFadeOuter, 1],
-      ).createShader(bounds),
-      child: child,
     );
   }
 }
