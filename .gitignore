@@ -32,6 +32,9 @@ migrate_working_dir/
 /build/
 /coverage/
 
+# Golden test failure artifacts (flutter test produces these on mismatch)
+/test/golden/failures/
+
 # Symbolication related
 app.*.symbols
 
