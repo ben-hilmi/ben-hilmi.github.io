@@ -26,6 +26,14 @@ abstract final class AdConstants {
     defaultValue: false,
   );
 
+  /// A23 — UMP'yi çocuklara yönelik uygulama olarak işaretler. COPPA/yaş
+  /// sınıflandırması yasal etkisi olduğu için varsayılan `false`; yalnızca
+  /// `--dart-define=MEMORIA_UNDER_AGE=true` ile değiştirilir.
+  static const bool tagForUnderAgeOfConsent = bool.fromEnvironment(
+    'MEMORIA_UNDER_AGE',
+    defaultValue: false,
+  );
+
   static String get interstitialUnitId =>
       useTestIds ? testInterstitialId : interstitialId;
   static String get rewardedUnitId => useTestIds ? testRewardedId : rewardedId;

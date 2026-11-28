@@ -20,6 +20,17 @@ void main() {
     expect(ads.acquireNativeView(AdNativePlacement.homeNative, 'slot'), isNull);
   });
 
+  test('UMP under-age bayrağı yapılandırılabilir (varsayılan false)', () {
+    final AdMobAdRepository ads = AdMobAdRepository(
+      tagForUnderAgeOfConsent: true,
+    );
+    addTearDown(ads.dispose);
+    expect(ads.tagForUnderAgeOfConsent, isTrue);
+    final AdMobAdRepository defaults = AdMobAdRepository();
+    addTearDown(defaults.dispose);
+    expect(defaults.tagForUnderAgeOfConsent, isFalse);
+  });
+
   test('dispose sonrası gösterim ve önbellek erişimi reddedilir', () async {
     final AdMobAdRepository ads = AdMobAdRepository();
     ads.dispose();

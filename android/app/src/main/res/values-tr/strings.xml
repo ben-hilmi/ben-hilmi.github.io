@@ -5,4 +5,6 @@
     <string name="notification_channel_daily_desc">Günlük not hatırlatıcın.</string>
     <string name="notification_channel_past">Bu gün</string>
     <string name="notification_channel_past_desc">Geçmiş yıllarda aynı tarihten anılar.</string>
+    <string name="memoria_ad_close">Kapat</string>
+    <string name="memoria_ad_sponsored">Sponsorlu içerik</string>
 </resources>

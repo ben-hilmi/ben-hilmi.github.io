@@ -5,4 +5,6 @@
     <string name="notification_channel_daily_desc">每日写笔记的提醒。</string>
     <string name="notification_channel_past">历史上的今天</string>
     <string name="notification_channel_past_desc">往年同一天的回忆。</string>
+    <string name="memoria_ad_close">关闭</string>
+    <string name="memoria_ad_sponsored">赞助内容</string>
 </resources>

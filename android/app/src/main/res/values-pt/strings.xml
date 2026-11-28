@@ -5,4 +5,6 @@
     <string name="notification_channel_daily_desc">Seu lembrete diário de anotações.</string>
     <string name="notification_channel_past">Neste dia</string>
     <string name="notification_channel_past_desc">Memórias da mesma data em anos anteriores.</string>
+    <string name="memoria_ad_close">Fechar</string>
+    <string name="memoria_ad_sponsored">Conteúdo patrocinado</string>
 </resources>

@@ -133,8 +133,11 @@ const Map<String, String> _stringsDe = <String, String>{
   'guideBtn': 'App-Leitfaden öffnen',
   'guideSubtitle': 'Funktionen und Gesten entdecken',
   'privacyOptions': 'Datenschutzeinstellungen für Werbung',
+  'consentIntroTitle': 'Kurzer Hinweis zu Werbung',
+  'consentIntroBody': 'Deine Noten bleiben verschlüsselt auf dem Gerät. Für Werbung und Käufe ist möglicherweise eine Internetverbindung nötig. Wir wollten dich vor dem Werbe-Zustimmungsformular darauf hinweisen.',
+  'consentIntroAccept': 'Verstanden',
   'previewEnded': 'Designvorschau beendet',
-  'offlineStorageNotice': '100% Offline & Verschlüsselter Speicher',
+  'offlineStorageNotice': 'Noten sind auf dem Gerät verschlüsselt; für Werbung und Käufe ist Internet nötig.',
   'pinActiveStatus': 'Aktiv',
   'pinInactiveStatus': 'Ungeschützt',
   'forgotPin': 'PIN vergessen?',
@@ -205,7 +208,7 @@ const Map<String, String> _stringsDe = <String, String>{
   'onboardingSlide4Badge1':
       'PIN-Sperre: Optionaler Schutz für maximale Privatsphäre',
   'onboardingSlide4Badge2':
-      'Einfaches Backup: Jederzeit als JSON oder PDF exportieren',
+      'Manueller Export: Jederzeit als JSON oder PDF herunterladen',
   'onboardingSlide4Action': 'Erste Erinnerung schreiben',
   'onboardingInspirationTitle': 'Schnell-Inspirationen',
   'onboardingPromptJobLabel': 'Erster Job',
@@ -222,6 +225,7 @@ const Map<String, String> _stringsDe = <String, String>{
   'migrationSuccess': 'Deine Notizen wurden übertragen',
   'migrationReadError': 'Vorherige Daten konnten nicht gelesen werden: {error}',
   'migrationBackupHint': 'Vorhandene Daten bleiben erhalten. Übertragung erneut versuchen. Bei weiteren Problemen vor der Deinstallation Unterstützung anfordern.',
+  'migrationRecoveryHelp': 'Hilfe zur Wiederherstellung',
   'migrationContinue': 'Zur App wechseln und Backup importieren',
   'migrationHeaderSubtitle':
       'Deine Daten sind sicher — das dauert nur einen Moment.',

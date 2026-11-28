@@ -58,6 +58,10 @@ abstract final class AppConstants {
   static const String prefAdLastEvent = 'memoria_ad_last_event';
   static const String prefAdConfigError = 'memoria_ad_config_error';
 
+  /// A23 — UMP formundan önce uygulama içi açıklamanın gösterildiğini kaydeder.
+  static const String prefAdConsentIntroShown =
+      'memoria_ad_consent_intro_shown_v1';
+
   /// Vite `NativeSponsoredSlot.jsx` — tam kart yuvası ölçüleri.
   static const double nativeFullCardMinHeight = 366;
   static const double nativeFullCardMinWidth = 224;

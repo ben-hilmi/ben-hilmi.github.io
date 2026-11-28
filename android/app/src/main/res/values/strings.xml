@@ -5,4 +5,6 @@
     <string name="notification_channel_daily_desc">Your daily note reminder.</string>
     <string name="notification_channel_past">On this day</string>
     <string name="notification_channel_past_desc">Memories from the same date in past years.</string>
+    <string name="memoria_ad_close">Close</string>
+    <string name="memoria_ad_sponsored">Sponsored content</string>
 </resources>

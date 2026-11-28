@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 
 import 'app_type.dart';
 import 'design_tokens.dart';
@@ -93,6 +94,20 @@ class ThemeTokens {
   final bool isDark;
 
   bool get hasGradient => appBgGradient != null && appBgGradient!.isNotEmpty;
+
+  /// A26 — status/navigation çubukları her kabukta aynı token'dan beslenir.
+  /// iOS `statusBarBrightness` ters çevrilmiş okunur; Material `iconBrightness`
+  /// ise doğrudan temanın karanlığını kullanır.
+  SystemUiOverlayStyle get systemUiOverlayStyle => SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+    statusBarBrightness: isDark ? Brightness.dark : Brightness.light,
+    systemNavigationBarColor: appBg,
+    systemNavigationBarDividerColor: Colors.transparent,
+    systemNavigationBarIconBrightness: isDark
+        ? Brightness.light
+        : Brightness.dark,
+  );
 
   /// Odaklanmış kartın web'deki `cardBgFocus` değeri.
   Color cardBackground(bool focused) => focused ? cardBgFocus : cardBg;

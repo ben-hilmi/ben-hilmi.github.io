@@ -131,8 +131,11 @@ const Map<String, String> _stringsPt = <String, String>{
   'guideBtn': 'Abrir Guia do App',
   'guideSubtitle': 'Descubra recursos e dicas do Memoria',
   'privacyOptions': 'Opções de privacidade de anúncios',
+  'consentIntroTitle': 'Uma nota rápida sobre anúncios',
+  'consentIntroBody': 'Suas notas permanecem criptografadas no dispositivo. Uma conexão com a internet pode ser necessária para anúncios e compras. Queríamos avisar antes de mostrar o formulário de consentimento.',
+  'consentIntroAccept': 'Entendi',
   'previewEnded': 'Prévia do tema encerrada',
-  'offlineStorageNotice': 'Armazenamento 100% Offline e Criptografado',
+  'offlineStorageNotice': 'Notas criptografadas no dispositivo; internet necessária para anúncios e compras.',
   'pinActiveStatus': 'Ativo',
   'pinInactiveStatus': 'Desprotegido',
   'forgotPin': 'Esqueceu o PIN?',
@@ -205,7 +208,7 @@ const Map<String, String> _stringsPt = <String, String>{
   'onboardingSlide4Badge1':
       'Código PIN: Privacidade total com bloqueio de tela opcional',
   'onboardingSlide4Badge2':
-      'Backup Fácil: Exporte quando quiser em JSON ou PDF',
+      'Exportação manual: baixe quando quiser em JSON ou PDF',
   'onboardingSlide4Action': 'Escreva Sua Primeira Memória',
   'onboardingInspirationTitle': 'Títulos de Inspiração Rápida',
   'onboardingPromptJobLabel': 'Primeiro Emprego',
@@ -223,6 +226,7 @@ const Map<String, String> _stringsPt = <String, String>{
   'migrationSuccess': 'Suas notas foram transferidas',
   'migrationReadError': 'Não foi possível ler os dados anteriores: {error}',
   'migrationBackupHint': 'Os registros anteriores estão preservados. Tente transferir novamente. Se falhar, procure suporte para recuperação antes de desinstalar o app.',
+  'migrationRecoveryHelp': 'Ajuda de recuperação',
   'migrationContinue': 'Ir para o app e importar backup',
   'migrationHeaderSubtitle':
       'Seus dados estão seguros — isso levará só um momento.',

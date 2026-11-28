@@ -29,15 +29,42 @@ class MemoriaNativeAdFactory(private val context: Context) : NativeAdFactory {
         customOptions: MutableMap<String, Any>?,
     ): NativeAdView {
         val options = customOptions ?: emptyMap()
-        val background = color(options["background"], Color.WHITE)
+        // A25 — customOptions her zaman Flutter temasından gelir; eksik kalırsa
+        // sabit açık tema yerine cihazın kendi tema attr'larına düşülür.
+        val background = color(
+            options["background"],
+            themeColor(android.R.attr.colorBackground, Color.WHITE),
+        )
         val surface = color(options["surface"], background)
-        val textPrimary = color(options["textPrimary"], Color.parseColor("#20242B"))
-        val textSecondary = color(options["textSecondary"], Color.parseColor("#777E8C"))
-        val accent = color(options["accent"], Color.parseColor("#5B7C6B"))
+        val textPrimary = color(
+            options["textPrimary"],
+            themeColor(android.R.attr.textColorPrimary, Color.parseColor("#20242B")),
+        )
+        val textSecondary = color(
+            options["textSecondary"],
+            themeColor(android.R.attr.textColorSecondary, Color.parseColor("#777E8C")),
+        )
+        val accent = color(
+            options["accent"],
+            themeColor(android.R.attr.colorAccent, Color.parseColor("#5B7C6B")),
+        )
         val accentSoft = color(options["accentSoft"], surface)
-        val border = color(options["border"], Color.parseColor("#E4E8E4"))
-        val sponsored = string(options["sponsored"], "Sponsored")
-        val dismissLabel = string(options["dismissLabel"], "Kapat")
+        val border = color(
+            options["border"],
+            themeColor(android.R.attr.colorControlNormal, Color.parseColor("#E4E8E4")),
+        )
+        // Yedek metinler de yerel kaynaktan gelir; Türkçe sabit yok.
+        val sponsored = string(
+            options["sponsored"],
+            context.getString(R.string.memoria_ad_sponsored),
+        )
+        val dismissLabel = string(
+            options["dismissLabel"],
+            context.getString(R.string.memoria_ad_close),
+        )
+        val badgeTextSp = sp(options["badgeTextSp"], 11f)
+        val advertiserTextSp = sp(options["advertiserTextSp"], 11f)
+        val dismissTextSp = sp(options["dismissTextSp"], 11f)
 
         val adView = NativeAdView(context).apply {
             setBackgroundColor(surface)
@@ -69,7 +96,7 @@ class MemoriaNativeAdFactory(private val context: Context) : NativeAdFactory {
         }
         val badge = TextView(context).apply {
             text = sponsored
-            textSize = 10.5f
+            textSize = badgeTextSp
             setTextColor(textSecondary)
             typeface = Typeface.DEFAULT_BOLD
             layoutParams = LinearLayout.LayoutParams(
@@ -78,7 +105,7 @@ class MemoriaNativeAdFactory(private val context: Context) : NativeAdFactory {
             )
         }
         val advertiser = TextView(context).apply {
-            textSize = 10.5f
+            textSize = advertiserTextSp
             setTextColor(textSecondary)
             maxLines = 1
             layoutParams = LinearLayout.LayoutParams(
@@ -89,8 +116,8 @@ class MemoriaNativeAdFactory(private val context: Context) : NativeAdFactory {
         }
         val dismiss = TextView(context).apply {
             text = dismissLabel
-            textSize = 10.5f
-            setTextColor(accent)
+            textSize = dismissTextSp
+            setTextColor(onColor(accentSoft))
             setBackground(GradientDrawable().apply {
                 setColor(accentSoft)
                 cornerRadius = dp(10).toFloat()
@@ -149,7 +176,7 @@ class MemoriaNativeAdFactory(private val context: Context) : NativeAdFactory {
         }
         val cta = Button(context).apply {
             textSize = 13f
-            setTextColor(Color.WHITE)
+            setTextColor(onColor(accent))
             setBackground(GradientDrawable().apply {
                 setColor(accent)
                 cornerRadius = dp(12).toFloat()
@@ -219,6 +246,34 @@ class MemoriaNativeAdFactory(private val context: Context) : NativeAdFactory {
 
     private fun string(value: Any?, fallback: String): String =
         value as? String ?: fallback
+
+    private fun themeColor(attr: Int, fallback: Int): Int {
+        val typed = TypedValue()
+        if (!context.theme.resolveAttribute(attr, typed, true)) return fallback
+        // attr doğrudan renk ya da color state list kaynağı olabilir.
+        return if (typed.resourceId != 0) {
+            try {
+                context.getColor(typed.resourceId)
+            } catch (_: Exception) {
+                fallback
+            }
+        } else {
+            typed.data
+        }
+    }
+
+    private fun sp(value: Any?, fallback: Float): Float = when (value) {
+        is Number -> value.toFloat().coerceIn(9f, 24f)
+        else -> fallback
+    }
+
+    /// Yazı rengini zemin parlaklığından seçer; açık/koyu temada okunur kalır.
+    private fun onColor(background: Int): Int {
+        val luminance = 0.2126 * Color.red(background) / 255.0 +
+            0.7152 * Color.green(background) / 255.0 +
+            0.0722 * Color.blue(background) / 255.0
+        return if (luminance > 0.55) Color.parseColor("#20242B") else Color.WHITE
+    }
 
     private fun dp(value: Int): Int = TypedValue.applyDimension(
         TypedValue.COMPLEX_UNIT_DIP,

@@ -55,7 +55,7 @@ dart run tools/check_coverage.dart coverage/lcov.info
   ve `--concurrency=4` ile çalışır.
 - `coverage/lcov.info` derleme çıktısıdır; commit edilmez ve CI artifact olarak
   14 gün saklanır.
-- Varsayılan ve CI eşiği **%79**'dur. Son ölçüm %81,69'dur (10885/13324 satır);
+- Varsayılan ve CI eşiği **%79**'dur. Son ölçüm %81,55'dir (10956/13435 satır);
   tam %80'e yuvarlayıp kırılgan hale getirmemek için eşik bilinçli olarak %79'da tutulur.
 - Eşik `tools/check_coverage.dart` içindeki `kDefaultMinimumCoverage` sabitinde
   tek kaynak olarak tutulur; CI ve yerel komut `--min` geçirmez.
@@ -78,6 +78,18 @@ dart run tools/check_coverage.dart coverage/lcov.info
 - `test/unit/launcher_icons_test.dart` A7 launcher varlıklarının şeffaf
   foreground ve gerçek daire round dosyası invariantsını piksel düzeyinde
   doğrular.
+- `test/unit/i18n_parity_test.dart` 7 dil kataloğundaki 231 `AppStrings` anahtarını
+  ve `BackupStrings` / `LockStrings` / `V120Copy` sayılarını senkron tutar; A18,
+  A23 ve A24 metinleri bu kapıdan geçer.
+- `test/unit/ad_native_style_test.dart` A25 için native reklam `customOptions`
+  içinde 7 dilde sponsor/kapat metinlerini ve 11sp rozet boyutlarını doğrular.
+- `test/unit/ad_repository_impl_test.dart` A23 için `tagForUnderAgeOfConsent`
+  varsayılanını (`false`) ve `--dart-define=MEMORIA_UNDER_AGE=true` enjeksiyonunu
+  doğrular.
+- `test/widget/legacy_migration_screen_test.dart` A18 kurtarma yardımı
+  dialog'unun uygulama içi akışta açıldığını, uydurma bağlantı üretmediğini
+  doğrular. A13'ün `kDebugMode` kapısı mevcut çöküş testleri ve goldens ile
+  korunur.
 
 Yerel kontrol:
 
@@ -154,6 +166,10 @@ Golden görselleri kaynak koda eşlik eder; piksel farkı CI'da başarısız olu
    değiştirilemez.
 10. `crash_screen` detay metninde host'a bağlı `monospace` fontu kullanılmaz;
     golden'da Ahem, üretimde tema fontu devralınır.
+11. A26 sistem çubuğu renkleri `ThemeTokens.systemUiOverlayStyle` üzerinden
+    `AnnotatedRegion` ile uygulanır; kabuk değişiklikleri golden ve widget
+    testleriyle korunur. Bu oturumda golden PNG'leri değişmedi; PR'da
+    `golden-update` etiketi yalnızca önceki fazdaki golden diff'i için gereklidir.
 
 ## 5. Yorumlar ve istisnalar
 

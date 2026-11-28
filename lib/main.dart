@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, visibleForTesting;
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart' show SystemChrome;
 
 import 'app.dart';
 import 'app/app_dependencies.dart';
@@ -17,6 +18,7 @@ import 'core/error/safe_mode.dart';
 import 'core/i18n/app_strings.dart';
 import 'core/utils/memoria_feedback.dart';
 import 'core/utils/presentation_preferences.dart';
+import 'core/utils/system_chrome.dart';
 import 'domain/repositories/ad_repository.dart';
 import 'domain/repositories/iap_repository.dart';
 import 'domain/services/journal_reminders.dart';
@@ -34,6 +36,7 @@ import 'data/repositories/security_repository_impl.dart';
 import 'data/repositories/theme_repository_impl.dart';
 import 'domain/services/ad_timing.dart';
 import 'domain/services/pdf_export_service.dart';
+import 'presentation/modals/app_dialog.dart';
 import 'presentation/screens/crash_screen.dart';
 import 'presentation/screens/legacy_migration_screen.dart';
 import 'presentation/widgets/memoria_toast.dart';
@@ -50,32 +53,38 @@ Widget buildFallbackCrashScreen({
   return MaterialApp(
     debugShowCheckedModeBanner: false,
     theme: AppThemes.midnight.toThemeData(),
-    home: CrashScreen(
-      report: report,
-      language: reporter.language,
-      onSafeMode: () async {
-        if (resetting) return;
-        resetting = true;
-        try {
-          final SafeModeService safeMode =
-              await (safeModeFactory?.call() ??
-                  SharedPreferencesStore.create().then(SafeModeService.new));
-          await safeMode.reset();
-        } on Object catch (error, stack) {
-          AppLogger.warn('startup_safe_mode', error, stack);
-        } finally {
-          reporter.clear();
-          onRecovered?.call();
-          resetting = false;
-        }
-      },
-      onBack: onBack ?? reporter.clear,
+    home: withSystemChrome(
+      AppThemes.midnight,
+      CrashScreen(
+        report: report,
+        language: reporter.language,
+        onSafeMode: () async {
+          if (resetting) return;
+          resetting = true;
+          try {
+            final SafeModeService safeMode =
+                await (safeModeFactory?.call() ??
+                    SharedPreferencesStore.create().then(SafeModeService.new));
+            await safeMode.reset();
+          } on Object catch (error, stack) {
+            AppLogger.warn('startup_safe_mode', error, stack);
+          } finally {
+            reporter.clear();
+            onRecovered?.call();
+            resetting = false;
+          }
+        },
+        onBack: onBack ?? reporter.clear,
+      ),
     ),
   );
 }
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  // A26 — ilk `AnnotatedRegion` çizilene kadar sistem çubukları koyu tema ile
+  // uyumlu kalsın; native stiller yalnızca Flutter'dan önceki kareyi kapsar.
+  SystemChrome.setSystemUIOverlayStyle(AppThemes.midnight.systemUiOverlayStyle);
   final GlobalKey<_StartupGateState> startupGateKey =
       GlobalKey<_StartupGateState>();
   installGlobalErrorHandler(
@@ -277,54 +286,99 @@ class _StartupGateState extends State<_StartupGate> {
     // Services may create their own WebView. Start only after legacy export/commit.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      unawaited(ads.initialize());
+      unawaited(_initializeAdsAfterExplanation(prefs, ads, language));
       unawaited(iap.initialize());
       unawaited(AdTiming(prefs).ensureInstallTimeRecorded());
     });
     return dependencies;
   }
 
+  /// A23 — UMP formu ilk kez açılmadan önce uygulama kendi bağlamını anlatır.
+  /// Açıklama yalnızca bir kez gösterilir; onay kararı yine UMP'ye aittir.
+  Future<void> _initializeAdsAfterExplanation(
+    PreferencesStore prefs,
+    AdRepository ads,
+    String language,
+  ) async {
+    final bool alreadyShown =
+        await prefs.read(AppConstants.prefAdConsentIntroShown) == '1';
+    if (!alreadyShown && mounted) {
+      final AppStrings strings = AppStrings(language);
+      final bool? acknowledged = await showMemoriaDialog<bool>(
+        context: context,
+        tokens: AppThemes.midnight,
+        semanticLabel: strings.consentIntroTitle,
+        barrierDismissible: false,
+        builder: (BuildContext ctx) => AlertDialog(
+          backgroundColor: AppThemes.midnight.modalBg,
+          title: Text(
+            strings.consentIntroTitle,
+            style: TextStyle(color: AppThemes.midnight.foreground),
+          ),
+          content: Text(
+            strings.consentIntroBody,
+            style: TextStyle(color: AppThemes.midnight.secondaryText),
+          ),
+          actions: <Widget>[
+            FilledButton(
+              key: const Key('ad_consent_intro_accept'),
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: Text(strings.consentIntroAccept),
+            ),
+          ],
+        ),
+      );
+      if (acknowledged == true && mounted) {
+        await prefs.write(AppConstants.prefAdConsentIntroShown, '1');
+      }
+    }
+    await ads.initialize();
+  }
+
   Widget _shell({bool failed = false}) => MaterialApp(
     debugShowCheckedModeBanner: false,
     theme: AppThemes.midnight.toThemeData(),
-    home: Scaffold(
-      backgroundColor: const Color(0xFF121218),
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              ClipRRect(
-                borderRadius: BorderRadius.circular(MemoriaRadius.modal),
-                child: Image.asset(
-                  'assets/branding/memoria-launch.png',
-                  width: 144,
-                  height: 144,
-                  semanticLabel: 'Memoria',
+    home: withSystemChrome(
+      AppThemes.midnight,
+      Scaffold(
+        backgroundColor: const Color(0xFF121218),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(MemoriaRadius.modal),
+                  child: Image.asset(
+                    'assets/branding/memoria-launch.png',
+                    width: 144,
+                    height: 144,
+                    semanticLabel: 'Memoria',
+                  ),
                 ),
-              ),
-              const SizedBox(height: 20),
-              if (!failed)
-                const CircularProgressIndicator()
-              else ...<Widget>[
-                Text(
-                  AppStrings(
-                    WidgetsBinding
-                        .instance
-                        .platformDispatcher
-                        .locale
-                        .languageCode,
-                  ).loadError,
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 16),
-                FilledButton(
-                  onPressed: _retry,
-                  child: Text(AppStrings.tr.retry),
-                ),
+                const SizedBox(height: 20),
+                if (!failed)
+                  const CircularProgressIndicator()
+                else ...<Widget>[
+                  Text(
+                    AppStrings(
+                      WidgetsBinding
+                          .instance
+                          .platformDispatcher
+                          .locale
+                          .languageCode,
+                    ).loadError,
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 16),
+                  FilledButton(
+                    onPressed: _retry,
+                    child: Text(AppStrings.tr.retry),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),
@@ -344,47 +398,50 @@ class _StartupGateState extends State<_StartupGate> {
           child: MaterialApp(
             debugShowCheckedModeBanner: false,
             theme: AppThemes.midnight.toThemeData(),
-            home: Stack(
-              children: <Widget>[
-                LegacyMigrationScreen(
-                  preferences: data.preferences,
-                  dayStore: data.database,
-                  keyManager: data.keys,
-                  secureStore: data.secure,
-                  decryptor: const MethodChannelLegacyKeystoreDecryptor(),
-                  initialLanguage:
-                      AppConstants.supportedLanguages.contains(
-                        WidgetsBinding
-                            .instance
-                            .platformDispatcher
-                            .locale
-                            .languageCode,
-                      )
-                      ? WidgetsBinding
-                            .instance
-                            .platformDispatcher
-                            .locale
-                            .languageCode
-                      : 'en',
-                  onDone: (_) => setState(() => _migrationDone = true),
-                  // Kaynak veri korunur ve migrasyon bayrağı yazılmaz; kullanıcı
-                  // deftere girer, yedeğini elle içe aktarabilir. Sonraki
-                  // açılışta aktarım yeniden denenir.
-                  onContinue: () {
-                    unawaited(
-                      data.preferences.write(
-                        AppConstants.prefMigrationSkipped,
-                        'true',
-                      ),
-                    );
-                    setState(() => _migrationDone = true);
-                  },
-                ),
-                MemoriaToastHost(
-                  controller: _migrationToasts,
-                  tokens: AppThemes.midnight,
-                ),
-              ],
+            home: withSystemChrome(
+              AppThemes.midnight,
+              Stack(
+                children: <Widget>[
+                  LegacyMigrationScreen(
+                    preferences: data.preferences,
+                    dayStore: data.database,
+                    keyManager: data.keys,
+                    secureStore: data.secure,
+                    decryptor: const MethodChannelLegacyKeystoreDecryptor(),
+                    initialLanguage:
+                        AppConstants.supportedLanguages.contains(
+                          WidgetsBinding
+                              .instance
+                              .platformDispatcher
+                              .locale
+                              .languageCode,
+                        )
+                        ? WidgetsBinding
+                              .instance
+                              .platformDispatcher
+                              .locale
+                              .languageCode
+                        : 'en',
+                    onDone: (_) => setState(() => _migrationDone = true),
+                    // Kaynak veri korunur ve migrasyon bayrağı yazılmaz; kullanıcı
+                    // deftere girer, yedeğini elle içe aktarabilir. Sonraki
+                    // açılışta aktarım yeniden denenir.
+                    onContinue: () {
+                      unawaited(
+                        data.preferences.write(
+                          AppConstants.prefMigrationSkipped,
+                          'true',
+                        ),
+                      );
+                      setState(() => _migrationDone = true);
+                    },
+                  ),
+                  MemoriaToastHost(
+                    controller: _migrationToasts,
+                    tokens: AppThemes.midnight,
+                  ),
+                ],
+              ),
             ),
           ),
         );

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/services.dart';
 
 import '../../core/constants/memoria_geometry.dart';
@@ -134,6 +135,12 @@ class _CrashScreenState extends State<CrashScreen> {
     Color onAccent,
     Color success,
   ) {
+    // A13 — ham istisna metni yalnızca geliştirme derlemelerinde görünür.
+    // Release kullanıcısı yerelleştirilmiş, insan okuyabilir bir mesaj görür;
+    // tanılama paneli ve panoya kopyalama debug ile sınırlıdır.
+    final String visibleMessage = kDebugMode
+        ? widget.report.message
+        : s.errorGeneric;
     final ButtonStyle actionStyle = ElevatedButton.styleFrom(
       minimumSize: const Size(0, MemoriaGeometry.minimumTouchTarget),
       shape: RoundedRectangleBorder(
@@ -195,10 +202,10 @@ class _CrashScreenState extends State<CrashScreen> {
           Semantics(
             container: true,
             liveRegion: true,
-            label: widget.report.message,
+            label: visibleMessage,
             child: ExcludeSemantics(
               child: Text(
-                widget.report.message,
+                visibleMessage,
                 key: const Key('crash_message'),
                 textAlign: TextAlign.center,
                 maxLines: 3,
@@ -215,89 +222,92 @@ class _CrashScreenState extends State<CrashScreen> {
               ),
             ),
           ),
-          const SizedBox(height: 20),
-          ExpansionTile(
-            key: const Key('crash_details_tile'),
-            initiallyExpanded: _detailsExpanded,
-            onExpansionChanged: (bool expanded) =>
-                setState(() => _detailsExpanded = expanded),
-            iconColor: tokens.highlight,
-            collapsedIconColor: tokens.secondaryText,
-            // accentSoft zaten %12 aksan taşıyor; tekrar alpha çarpanı
-            // başarı vurgusunu neredeyse görünmez yapıyordu.
-            backgroundColor: tokens.accentSoft,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(
-                MemoriaGeometry.modalRadiusCompact * .7,
+          if (kDebugMode) ...<Widget>[
+            const SizedBox(height: 20),
+            ExpansionTile(
+              key: const Key('crash_details_tile'),
+              initiallyExpanded: _detailsExpanded,
+              onExpansionChanged: (bool expanded) =>
+                  setState(() => _detailsExpanded = expanded),
+              iconColor: tokens.highlight,
+              collapsedIconColor: tokens.secondaryText,
+              // accentSoft zaten %12 aksan taşıyor; tekrar alpha çarpanı
+              // başarı vurgusunu neredeyse görünmez yapıyordu.
+              backgroundColor: tokens.accentSoft,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(
+                  MemoriaGeometry.modalRadiusCompact * .7,
+                ),
               ),
-            ),
-            title: Text(
-              s.copyDetails,
-              style:
-                  theme.textTheme.bodySmall?.copyWith(
-                    color: tokens.secondaryText,
-                    fontSize: _kLabelFontSize,
-                  ) ??
-                  TextStyle(
-                    color: tokens.secondaryText,
-                    fontSize: _kLabelFontSize,
+              title: Text(
+                s.copyDetails,
+                style:
+                    theme.textTheme.bodySmall?.copyWith(
+                      color: tokens.secondaryText,
+                      fontSize: _kLabelFontSize,
+                    ) ??
+                    TextStyle(
+                      color: tokens.secondaryText,
+                      fontSize: _kLabelFontSize,
+                    ),
+              ),
+              children: <Widget>[
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Text(
+                    widget.report.detailsText,
+                    key: const Key('crash_details'),
+                    // `monospace` resolves to a host-OS font and breaks
+                    // cross-platform goldens. Inherit the themed font family;
+                    // golden tests override it with Ahem deterministically.
+                    style:
+                        theme.textTheme.bodySmall?.copyWith(
+                          color: tokens.secondaryText,
+                          fontSize: _kDetailFontSize,
+                        ) ??
+                        TextStyle(
+                          color: tokens.secondaryText,
+                          fontSize: _kDetailFontSize,
+                        ),
                   ),
+                ),
+              ],
             ),
-            children: <Widget>[
+            if (_copied)
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Text(
-                  widget.report.detailsText,
-                  key: const Key('crash_details'),
-                  // `monospace` resolves to a host-OS font and breaks
-                  // cross-platform goldens. Inherit the themed font family;
-                  // golden tests override it with Ahem deterministically.
-                  style:
-                      theme.textTheme.bodySmall?.copyWith(
-                        color: tokens.secondaryText,
-                        fontSize: _kDetailFontSize,
-                      ) ??
-                      TextStyle(
-                        color: tokens.secondaryText,
-                        fontSize: _kDetailFontSize,
-                      ),
+                padding: const EdgeInsets.only(top: 8),
+                child: Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    s.copied,
+                    key: const Key('crash_copied'),
+                    textAlign: TextAlign.center,
+                    style:
+                        theme.textTheme.labelSmall?.copyWith(
+                          color: success,
+                          fontSize: _kCopiedFontSize,
+                        ) ??
+                        TextStyle(color: success, fontSize: _kCopiedFontSize),
+                  ),
                 ),
               ),
-            ],
-          ),
-          if (_copied)
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Semantics(
-                liveRegion: true,
-                child: Text(
-                  s.copied,
-                  key: const Key('crash_copied'),
-                  textAlign: TextAlign.center,
-                  style:
-                      theme.textTheme.labelSmall?.copyWith(
-                        color: success,
-                        fontSize: _kCopiedFontSize,
-                      ) ??
-                      TextStyle(color: success, fontSize: _kCopiedFontSize),
-                ),
-              ),
+            const SizedBox(height: 16),
+            ElevatedButton.icon(
+              key: const Key('crash_copy'),
+              onPressed: () async {
+                await Clipboard.setData(
+                  ClipboardData(text: widget.report.detailsText),
+                );
+                MemoriaFeedback.kind(FeedbackKind.tap);
+                if (mounted) setState(() => _copied = true);
+              },
+              style: actionStyle,
+              icon: const Icon(Icons.copy),
+              label: Text(s.copyDetails),
             ),
-          const SizedBox(height: 16),
-          ElevatedButton.icon(
-            key: const Key('crash_copy'),
-            onPressed: () async {
-              await Clipboard.setData(
-                ClipboardData(text: widget.report.detailsText),
-              );
-              MemoriaFeedback.kind(FeedbackKind.tap);
-              if (mounted) setState(() => _copied = true);
-            },
-            style: actionStyle,
-            icon: const Icon(Icons.copy),
-            label: Text(s.copyDetails),
-          ),
-          const SizedBox(height: 8),
+            const SizedBox(height: 8),
+          ],
+          if (!kDebugMode) const SizedBox(height: 20),
           ElevatedButton.icon(
             key: const Key('crash_safe_mode'),
             onPressed: _resetting ? null : _handleSafeMode,

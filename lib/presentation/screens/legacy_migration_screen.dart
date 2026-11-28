@@ -574,6 +574,50 @@ class _LegacyMigrationScreenState extends State<LegacyMigrationScreen>
     );
   }
 
+  /// A18 — "kurtarma desteği" vaadi uydurma bir bağlantı yerine uygulama
+  /// içindeki gerçek yedeği geri yükleme akışına yönlendirilir.
+  Future<void> _showRecoveryHelp() async {
+    if (!mounted) return;
+    MemoriaFeedback.kind(FeedbackKind.tap);
+    final AppStrings strings = _strings;
+    final ThemeTokens tokens = AppThemes.midnight;
+    await showMemoriaDialog<void>(
+      context: context,
+      tokens: tokens,
+      semanticLabel: strings.migrationRecoveryHelp,
+      builder: (BuildContext ctx) => AlertDialog(
+        backgroundColor: tokens.modalBg,
+        title: Text(
+          strings.migrationRecoveryHelp,
+          style: TextStyle(color: tokens.foreground),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Text(
+              strings.migrationBackupHint,
+              style: TextStyle(color: tokens.secondaryText),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              '${strings.settings} → ${strings.settingsSecurity} → '
+              '${strings.restoreFromBackup}',
+              style: TextStyle(color: tokens.foreground),
+            ),
+          ],
+        ),
+        actions: <Widget>[
+          FilledButton(
+            key: const Key('migration_recovery_help_close'),
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: Text(strings.close),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final ThemeTokens tokens = AppThemes.midnight;
@@ -947,6 +991,23 @@ class _LegacyMigrationScreenState extends State<LegacyMigrationScreen>
                               ),
                             ),
                             child: Text(strings.retry),
+                          ),
+                          const SizedBox(height: 8),
+                          TextButton.icon(
+                            key: const Key('migration_recovery_help'),
+                            onPressed: _showRecoveryHelp,
+                            icon: const Icon(
+                              Icons.help_outline_rounded,
+                              size: 18,
+                            ),
+                            label: Text(strings.migrationRecoveryHelp),
+                            style: TextButton.styleFrom(
+                              foregroundColor: tokens.danger,
+                              minimumSize: const Size(
+                                0,
+                                MemoriaGeometry.minimumTouchTarget,
+                              ),
+                            ),
                           ),
                           if (widget.onContinue != null) ...<Widget>[
                             const SizedBox(height: 8),

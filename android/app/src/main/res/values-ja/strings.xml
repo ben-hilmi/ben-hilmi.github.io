@@ -5,4 +5,6 @@
     <string name="notification_channel_daily_desc">毎日のノートのリマインダーです。</string>
     <string name="notification_channel_past">この日</string>
     <string name="notification_channel_past_desc">過去の同じ日に記録した思い出。</string>
+    <string name="memoria_ad_close">閉じる</string>
+    <string name="memoria_ad_sponsored">スポンサーコンテンツ</string>
 </resources>

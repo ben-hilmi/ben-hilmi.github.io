@@ -23,6 +23,7 @@ export 'admob/ad_repository_ids.dart' show kMemoriaNativeAdFactory;
 class AdMobAdRepository implements AdRepository {
   AdMobAdRepository({
     this.useTestIds = AdConstants.useTestIds,
+    this.tagForUnderAgeOfConsent = AdConstants.tagForUnderAgeOfConsent,
     AdRepositoryContext? context,
     Future<void> Function()? sdkInitializer,
     Future<void> Function()? consentRequester,
@@ -35,6 +36,7 @@ class AdMobAdRepository implements AdRepository {
       context: _context,
       onConsentWithdrawal: _clearCachedAdsForConsentWithdrawal,
       onConsentGranted: _startSdkIfAllowed,
+      tagForUnderAgeOfConsent: tagForUnderAgeOfConsent,
     );
     _interstitial = AdMobInterstitialController(context: _context);
     _rewarded = AdMobRewardedController(context: _context);
@@ -42,6 +44,7 @@ class AdMobAdRepository implements AdRepository {
   }
 
   final bool useTestIds;
+  final bool tagForUnderAgeOfConsent;
   final AdRepositoryContext _context;
   final Future<void> Function() _sdkInitializer;
   final Future<void> Function()? _consentRequester;

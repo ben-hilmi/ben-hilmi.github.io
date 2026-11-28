@@ -22,6 +22,9 @@ class AdNativeStyle {
     required this.border,
     required this.sponsored,
     required this.dismissLabel,
+    this.badgeTextSp = 11,
+    this.advertiserTextSp = 11,
+    this.dismissTextSp = 11,
   });
 
   final int background;
@@ -33,6 +36,9 @@ class AdNativeStyle {
   final int border;
   final String sponsored;
   final String dismissLabel;
+  final double badgeTextSp;
+  final double advertiserTextSp;
+  final double dismissTextSp;
 
   Map<String, Object> toMap() => <String, Object>{
     'background': background,
@@ -44,6 +50,9 @@ class AdNativeStyle {
     'border': border,
     'sponsored': sponsored,
     'dismissLabel': dismissLabel,
+    'badgeTextSp': badgeTextSp,
+    'advertiserTextSp': advertiserTextSp,
+    'dismissTextSp': dismissTextSp,
   };
 }
 

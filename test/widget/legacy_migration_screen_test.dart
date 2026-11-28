@@ -183,6 +183,18 @@ void main() {
       );
       expect(find.text(strings.copySuccess), findsOneWidget);
 
+      // A18 — kurtarma desteği uydurma bir URI değil, uygulama içi yardım.
+      expect(find.byKey(const Key('migration_recovery_help')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('migration_recovery_help')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('migration_recovery_help_close')),
+        findsOneWidget,
+      );
+      expect(find.textContaining(strings.restoreFromBackup), findsOneWidget);
+      await tester.tap(find.byKey(const Key('migration_recovery_help_close')));
+      await tester.pumpAndSettle();
+
       await tester.tap(find.text(strings.retry));
       await tester.pumpAndSettle();
       expect(find.text('LEGACY_STORAGE_READ_INTERRUPTED'), findsNothing);

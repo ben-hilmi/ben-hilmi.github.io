@@ -12,11 +12,13 @@ class AdMobConsentController {
     required this.context,
     required this.onConsentWithdrawal,
     this.onConsentGranted,
+    this.tagForUnderAgeOfConsent = false,
   });
 
   final AdRepositoryContext context;
   final void Function() onConsentWithdrawal;
   final Future<void> Function()? onConsentGranted;
+  final bool tagForUnderAgeOfConsent;
 
   bool get canRequestAds => context.canRequestAds;
 
@@ -25,7 +27,9 @@ class AdMobConsentController {
     final int generation = ++context.consentGeneration;
     final Completer<void> done = Completer<void>();
     ConsentInformation.instance.requestConsentInfoUpdate(
-      ConsentRequestParameters(tagForUnderAgeOfConsent: false),
+      ConsentRequestParameters(
+        tagForUnderAgeOfConsent: tagForUnderAgeOfConsent,
+      ),
       () async {
         try {
           await ConsentForm.loadAndShowConsentFormIfRequired((

@@ -5,4 +5,6 @@
     <string name="notification_channel_daily_desc">매일 노트를 적으라는 알림입니다.</string>
     <string name="notification_channel_past">이날</string>
     <string name="notification_channel_past_desc">지난해 같은 날의 추억입니다.</string>
+    <string name="memoria_ad_close">닫기</string>
+    <string name="memoria_ad_sponsored">후원 콘텐츠</string>
 </resources>

@@ -67,6 +67,9 @@ class AppStrings {
   String get guideBtn => _v('guideBtn');
   String get guideSubtitle => _v('guideSubtitle');
   String get privacyOptions => _v('privacyOptions');
+  String get consentIntroTitle => _v('consentIntroTitle');
+  String get consentIntroBody => _v('consentIntroBody');
+  String get consentIntroAccept => _v('consentIntroAccept');
   String get previewEnded => _v('previewEnded');
   String get offlineStorageNotice => _v('offlineStorageNotice');
   String get pinActiveStatus => _v('pinActiveStatus');
@@ -433,6 +436,7 @@ class AppStrings {
   String migrationReadError(String error) =>
       _v('migrationReadError').replaceFirst('{error}', error);
   String get migrationBackupHint => _v('migrationBackupHint');
+  String get migrationRecoveryHelp => _v('migrationRecoveryHelp');
   String get migrationContinue => _v('migrationContinue');
   String get migrationHeaderSubtitle => _v('migrationHeaderSubtitle');
   String migrationProgress(int current, int total) =>

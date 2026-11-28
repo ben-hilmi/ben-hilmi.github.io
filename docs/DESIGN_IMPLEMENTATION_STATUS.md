@@ -47,16 +47,29 @@ Bu belge `docs/DESIGN_AUDIT.md` (174 bulgu) ve `docs/DESIGN_SPEC.md` (çözüm �
 | L1 / L2 / L10 / P1 / P7 | `MemoriaSpacing` (4/8/16/24/32), `MemoriaRadius` (12/20/24/28), `MemoriaElevation` (subtle/raised/focused/overlay), `MemoriaMotion` (120/220/400 + tek ease-out) tek kaynak; eski `MemoriaGeometry` sabitleri alias; kart/dialog gölgeleri ve geçişler token'a bağlandı | `design_tokens.dart`, `memoria_geometry.dart`, `motion.dart`, `day_card.dart`, `app_dialog.dart`, `design_tokens_test.dart` |
 | T4 / P5 | Son iki ikon ailesi de birleşti: `NavigationSymbols` çağrıları `Icons.*_rounded`'a çevrildi, 5 glyph'lik özel font + lisans + pubspec kaydı + golden font yükleyicisi silindi; `ui_icon_gate_test` ve `font_lock_test` geri dönüşü engelliyor | `day_card_header_navigation.dart`, `composer_bar.dart`, `home_deck_view.dart`, `pubspec.yaml`, `golden_helpers.dart` |
 
+## Tamamlanan (kalan denetim maddeleri — A13–A26)
+
+| Bulgu | Yapılan | Dosya |
+|---|---|---|
+| A13 | Çöküş ekranı üretimde ham `report.message` / stack göstermiyor; genel güvenli metin gösteriliyor. Detay paneli ve "kopyala" yalnızca `kDebugMode` içinde; debug widget ağacı birebir korundu | `crash_screen.dart`, `fallback_crash_screen_test.dart`, golden suite |
+| A18 | Migrasyon hata ekranına uygulama içi "kurtarma yardımı" eklendi; dialog gövdesi mevcut yedekleme/geri yükleme metinlerinden türetildi, uydurma mailto/URL yok. 7 dilde yeni key | `legacy_migration_screen.dart`, `app_strings/*.dart`, `legacy_migration_screen_test.dart` |
+| A20 | `showMemoriaDialog` tek API oldu: mobilde Android `ModalBottomSheet`, iOS `CupertinoSheetRoute`, geniş pencere/web'de mevcut üst hizalı `showGeneralDialog`. Uzun içerik kaydırmada taşmıyor | `app_dialog.dart`, `main.dart`, `home_deck_test.dart`, `pubspec.yaml` |
+| A23 | UMP formu ilk kez açılmadan önce tek seferlik uygulama içi açıklama gösteriliyor; karar yine UMP'ye ait. `tagForUnderAgeOfConsent` varsayılan `false`, yalnızca `--dart-define=MEMORIA_UNDER_AGE=true` ile değişiyor | `main.dart`, `ad_constants.dart`, `ad_repository_impl.dart`, `app_constants.dart`, `app_strings/*.dart` |
+| A24 | Onboarding kopyasındaki "100% Çevrimdışı & Şifreli" ve "Kolay Yedek" iddiaları cihazda şifreli saklama + reklam/satın alma için internet ve "Manuel Dışa Aktarma" ile değiştirildi (7 dil) | `app_strings/*.dart`, `i18n_parity_test.dart` |
+| A25 | Native reklam fallback renkleri Flutter temasından gelen `customOptions` yoksa cihaz tema attr'larından, metinler 7 dilde Android kaynaklarından alınıyor; rozet/etiket boyutu 11sp ve yapılandırılabilir, metin rengi zemine göre seçiliyor | `MemoriaNativeAdFactory.kt`, `ad_native.dart`, `home_ad_style.dart`, `res/values-*/strings.xml`, `ad_native_style_test.dart` |
+| A26 | `ThemeTokens.systemUiOverlayStyle` tek kaynak; `withSystemChrome()` tüm kabuklarda `AnnotatedRegion` uyguluyor, `main()` başlangıç overlay'ini de aynı token'dan ayarlıyor | `theme_tokens.dart`, `system_chrome.dart`, `main.dart`, `app.dart`, migrasyon/çöküş kabukları |
+
 ## Doğrulama
 - `flutter analyze --no-pub` → temiz
 - `dart format --set-exit-if-changed lib test tools` → temiz
-- `flutter test --no-pub` → **535/535**
-- `flutter test --no-pub --coverage` → **535/535**, kapsam **%81,69 (10885/13324)**
+- `flutter test --no-pub` → **537/537**
+- `flutter test --no-pub --coverage` → **537/537**, kapsam **%81,55 (10956/13435)**
 - `dart run tools/check_coverage.dart coverage/lcov.info` → geçti (eşik %79)
 - `dart run tools/check_platform_support.dart` → geçti
+- 7 dil kataloğu senkron: `AppStrings.keys` **231**, `BackupStrings` 48, `LockStrings` 15, `V120Copy` 15
 - `flutter test --no-pub test/unit/theme_contrast_test.dart test/unit/theme_tokens_test.dart` → 9/9 (6 tema × 8 çift AA)
-- `flutter build apk --debug --no-pub` → geçti (JDK 17 + SDK 36.1, native Kotlin doğrulandı)
-- Golden testler → 8/8 geçti; 10 mevcut görsel ikon ailesi birleşmesi nedeniyle, 24 yeni tam ekran akış görseli (6 tema × 4 ekran) eklendi; renk token'ları değişmedi
+- `flutter build apk --debug --no-pub` → geçti (JDK 17 + SDK 36.1, native Kotlin doğrulandı; A25 için geçersiz `android.R.attr.colorSurface` yerine `colorBackground` kullanıldı)
+- Golden testler → 8/8 geçti; bu oturumda **PNG değişmedi** (A13 debug kapısı test/golden davranışını korudu). Önceki fazda 10 mevcut görsel ikon ailesi birleşmesi nedeniyle yenilendi ve 24 yeni tam ekran akış görseli (6 tema × 4 ekran) eklendi; renk token'ları değişmedi
 
 ## Kalan (P1–P4 — ayrı geçişler gerektirir)
 
@@ -67,8 +80,11 @@ Aşağıdaki maddeler **tamamlanmadı**; iddia edilmemeli:
 - Tek ikon ailesi tamamlandı: `Icons.*_rounded` dışında ikon fontu kalmadı; `NavigationSymbols` ve özel Material Symbols fontu silindi, golden harness font yüklemesi kaldırıldı.
 
 ### P2 — akışlar
-- Migrasyon A14 (dürüst ilerleme/iptal), A15 (çıkış onayı), A16 (PIN çakışması kullanıcı seçimi), A17 (startup tetikleme) ve A19 (doğru dil) tamam; A18 (destek bağlantısı) kullanıcı onayıyla bekletildi
+- Migrasyon A14 (dürüst ilerleme/iptal), A15 (çıkış onayı), A16 (PIN çakışması kullanıcı seçimi), A17 (startup tetikleme), A18 (uygulama içi kurtarma yardımı) ve A19 (doğru dil) tamam
 - Yedekleme: iki yedekleme eylemi hâlâ aynı etiketi kullanıyor (B15); dosya kaydı ve kalıcı sonuç kartı tamam
+- A20 sheet akışları kod ve widget testi düzeyinde tamam; Android/iOS cihazda gerçek sheet geçişi, güvenli alan ve klavye davranışı doğrulanmadı
+- A23 açıklama akışı kod olarak tamam; UMP formuyla birlikte cihazda ilk açılış/tekrar açılış doğrulanmadı
+- A25 native reklam fallback'i Kotlin derlemesiyle doğrulandı; gerçek reklam görseli ve koyu/açık tema kontrastı cihazda doğrulanmadı
 
 ### P3 — platform
 - Android splash/locale/izin/kanal yapılandırması **kod olarak tamam**; `flutter doctor -v` JDK 17 + SDK 36.1 doğruladı, `flutter build apk --debug --no-pub` yerel olarak geçti. Bu derleme gerçek bir Kotlin hatasını (`LocaleListCompat.forLanguageTag`) ortaya çıkardı ve düzeltildi; statik kapıya eklendi. Gerçek cihaz/API 31+ görsel ve izin akışı hâlâ doğrulanmadı (cihaz/emülatör yok)
@@ -81,4 +97,4 @@ Aşağıdaki maddeler **tamamlanmadı**; iddia edilmemeli:
 
 ## Neden hepsi tek seferde yapılmadı?
 
-174 bulgunun önemli bir kısmı **çapraz kesen refactor** gerektiriyor: tipografi/ikon/marka değişimi golden'ları ve 7 dil kataloğunu etkiliyor; PIN kurtarma ve migrasyon akışı yeni veri anahtarları ve dozlarca test istiyor; Android/iOS launching görsel varlıkları macOS/Studio gerektiriyor. Bunlar uygulama bütünlüğünü korumak için ayrı fazlar hâlinde ilerletilmeli. Bu oturumda **P0 tamamlandı**; P1'den tipografi ölçeği, kontrast kapısı, haptic sözlüğü, toast tek kanalı, arayüz emoji/✦/bayrak temizliği, token aileleri (`design_tokens.dart`) ve tek Material ikon ailesi (`Icons.*_rounded`) tamamlandı; PIN kurtarma, yedekleme sonuç kaydı, ayarlar route'u, Android splash/locale/izin/kanal paketi, hatırlatıcı saati (A6), launcher varlıkları (A7) ve tam ekran golden kapsamı (P4) de tamamlandı. Kalan: migrasyon A18 (gerçek destek hedefi gelene kadar bekletildi), iOS launch/signing doğrulaması (macOS gerekli), gerçek cihazda splash/izin/alarm akışları ve illüstrasyon radius/L3 blur temizliği (B24, B41, B44).
+174 bulgunun önemli bir kısmı **çapraz kesen refactor** gerektiriyor: tipografi/ikon/marka değişimi golden'ları ve 7 dil kataloğunu etkiliyor; PIN kurtarma ve migrasyon akışı yeni veri anahtarları ve dozlarca test istiyor; Android/iOS launching görsel varlıkları macOS/Studio gerektiriyor. Bunlar uygulama bütünlüğünü korumak için ayrı fazlar hâlinde ilerletilmeli. Bu oturumda **P0 tamamlandı**; P1'den tipografi ölçeği, kontrast kapısı, haptic sözlüğü, toast tek kanalı, arayüz emoji/✦/bayrak temizliği, token aileleri (`design_tokens.dart`) ve tek Material ikon ailesi (`Icons.*_rounded`) tamamlandı; PIN kurtarma, yedekleme sonuç kaydı, ayarlar route'u, Android splash/locale/izin/kanal paketi, hatırlatıcı saati (A6), launcher varlıkları (A7) ve tam ekran golden kapsamı (P4) de tamamlandı. Kalan denetim maddeleri A13, A18, A20, A23, A24, A25 ve A26 da kod/test düzeyinde tamamlandı. Kalan: iOS launch/signing doğrulaması (macOS gerekli), gerçek cihazda splash/izin/alarm/sheet/UMP/native reklam akışları ve illüstrasyon radius/L3 blur temizliği (B24, B41, B44).

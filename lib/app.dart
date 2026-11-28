@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import 'app/app_dependencies.dart';
@@ -13,6 +12,7 @@ import 'core/i18n/app_strings.dart';
 import 'core/i18n/backup_strings.dart';
 import 'core/utils/motion.dart';
 import 'core/utils/presentation_preferences.dart';
+import 'core/utils/system_chrome.dart';
 import 'core/error/safe_mode.dart';
 import 'data/datasources/preferences.dart';
 import 'domain/repositories/ad_repository.dart';
@@ -277,28 +277,6 @@ class _MemoriaAppState extends State<MemoriaApp> {
     return deck;
   }
 
-  /// Status bar / navigation bar, o anki tema yüzeyiyle aynı renkte olur.
-  /// `AnnotatedRegion` MaterialApp'in kendi overlay'inden sonra okunduğu için
-  /// tema değişiminde sistem çubukları bir kare gecikmeden güncellenir.
-  Widget _systemChrome(ThemeTokens tokens, Widget child) =>
-      AnnotatedRegion<SystemUiOverlayStyle>(
-        value: SystemUiOverlayStyle(
-          statusBarColor: Colors.transparent,
-          statusBarIconBrightness: tokens.isDark
-              ? Brightness.light
-              : Brightness.dark,
-          statusBarBrightness: tokens.isDark
-              ? Brightness.dark
-              : Brightness.light,
-          systemNavigationBarColor: tokens.appBg,
-          systemNavigationBarDividerColor: Colors.transparent,
-          systemNavigationBarIconBrightness: tokens.isDark
-              ? Brightness.light
-              : Brightness.dark,
-        ),
-        child: child,
-      );
-
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<CrashReport?>(
@@ -309,7 +287,7 @@ class _MemoriaAppState extends State<MemoriaApp> {
             title: AppConstants.appName,
             debugShowCheckedModeBanner: false,
             theme: AppThemes.midnight.toThemeData(),
-            home: _systemChrome(
+            home: withSystemChrome(
               AppThemes.midnight,
               CrashScreen(
                 report: crash,
@@ -360,7 +338,7 @@ class _MemoriaAppState extends State<MemoriaApp> {
                   debugShowCheckedModeBanner: false,
                   theme: data,
                   builder: (BuildContext context, Widget? navigator) =>
-                      _systemChrome(
+                      withSystemChrome(
                         activeTokens,
                         Stack(
                           children: <Widget>[

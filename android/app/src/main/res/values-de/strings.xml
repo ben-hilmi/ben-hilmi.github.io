@@ -5,4 +5,6 @@
     <string name="notification_channel_daily_desc">Deine tägliche Notizerinnerung.</string>
     <string name="notification_channel_past">An diesem Tag</string>
     <string name="notification_channel_past_desc">Erinnerungen vom gleichen Datum früherer Jahre.</string>
+    <string name="memoria_ad_close">Schließen</string>
+    <string name="memoria_ad_sponsored">Gesponserter Inhalt</string>
 </resources>
