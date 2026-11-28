@@ -71,6 +71,32 @@ void main() {
     expect(iapClosed.isCompleted, isTrue);
   });
 
+  testWidgets(
+    'onReady, MaterialLocalizations altındaki navigator context ile çağrılır',
+    (WidgetTester tester) async {
+      BuildContext? readyContext;
+      await tester.pumpWidget(
+        MemoriaApp.fromDependencies(
+          _dependencies(
+            preferences: InMemoryPreferencesStore(),
+            ads: FakeAdRepository(),
+            iap: FakeIapRepository(),
+          ),
+          onReady: (BuildContext context) => readyContext = context,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(readyContext, isNotNull);
+      expect(
+        MaterialLocalizations.of(readyContext!),
+        isA<MaterialLocalizations>(),
+      );
+      expect(Navigator.of(readyContext!), isA<NavigatorState>());
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('onDispose verilmezse uygulama değişmeden kapanır', (
     WidgetTester tester,
   ) async {

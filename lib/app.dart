@@ -55,6 +55,7 @@ class MemoriaApp extends StatefulWidget {
     required this.pdfExport,
     this.onDispose,
     this.onRestoreBackup,
+    this.onReady,
   });
 
   /// Production ve testler tek bir tipli bağımlılık paketi üzerinden de
@@ -64,10 +65,12 @@ class MemoriaApp extends StatefulWidget {
     Key? key,
     VoidCallback? onDispose,
     Future<bool> Function(BuildContext context)? onRestoreBackup,
+    ValueChanged<BuildContext>? onReady,
   }) => MemoriaApp(
     key: key,
     onDispose: onDispose,
     onRestoreBackup: onRestoreBackup,
+    onReady: onReady,
     journalRepository: dependencies.journalRepository,
     themeRepository: dependencies.themeRepository,
     preferences: dependencies.preferences,
@@ -96,6 +99,11 @@ class MemoriaApp extends StatefulWidget {
   /// Production'da `main()` dışarıda tuttuğu IAP stream aboneliğini buradan
   /// iptal eder. Testlerde verilmezse davranış değişmez.
   final VoidCallback? onDispose;
+
+  /// İlk frame'den sonra, `MaterialApp`/Navigator altındaki geçerli bir
+  /// context ile çağrılır. A23 gibi `MaterialLocalizations` isteyen
+  /// dialog'lar kök `_StartupGate` context'inde açılmamalıdır.
+  final ValueChanged<BuildContext>? onReady;
 
   @override
   State<MemoriaApp> createState() => _MemoriaAppState();
@@ -143,6 +151,15 @@ class _MemoriaAppState extends State<MemoriaApp> {
     _language = widget.language;
     _reporter.language = _language;
     _buildDependencies();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      // State context'i MaterialApp'in üstünde kalır; overlay context'i ise
+      // Localizations + Navigator altındadır ve dialog açmak için güvenlidir.
+      final BuildContext readyContext =
+          _navigatorKey.currentState?.overlay?.context ?? context;
+      final ValueChanged<BuildContext>? onReady = widget.onReady;
+      if (onReady != null) onReady(readyContext);
+    });
   }
 
   void _previewChanged() {

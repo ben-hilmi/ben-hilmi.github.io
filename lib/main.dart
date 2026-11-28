@@ -283,10 +283,10 @@ class _StartupGateState extends State<_StartupGate> {
       language: language,
       pdfExport: PrintingPdfExportService(),
     );
-    // Services may create their own WebView. Start only after legacy export/commit.
+    // A23 dialog'u MaterialApp altındaki context'te açılır; burada yalnızca
+    // context gerektirmeyen servisler başlatılır.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      unawaited(_initializeAdsAfterExplanation(prefs, ads, language));
       unawaited(iap.initialize());
       unawaited(AdTiming(prefs).ensureInstallTimeRecorded());
     });
@@ -296,13 +296,14 @@ class _StartupGateState extends State<_StartupGate> {
   /// A23 — UMP formu ilk kez açılmadan önce uygulama kendi bağlamını anlatır.
   /// Açıklama yalnızca bir kez gösterilir; onay kararı yine UMP'ye aittir.
   Future<void> _initializeAdsAfterExplanation(
+    BuildContext context,
     PreferencesStore prefs,
     AdRepository ads,
     String language,
   ) async {
     final bool alreadyShown =
         await prefs.read(AppConstants.prefAdConsentIntroShown) == '1';
-    if (!alreadyShown && mounted) {
+    if (!alreadyShown && context.mounted) {
       final AppStrings strings = AppStrings(language);
       final bool? acknowledged = await showMemoriaDialog<bool>(
         context: context,
@@ -328,7 +329,7 @@ class _StartupGateState extends State<_StartupGate> {
           ],
         ),
       );
-      if (acknowledged == true && mounted) {
+      if (acknowledged == true && context.mounted) {
         await prefs.write(AppConstants.prefAdConsentIntroShown, '1');
       }
     }
@@ -458,6 +459,13 @@ class _StartupGateState extends State<_StartupGate> {
                 onDispose: () {
                   unawaited(data.dispose());
                 },
+                onReady: (BuildContext readyContext) =>
+                    _initializeAdsAfterExplanation(
+                      readyContext,
+                      services.data!.preferences,
+                      services.data!.adRepository,
+                      services.data!.language,
+                    ),
               );
             },
       );

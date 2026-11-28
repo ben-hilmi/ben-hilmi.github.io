@@ -7,8 +7,8 @@
 | Araç zinciri | Flutter 3.50.1, Dart 3.14.0, AGP 9.3.2, Gradle 9.5.0, Kotlin 2.4.20, compileSdk/targetSdk 36, minSdk 24, NDK = Flutter varsayılanı. `flutter doctor -v` Android SDK 36.1 + Temurin JDK 17 (`flutter config --jdk-dir` üzerinden) doğruladı |
 | Bağımlılıklar | `flutter pub get --enforce-lockfile` ile kilit dosyasından çözüldü. Google Play Billing 8.0.0 (bilinçli pin). `path_provider` doğrudan bağımlılıktan çıkarıldı; `file_picker` 13.4.1 |
 | Statik analiz | `flutter analyze` → No issues found (0 hata, 0 uyarı, 0 bilgi) |
-| Otomatik test | 537 test geçti. Birim, widget, golden (8 test), kontrast ve büyük defter senaryoları dahil |
-| Kapsam | `flutter test --no-pub --coverage` → %81,55 (10956/13435 satır); kapı eşiği %79 (bkz. `docs/quality-gates.md`) |
+| Otomatik test | 538 test geçti. Birim, widget, golden (8 test), kontrast ve büyük defter senaryoları dahil |
+| Kapsam | `flutter test --no-pub --coverage` → %81,54 (10961/13443 satır); kapı eşiği %79 (bkz. `docs/quality-gates.md`) |
 | Platform destek kapısı | `dart run tools/check_platform_support.dart` geçti; Windows best-effort (SQLite FFI, reklam/IAP/migrasyon pasif), Android splash/locale/rationale/iki kanal belirteçleri de statik olarak denetleniyor, CI `windows-latest` compile smoke eklendi |
 | Windows bağımlılıklarının Android etkisi | `hooks.user_defines.sqlite3.source` ile SQLite yalnızca Windows'a paketlenir; Android debug APK'da `libsqlite3.so` yok, Android derlemesi başarılı |
 | Debug APK | `flutter build apk --debug --no-pub` yeniden derlendi ve geçti; bu derleme `MemoriaServices.kt` içindeki geçersiz `LocaleListCompat.forLanguageTag` çağrısını ortaya çıkardı, `LocaleListCompat.create(Locale.forLanguageTag(...))` ile düzeltildi ve statik kapıya eklendi. A25 çalışması sırasında `android.R.attr.colorSurface` platform attr olmadığı için `colorBackground` kullanıldı; Kotlin/7 dil `strings.xml` doğrulandı |

@@ -62,8 +62,8 @@ Bu belge `docs/DESIGN_AUDIT.md` (174 bulgu) ve `docs/DESIGN_SPEC.md` (çözüm �
 ## Doğrulama
 - `flutter analyze --no-pub` → temiz
 - `dart format --set-exit-if-changed lib test tools` → temiz
-- `flutter test --no-pub` → **537/537**
-- `flutter test --no-pub --coverage` → **537/537**, kapsam **%81,55 (10956/13435)**
+- `flutter test --no-pub` → **538/538**
+- `flutter test --no-pub --coverage` → **538/538**, kapsam **%81,54 (10961/13443)**
 - `dart run tools/check_coverage.dart coverage/lcov.info` → geçti (eşik %79)
 - `dart run tools/check_platform_support.dart` → geçti
 - 7 dil kataloğu senkron: `AppStrings.keys` **231**, `BackupStrings` 48, `LockStrings` 15, `V120Copy` 15
