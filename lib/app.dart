@@ -9,6 +9,8 @@ import 'app/app_dependency_scope.dart';
 import 'core/constants/app_constants.dart';
 import 'core/constants/theme_tokens.dart';
 import 'core/error/global_error_handler.dart';
+import 'core/i18n/app_strings.dart';
+import 'core/i18n/backup_strings.dart';
 import 'core/utils/motion.dart';
 import 'core/utils/presentation_preferences.dart';
 import 'core/error/safe_mode.dart';
@@ -18,7 +20,9 @@ import 'domain/repositories/iap_repository.dart';
 import 'domain/repositories/journal_repository.dart';
 import 'domain/repositories/security_repository.dart';
 import 'domain/repositories/theme_repository.dart';
+import 'domain/services/backup_file_service.dart';
 import 'domain/services/pdf_export_service.dart';
+import 'domain/services/platform_locale.dart';
 import 'presentation/blocs/journal/journal_bloc.dart';
 import 'presentation/blocs/journal/journal_event.dart';
 import 'presentation/blocs/lock/lock_bloc.dart';
@@ -26,9 +30,11 @@ import 'presentation/blocs/lock/lock_event.dart';
 import 'presentation/blocs/theme/theme_bloc.dart';
 import 'presentation/blocs/theme/theme_event.dart';
 import 'presentation/blocs/theme/theme_state.dart';
+import 'presentation/modals/backup_modal.dart';
 import 'presentation/screens/crash_screen.dart';
 import 'presentation/screens/home_deck.dart';
 import 'presentation/widgets/lock_gate.dart';
+import 'presentation/widgets/memoria_toast.dart';
 
 /// Uygulama kökü: repository ve BLoC'ları ağacın üstünde sağlar.
 /// Testler aynı widget'ı bellek içi repository'lerle besleyebilir.
@@ -48,6 +54,7 @@ class MemoriaApp extends StatefulWidget {
     this.language = 'tr',
     required this.pdfExport,
     this.onDispose,
+    this.onRestoreBackup,
   });
 
   /// Production ve testler tek bir tipli bağımlılık paketi üzerinden de
@@ -56,9 +63,11 @@ class MemoriaApp extends StatefulWidget {
     AppDependencies dependencies, {
     Key? key,
     VoidCallback? onDispose,
+    Future<bool> Function(BuildContext context)? onRestoreBackup,
   }) => MemoriaApp(
     key: key,
     onDispose: onDispose,
+    onRestoreBackup: onRestoreBackup,
     journalRepository: dependencies.journalRepository,
     themeRepository: dependencies.themeRepository,
     preferences: dependencies.preferences,
@@ -80,6 +89,10 @@ class MemoriaApp extends StatefulWidget {
   final String language;
   final PdfExportService pdfExport;
 
+  /// PIN kurtarma dialogundaki geri yükleme eylemini testlerde değiştirmek
+  /// için kullanılır. Verilmezse gerçek yedek dosya akışı çalışır.
+  final Future<bool> Function(BuildContext context)? onRestoreBackup;
+
   /// Production'da `main()` dışarıda tuttuğu IAP stream aboneliğini buradan
   /// iptal eder. Testlerde verilmezse davranış değişmez.
   final VoidCallback? onDispose;
@@ -89,6 +102,15 @@ class MemoriaApp extends StatefulWidget {
 }
 
 class _MemoriaAppState extends State<MemoriaApp> {
+  /// Kilit ekranı `MaterialApp.builder` içinde, Navigator'ın üstünde kurulur.
+  /// Dialog'ların geçerli bir Navigator context'i bulabilmesi için anahtar
+  /// gerekir; aksi hâlde "PIN'i unuttum" dokunması sessizce patlar.
+  final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
+
+  /// Uygulama genelinde tek toast kanalı. Ekranlar kendi
+  /// `ScaffoldMessenger`'larını açmaz; hepsi bu kuyruğa yazar.
+  final MemoriaToastController _toasts = MemoriaToastController();
+
   late final AdRepository _ads;
   late final IapRepository _iap;
   late final CrashReporter _reporter;
@@ -102,6 +124,13 @@ class _MemoriaAppState extends State<MemoriaApp> {
   /// açıyordu. Yalnızca dil değiştiğinde yeni bir deck oluştur.
   Widget? _deck;
   String? _deckLanguage;
+
+  /// Dil değişimi BLoC ürettiği metinlere de yansıtılır. BlocProvider
+  /// create alanlarında tutulan referanslar, State context'i provider'ın
+  /// üstünde olduğu için kullanılır.
+  JournalBloc? _journalBloc;
+  LockBloc? _lockBloc;
+  ThemeBloc? _themeBloc;
 
   @override
   void initState() {
@@ -137,6 +166,50 @@ class _MemoriaAppState extends State<MemoriaApp> {
     );
   }
 
+  /// Kilitliyken PIN kurtarma: yedek dosyayı seç, geri yükle, başarılıysa
+  /// PIN'i kaldır. Geri yükleme iptal edilirse kilit değişmez.
+  Future<bool> _restoreFromBackup(BuildContext context) async {
+    final AppDependencies deps = _dependencies;
+    final BackupFileService files = PlatformBackupFileService();
+    final BackupPickedFile? picked;
+    try {
+      picked = await files.pick();
+    } on Object {
+      // Dosya seçici hatası kullanıcıya görünmez kalmasın; kilit açık kalır.
+      _toasts.show(
+        BackupStrings(_language).failed,
+        type: MemoriaToastType.error,
+      );
+      return false;
+    }
+    if (picked == null || !context.mounted) return false;
+    final BuildContext navContext =
+        _navigatorKey.currentState?.overlay?.context ?? context;
+
+    final String? result = await showBackupFlow(
+      context: navContext,
+      tokens: context.read<ThemeBloc>().state.tokens,
+      strings: AppStrings(_language),
+      backupStrings: BackupStrings(_language),
+      language: _language,
+      repository: deps.journalRepository,
+      prefs: deps.preferences,
+      files: files,
+      mode: BackupMode.review,
+      picked: picked,
+    );
+    if (result == null || result.isEmpty || !context.mounted) return false;
+    final Completer<bool> cleared = Completer<bool>();
+    context.read<LockBloc>().add(LockPinCleared(completion: cleared));
+    final bool unlocked = await cleared.future;
+    if (unlocked) {
+      // `showBackupFlow` mesajı geri yükleme özetini taşır; kurtarma
+      // akışında da kullanıcıya gösterilmelidir.
+      _toasts.show(result, type: MemoriaToastType.success);
+    }
+    return unlocked;
+  }
+
   @override
   void didUpdateWidget(covariant MemoriaApp oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -152,6 +225,7 @@ class _MemoriaAppState extends State<MemoriaApp> {
     // Enjekte edilmiş olsalar bile servislerin sahibi uygulamadır: production
     // örnekleri de burada kapanır (test fake'leri tekrar dispose'a toleranslı).
     PresentationPreferences.themePreview.removeListener(_previewChanged);
+    _toasts.dispose();
     final JournalRepository journal = widget.journalRepository;
     final ThemeRepository themes = widget.themeRepository;
     final VoidCallback? afterClose = widget.onDispose;
@@ -179,8 +253,14 @@ class _MemoriaAppState extends State<MemoriaApp> {
   void _changeLanguage(String language) {
     if (language == _language) return;
     unawaited(widget.preferences.write(AppConstants.prefLanguage, language));
+    unawaited(PlatformLocale.setLanguage(language));
     _language = language;
     _reporter.language = language;
+    // BLoC ürettiği metinler (kaydetme, PIN, kilit, ödül) dil değişiminde
+    // eski dilde kalmasın: olayları ilgili BLoC'lara da ilet.
+    _journalBloc?.add(JournalLanguageChanged(language));
+    _lockBloc?.add(LockLanguageChanged(language));
+    _themeBloc?.add(ThemeLanguageChanged(language));
     _buildDependencies();
     setState(() {});
   }
@@ -245,19 +325,19 @@ class _MemoriaAppState extends State<MemoriaApp> {
 
         final List<BlocProvider<dynamic>> blocs = <BlocProvider<dynamic>>[
           BlocProvider<JournalBloc>(
-            create: (_) => JournalBloc(
+            create: (_) => _journalBloc = JournalBloc(
               repository: deps.journalRepository,
               language: deps.language,
             )..add(const JournalStarted()),
           ),
           BlocProvider<ThemeBloc>(
-            create: (_) => ThemeBloc(
+            create: (_) => _themeBloc = ThemeBloc(
               repository: deps.themeRepository,
               language: deps.language,
             )..add(const ThemeStarted()),
           ),
           BlocProvider<LockBloc>(
-            create: (_) => LockBloc(
+            create: (_) => _lockBloc = LockBloc(
               repository: deps.securityRepository,
               preferences: deps.preferences,
               language: deps.language,
@@ -282,9 +362,38 @@ class _MemoriaAppState extends State<MemoriaApp> {
                   builder: (BuildContext context, Widget? navigator) =>
                       _systemChrome(
                         activeTokens,
-                        LockGate(
-                          language: _language,
-                          child: navigator ?? const SizedBox.shrink(),
+                        Stack(
+                          children: <Widget>[
+                            MemoriaToastScope(
+                              controller: _toasts,
+                              // Kilit ekranı ana Navigator'ın üstünde kurulduğu
+                              // için dialog'ların görünebilmesi için ayrı bir
+                              // overlay Navigator gerekir. Aksi hâlde PIN
+                              // kurtarma penceresi Offstage ağacın içinde kalır
+                              // ve asla görünmez.
+                              child: Navigator(
+                                key: _navigatorKey,
+                                pages: <Page<void>>[
+                                  _LockRootPage(
+                                    child: LockGate(
+                                      language: _language,
+                                      onRestoreBackup:
+                                          widget.onRestoreBackup ??
+                                          _restoreFromBackup,
+                                      navigatorKey: _navigatorKey,
+                                      child:
+                                          navigator ?? const SizedBox.shrink(),
+                                    ),
+                                  ),
+                                ],
+                                onDidRemovePage: (_) {},
+                              ),
+                            ),
+                            MemoriaToastHost(
+                              controller: _toasts,
+                              tokens: activeTokens,
+                            ),
+                          ],
                         ),
                       ),
                   // `AnimatedTheme` MaterialApp'in MediaQuery'sinin altında
@@ -307,4 +416,18 @@ class _MemoriaAppState extends State<MemoriaApp> {
       },
     );
   }
+}
+
+/// Kilit katmanını overlay Navigator'ın kök sayfası olarak taşır.
+///
+/// Dialog'lar bu Navigator'a açılır; kilit ekranı ana Navigator'ın üstünde
+/// durduğu için PIN kurtarma pencereleri ancak bu katmanla görünür olur.
+class _LockRootPage extends Page<void> {
+  const _LockRootPage({required this.child});
+
+  final Widget child;
+
+  @override
+  Route<void> createRoute(BuildContext context) =>
+      MaterialPageRoute<void>(settings: this, builder: (_) => child);
 }

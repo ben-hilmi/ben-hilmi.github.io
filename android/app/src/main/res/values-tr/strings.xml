@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Memoria</string>
+    <string name="notification_channel_daily">Günlük hatırlatıcı</string>
+    <string name="notification_channel_daily_desc">Günlük not hatırlatıcın.</string>
+    <string name="notification_channel_past">Bu gün</string>
+    <string name="notification_channel_past_desc">Geçmiş yıllarda aynı tarihten anılar.</string>
+</resources>

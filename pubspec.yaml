@@ -40,6 +40,23 @@ dependencies:
   # Uygulama WebView'e döndürülmez; yalnızca migration ekranında kullanılır.
   webview_flutter: ^4.10.0
   material_ui: ^1.11.1
+  # Masaüstü (Windows/Linux/macOS) için sqflite'in FFI karşılığı. Mobil
+  # derlemelerde yalnızca koşullu import üzerinden geçilir, native köprü
+  # kullanılmaya devam edilir (bkz. lib/data/datasources/database_platform.dart).
+  sqflite_common_ffi: ^2.4.7
+# sqlite3 (sqflite_common_ffi'nin transitive bağımlılığı) varsayılan olarak
+# her platforma kendi SQLite kütüphanesini paketler. Android/iOS'te zaten
+# sistem SQLite'ı vardır ve FFI yolu kullanılmaz; yalnızca Windows'ta paketlenir.
+# Böylece release AAB'ye ekstra native kütüphane girmez.
+hooks:
+  user_defines:
+    sqlite3:
+      source:
+        android: system
+        ios: system
+        linux: system
+        macos: system
+        windows: sqlite3
 
 dev_dependencies:
   flutter_test:
@@ -54,7 +71,6 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
-    - assets/fonts/material-symbols-rounded-LICENSE.txt
     - assets/branding/memoria-launch.png
     - assets/legacy/export.html
 
@@ -62,9 +78,6 @@ flutter:
   # değişken font (100–900). Vite kaynak klasörüne dokunulmadan AAB
   # çıktısından kopyalanmıştır.
   fonts:
-    - family: MemoriaMaterialSymbolsRounded
-      fonts:
-        - asset: assets/fonts/MaterialSymbolsRounded-Navigation.ttf
     - family: Outfit
       fonts:
         - asset: assets/fonts/Outfit-Variable.ttf

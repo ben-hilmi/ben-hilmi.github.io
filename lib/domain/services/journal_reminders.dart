@@ -14,6 +14,68 @@ class ReminderNavigation {
   final String? entryId;
 }
 
+/// A6 — günlük ve geçmiş anı bildirimlerinin kullanıcı saatleri.
+class ReminderSchedule {
+  const ReminderSchedule({
+    this.dailyHour = 18,
+    this.dailyMinute = 0,
+    this.pastHour = 11,
+    this.pastMinute = 0,
+  });
+
+  final int dailyHour;
+  final int dailyMinute;
+  final int pastHour;
+  final int pastMinute;
+
+  static const ReminderSchedule defaults = ReminderSchedule();
+
+  factory ReminderSchedule.fromRaw({
+    required String? daily,
+    required String? past,
+  }) {
+    final List<int> dailyParts = _parse(daily, const <int>[18, 0]);
+    final List<int> pastParts = _parse(past, const <int>[11, 0]);
+    return ReminderSchedule(
+      dailyHour: dailyParts.first,
+      dailyMinute: dailyParts.last,
+      pastHour: pastParts.first,
+      pastMinute: pastParts.last,
+    );
+  }
+
+  static String format(int hour, int minute) =>
+      '${hour.toString().padLeft(2, '0')}:${minute.toString().padLeft(2, '0')}';
+
+  static List<int> _parse(String? raw, List<int> fallback) {
+    if (raw == null) return fallback;
+    final List<String> parts = raw.split(':');
+    if (parts.length != 2) return fallback;
+    final int? hour = int.tryParse(parts.first);
+    final int? minute = int.tryParse(parts.last);
+    if (hour == null ||
+        minute == null ||
+        hour < 0 ||
+        hour > 23 ||
+        minute < 0 ||
+        minute > 59) {
+      return fallback;
+    }
+    return <int>[hour, minute];
+  }
+}
+
+/// Bildirim izni akışının sonucu. UI yalnızca açıklama gerektiğinde
+/// kullanıcıya bir connector gösterir.
+enum ReminderPermissionOutcome {
+  unavailable,
+  granted,
+  prompted,
+  rationale,
+  permanentlyDenied,
+  denied,
+}
+
 /// Local native reminders. No note, identifier or plan leaves the device.
 class JournalReminders {
   JournalReminders._();
@@ -24,11 +86,18 @@ class JournalReminders {
   bool enabled = false;
   bool _permissionAttempted = false;
   bool _initialized = false;
+  ReminderPermissionOutcome lastPermissionOutcome =
+      ReminderPermissionOutcome.unavailable;
   final StreamController<ReminderNavigation> _opened =
       StreamController<ReminderNavigation>.broadcast();
   ReminderNavigation? _pending;
   Future<void> _queue = Future<void>.value();
   int _privacyGeneration = 0;
+
+  /// A6 — ayarlardan seçilen günlük/geçmiş saatleri. `configure` her çağrıda
+  /// bu programı okur; saat değişince ana ekran planı yeniden kurar.
+  ReminderSchedule _schedule = ReminderSchedule.defaults;
+
   bool get supported =>
       enabled && !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
   Stream<ReminderNavigation> get opened => _opened.stream;
@@ -71,20 +140,79 @@ class JournalReminders {
   }
 
   Future<bool> requestPermissionAfterSave() async {
-    if (!supported || _permissionAttempted) return false;
+    if (!supported) {
+      lastPermissionOutcome = ReminderPermissionOutcome.unavailable;
+      return false;
+    }
+    if (_permissionAttempted) return false;
     try {
       final Map<String, dynamic>? current = await channel
           .invokeMapMethod<String, dynamic>('notifications.permission');
-      if (current?['granted'] == true) return false;
+      if (current?['granted'] == true) {
+        lastPermissionOutcome = ReminderPermissionOutcome.granted;
+        return false;
+      }
       _permissionAttempted = true;
       final Map<String, dynamic>? response = await channel
-          .invokeMapMethod<String, dynamic>('notifications.requestPermission');
-      return response?['prompted'] == true;
+          .invokeMapMethod<String, dynamic>(
+            'notifications.requestPermission',
+            <String, Object>{'force': false},
+          );
+      return _recordPermissionResponse(response);
+    } on PlatformException {
+      lastPermissionOutcome = ReminderPermissionOutcome.denied;
+      return false;
+    } on MissingPluginException {
+      lastPermissionOutcome = ReminderPermissionOutcome.unavailable;
+      return false;
+    }
+  }
+
+  /// Kullanıcı açıklamayı okuyup izin verdiğinde veya ayarlardan izin
+  /// açtığında çağrılır; ilk deneme kilidini aşar.
+  Future<bool> requestPermissionAgain() async {
+    if (!supported) return false;
+    try {
+      final Map<String, dynamic>? response = await channel
+          .invokeMapMethod<String, dynamic>(
+            'notifications.requestPermission',
+            <String, Object>{'force': true},
+          );
+      return _recordPermissionResponse(response);
+    } on PlatformException {
+      lastPermissionOutcome = ReminderPermissionOutcome.denied;
+      return false;
+    } on MissingPluginException {
+      lastPermissionOutcome = ReminderPermissionOutcome.unavailable;
+      return false;
+    }
+  }
+
+  Future<bool> openNotificationSettings() async {
+    if (!supported) return false;
+    try {
+      return await channel.invokeMethod<bool>('notifications.openSettings') ??
+          false;
     } on PlatformException {
       return false;
     } on MissingPluginException {
       return false;
     }
+  }
+
+  bool _recordPermissionResponse(Map<String, dynamic>? response) {
+    if (response?['granted'] == true) {
+      lastPermissionOutcome = ReminderPermissionOutcome.granted;
+    } else if (response?['permanentlyDenied'] == true) {
+      lastPermissionOutcome = ReminderPermissionOutcome.permanentlyDenied;
+    } else if (response?['rationale'] == true) {
+      lastPermissionOutcome = ReminderPermissionOutcome.rationale;
+    } else if (response?['prompted'] == true) {
+      lastPermissionOutcome = ReminderPermissionOutcome.prompted;
+    } else {
+      lastPermissionOutcome = ReminderPermissionOutcome.denied;
+    }
+    return response?['prompted'] == true;
   }
 
   Future<void> setPrivacy(bool redact) async {
@@ -100,12 +228,19 @@ class JournalReminders {
     }
   }
 
+  /// Saat tercihi değiştiğinde çağrılır; sonraki `configure` planı yeni
+  /// saatlerle üretir. Native çağrı yapılmaz, mevcut alarmlar korunur.
+  void setSchedule(ReminderSchedule schedule) {
+    _schedule = schedule;
+  }
+
   Future<void> configure(JournalEntries entries, String language, bool redact) {
     if (!supported) return Future<void>.value();
     final List<Map<String, Object?>> plan = buildPlan(
       entries,
       language,
       redact,
+      schedule: _schedule,
     );
     final int generation = _privacyGeneration;
     _queue = _queue
@@ -125,6 +260,7 @@ class JournalReminders {
     String language,
     bool redact, {
     DateTime? now,
+    ReminderSchedule schedule = ReminderSchedule.defaults,
   }) {
     final DateTime current = now ?? DateTime.now();
     final V120Copy copy = V120Copy(language);
@@ -132,6 +268,8 @@ class JournalReminders {
       <String, Object?>{
         'id': 1001,
         'daily': true,
+        'hour': schedule.dailyHour,
+        'minute': schedule.dailyMinute,
         'title': copy.reminderTitle,
         'body': copy.reminderBody,
         'privateBody': copy.reminderBody,
@@ -142,7 +280,8 @@ class JournalReminders {
         current.year,
         current.month,
         current.day + i,
-        11,
+        schedule.pastHour,
+        schedule.pastMinute,
       );
       if (!day.isAfter(current)) continue;
       final String target = JournalDateUtils.key(
@@ -163,6 +302,8 @@ class JournalReminders {
         'id': 1100 + i,
         'daily': false,
         'day': JournalDateUtils.key(day),
+        'hour': schedule.pastHour,
+        'minute': schedule.pastMinute,
         'targetDate': target,
         'entryId': note.id,
         'title': copy.onThisDayTitle,

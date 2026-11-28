@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Memoria</string>
+    <string name="notification_channel_daily">毎日のリマインダー</string>
+    <string name="notification_channel_daily_desc">毎日のノートのリマインダーです。</string>
+    <string name="notification_channel_past">この日</string>
+    <string name="notification_channel_past_desc">過去の同じ日に記録した思い出。</string>
+</resources>

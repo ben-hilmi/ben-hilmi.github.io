@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../constants/design_tokens.dart';
 import '../constants/memoria_geometry.dart';
 
 /// Web'deki `@media (prefers-reduced-motion: reduce)` kurallarının Flutter
@@ -19,8 +20,8 @@ Curve motionCurve(BuildContext context, Curve curve) =>
 /// Web `cubic-bezier(.34, 1.56, .64, 1)` (overshoot) karşılığı.
 const Curve cardSpringCurve = Curves.easeOutBack;
 
-/// Web `cubic-bezier(.16, 1, .3, 1)` karşılığı.
-const Curve smoothOutCurve = Curves.easeOutCubic;
+/// Web `cubic-bezier(.16, 1, .3, 1)` karşılığı — tek UI curve token'ı.
+const Curve smoothOutCurve = MemoriaMotion.curve;
 
 /// Tema geçişlerinde kullanılan standart süre.
 Duration themeDuration(BuildContext context) =>

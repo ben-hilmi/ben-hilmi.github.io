@@ -99,4 +99,16 @@ void main() {
       );
     });
   });
+
+  group('HomeDeckLayout.shouldShowMemoryPane', () {
+    test('yalnızca geniş masaüstü pencerelerinde açılır', () {
+      expect(HomeDeckLayout.shouldShowMemoryPane(420), isFalse);
+      expect(HomeDeckLayout.shouldShowMemoryPane(1024), isFalse);
+      expect(
+        HomeDeckLayout.shouldShowMemoryPane(HomeDeckLayout.threePaneMinWidth),
+        isTrue,
+      );
+      expect(HomeDeckLayout.shouldShowMemoryPane(1920), isTrue);
+    });
+  });
 }

@@ -13,10 +13,18 @@ import 'lock_screen.dart';
 
 /// Arka plan / kilit durumunu izler; kilitliyse PIN ekranını gösterir.
 class LockGate extends StatefulWidget {
-  const LockGate({super.key, required this.child, this.language = 'tr'});
+  const LockGate({
+    super.key,
+    required this.child,
+    this.language = 'tr',
+    this.onRestoreBackup,
+    this.navigatorKey,
+  });
 
   final Widget child;
   final String language;
+  final Future<bool> Function(BuildContext context)? onRestoreBackup;
+  final GlobalKey<NavigatorState>? navigatorKey;
 
   @override
   State<LockGate> createState() => _LockGateState();
@@ -94,6 +102,8 @@ class _LockGateState extends State<LockGate> with WidgetsBindingObserver {
                     key: const ValueKey<String>('lock_gate_locked'),
                     tokens: context.watch<ThemeBloc>().state.tokens,
                     language: widget.language,
+                    onRestoreBackup: widget.onRestoreBackup,
+                    navigatorKey: widget.navigatorKey,
                   )
                 : null,
         };

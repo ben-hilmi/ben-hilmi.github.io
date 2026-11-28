@@ -143,14 +143,14 @@ class _EntryTileState extends State<EntryTile> {
                       entry.time,
                       style: TextStyle(
                         color: tokens.entryTime,
-                        fontSize: 12.5,
+                        fontSize: 13,
                         fontWeight: FontWeight.w600,
                         letterSpacing: 0.2,
                       ),
                     ),
                     if (entry.mood != null) ...<Widget>[
                       const SizedBox(width: 8),
-                      Text(entry.mood!, style: const TextStyle(fontSize: 12.5)),
+                      Text(entry.mood!, style: const TextStyle(fontSize: 13)),
                     ],
                     const Spacer(),
                   ],

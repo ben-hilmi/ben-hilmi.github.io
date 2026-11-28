@@ -19,6 +19,7 @@ import '../../blocs/theme/theme_bloc.dart';
 import '../../blocs/theme/theme_event.dart';
 import '../../modals/app_dialog.dart';
 import '../../widgets/memoria_close_button.dart';
+import '../../widgets/memoria_toast.dart';
 
 part 'settings_appearance_controls.dart';
 part 'settings_purchase.dart';
@@ -194,7 +195,9 @@ class SettingsToggleRow extends StatelessWidget {
         ),
         child: InkWell(
           borderRadius: BorderRadius.circular(radius),
-          onTap: () => onChanged(!value),
+          // Switch kendi onChanged'ini yönetir; satır onTap'i de aynı
+          // callback'i çağırırsa değer iki kez değişip geri döner.
+          onTap: null,
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 4),
             child: Row(
@@ -217,9 +220,7 @@ class SettingsToggleRow extends StatelessWidget {
                         (t.id == 'blossom' ? t.foreground : t.highlight)
                             .withValues(alpha: .45),
                     inactiveThumbColor: t.secondaryText.withValues(alpha: .85),
-                    inactiveTrackColor: t.extras.cardHeaderBorder.withValues(
-                      alpha: .8,
-                    ),
+                    inactiveTrackColor: t.secondaryText.withValues(alpha: .45),
                     onChanged: (_) => onChanged(!value),
                   ),
                 ),

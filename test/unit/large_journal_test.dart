@@ -1,9 +1,13 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:memoria_flutter/core/constants/crypto_constants.dart';
 import 'package:memoria_flutter/core/crypto/aes_gcm.dart';
 import 'package:memoria_flutter/core/crypto/backup_codec.dart';
 import 'package:memoria_flutter/core/crypto/key_manager.dart';
 import 'package:memoria_flutter/data/datasources/local_database.dart';
 import 'package:memoria_flutter/data/datasources/preferences.dart';
+import 'package:memoria_flutter/data/datasources/secure_storage.dart';
 import 'package:memoria_flutter/data/migration/legacy_bridge.dart';
 import 'package:memoria_flutter/data/migration/legacy_migration_service.dart';
 import 'package:memoria_flutter/data/models/day_record.dart';
@@ -16,6 +20,17 @@ class _PhotoDayStore extends InMemoryDayStore implements LargeJournalStore {
   final Map<String, SealedDay> photos = <String, SealedDay>{};
   final Map<String, DayRecord> stagedDays = <String, DayRecord>{};
   bool photoRead = false;
+  bool failCommit = false;
+
+  @override
+  Future<void> commitDays(
+    Map<String, DayRecord> records,
+    Map<String, String> metadata,
+  ) async {
+    if (failCommit) throw StateError('commit failed');
+    days.addAll(records);
+    meta.addAll(metadata);
+  }
 
   @override
   Future<bool> hasDays({bool staged = false}) async =>
@@ -33,6 +48,13 @@ class _PhotoDayStore extends InMemoryDayStore implements LargeJournalStore {
   @override
   Future<void> storePhotos(Map<String, SealedDay> records) async =>
       photos.addAll(records);
+
+  @override
+  Future<void> deletePhotos(Set<String> ids) async {
+    for (final String id in ids) {
+      photos.remove(id);
+    }
+  }
 
   @override
   Future<DayRecord?> readDay(String date, {bool staged = false}) async =>
@@ -122,5 +144,91 @@ void main() {
     );
     expect(summary.duplicates, 1);
     expect((await repository.snapshot())[date], hasLength(1));
+  });
+
+  test('commit başarısızsa yeni yazılan fotoğraflar geri alınır', () async {
+    final _PhotoDayStore store = _PhotoDayStore()..failCommit = true;
+    final KeyManager keys = KeyManager(InMemoryKeyStore());
+    final JournalRepositoryImpl repository = JournalRepositoryImpl(
+      dayStore: store,
+      keyManager: keys,
+    );
+    addTearDown(repository.close);
+
+    await expectLater(
+      repository.importBackup(
+        BackupCodec.encode(<String, List<JournalEntry>>{
+          '2024-04-01': <JournalEntry>[
+            const JournalEntry(
+              id: 'foto',
+              time: '09:00',
+              text: 'Fotoğraflı not',
+              image: photo,
+            ),
+          ],
+        }),
+      ),
+      throwsStateError,
+    );
+    expect(store.photos, isEmpty);
+    expect(store.days, isEmpty);
+  });
+
+  test(
+    'duplicate düşen girdinin fotoğrafı korunur (referans hâlâ kullanılıyor)',
+    () async {
+      final _PhotoDayStore store = _PhotoDayStore();
+      final KeyManager keys = KeyManager(InMemoryKeyStore());
+      // Aynı içerikli iki girdi: biri birleşir, diğeri duplicate olarak düşer.
+      // İkisi de aynı fotoğraf kimliğini üretir; temizlik bu kimliği silmemeli.
+      final JournalRepositoryImpl repository = JournalRepositoryImpl(
+        dayStore: store,
+        keyManager: keys,
+      );
+      addTearDown(repository.close);
+      const String otherDate = '2024-04-02';
+      final JournalEntry withPhoto = JournalEntry(
+        id: 'photo-entry',
+        time: '10:00',
+        text: 'Fotoğraf',
+        image: photo,
+      );
+      final summary = await repository.importBackup(
+        BackupCodec.encode(<String, List<JournalEntry>>{
+          otherDate: <JournalEntry>[withPhoto, withPhoto],
+        }),
+      );
+      expect(summary.duplicates, 1);
+      expect(store.photos, hasLength(1));
+      expect((await repository.snapshot())[otherDate], hasLength(1));
+    },
+  );
+
+  test('PIN çakışması seçimi recovery journal ve güvenli depoya yazılır', () async {
+    final String firstPin =
+        'pbkdf2:${base64.encode(List<int>.filled(16, 0))}:${base64.encode(List<int>.filled(32, 0))}';
+    final String chosenPin =
+        'pbkdf2:${base64.encode(List<int>.filled(16, 1))}:${base64.encode(List<int>.filled(32, 2))}';
+    final _PhotoDayStore store = _PhotoDayStore();
+    final InMemoryPreferencesStore preferences = InMemoryPreferencesStore();
+    final InMemorySecureKeyValueStore secure = InMemorySecureKeyValueStore();
+    final LegacyMigrationService migration = LegacyMigrationService(
+      bridge: const InMemoryLegacyBridge(LegacyPayload(), hasLegacy: false),
+      preferences: preferences,
+      dayStore: store,
+      keyManager: KeyManager(InMemoryKeyStore()),
+      secureStore: secure,
+    );
+
+    await migration.stageDay(store, date, <JournalEntry>[source]);
+    final MigrationResult result = await migration.commitStaged(
+      store,
+      LegacyPayload(pinHash: firstPin),
+      pinOverride: chosenPin,
+    );
+
+    expect(result.isSuccess, isTrue);
+    expect(await secure.read(CryptoConstants.pinHashStorageKey), chosenPin);
+    expect(await preferences.read(CryptoConstants.pinHashStorageKey), isNull);
   });
 }

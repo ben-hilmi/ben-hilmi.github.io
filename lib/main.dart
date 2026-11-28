@@ -8,6 +8,7 @@ import 'app.dart';
 import 'app/app_dependencies.dart';
 import 'core/constants/ad_constants.dart';
 import 'core/constants/app_constants.dart';
+import 'core/constants/design_tokens.dart';
 import 'core/constants/theme_tokens.dart';
 import 'core/crypto/key_manager.dart';
 import 'core/error/app_logger.dart';
@@ -16,13 +17,17 @@ import 'core/error/safe_mode.dart';
 import 'core/i18n/app_strings.dart';
 import 'core/utils/memoria_feedback.dart';
 import 'core/utils/presentation_preferences.dart';
+import 'domain/repositories/ad_repository.dart';
+import 'domain/repositories/iap_repository.dart';
 import 'domain/services/journal_reminders.dart';
+import 'domain/services/platform_locale.dart';
 import 'data/datasources/biometric.dart';
 import 'data/datasources/local_database.dart';
 import 'data/datasources/preferences.dart';
 import 'data/datasources/secure_storage.dart';
 import 'data/migration/legacy_bridge.dart';
 import 'data/repositories/ad_repository_impl.dart';
+import 'data/repositories/desktop_noop_repositories.dart';
 import 'data/repositories/iap_repository_impl.dart';
 import 'data/repositories/journal_repository_impl.dart';
 import 'data/repositories/security_repository_impl.dart';
@@ -31,6 +36,7 @@ import 'domain/services/ad_timing.dart';
 import 'domain/services/pdf_export_service.dart';
 import 'presentation/screens/crash_screen.dart';
 import 'presentation/screens/legacy_migration_screen.dart';
+import 'presentation/widgets/memoria_toast.dart';
 
 @visibleForTesting
 Widget buildFallbackCrashScreen({
@@ -99,7 +105,7 @@ class _StartupData {
   final KeyManager keys;
   final bool needsMigration;
   StreamSubscription<Set<String>>? purchases;
-  StoreIapRepository? iap;
+  IapRepository? iap;
   ThemeRepositoryImpl? theme;
   Future<void> dispose() async {
     await purchases?.cancel();
@@ -121,6 +127,16 @@ class _StartupGateState extends State<_StartupGate> {
   Future<AppDependencies>? _services;
   bool _migrationDone = false;
   bool _retrying = false;
+
+  /// Migrasyon ekranı `MemoriaApp`'in dışında kurulduğu için kendi toast
+  /// kanalını bu kök sağlar; uygulama açıldığında ana controller devralır.
+  final MemoriaToastController _migrationToasts = MemoriaToastController();
+
+  @override
+  void dispose() {
+    _migrationToasts.dispose();
+    super.dispose();
+  }
 
   Future<void> _retry() async {
     if (_retrying) return;
@@ -151,14 +167,26 @@ class _StartupGateState extends State<_StartupGate> {
   Future<_StartupData> _prepare() async {
     final PreferencesStore preferences = await SharedPreferencesStore.create();
     final SecureKeyValueStore secure = FlutterSecureKeyValueStore();
+    // Yeni kullanıcıyı hiç var olmamış "önceki veri" ekranıyla karşılamayız.
+    bool hasLegacy = false;
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      try {
+        hasLegacy = await const MethodChannelLegacyKeystoreDecryptor()
+            .hasLegacyWebViewData();
+      } on Object {
+        hasLegacy = false;
+      }
+    }
+    final bool migrationSettled =
+        await preferences.read(AppConstants.prefLegacyMigrationComplete) ==
+            'true' ||
+        await preferences.read(AppConstants.prefMigrationSkipped) == 'true';
     return _StartupData(
       preferences,
       secure,
       LocalDatabase(),
       KeyManager(SecureStorageKeyStore(secure)),
-      defaultTargetPlatform == TargetPlatform.android &&
-          await preferences.read(AppConstants.prefLegacyMigrationComplete) !=
-              'true',
+      hasLegacy && !migrationSettled,
     );
   }
 
@@ -171,6 +199,8 @@ class _StartupGateState extends State<_StartupGate> {
     final String language = AppConstants.supportedLanguages.contains(candidate)
         ? candidate
         : 'en';
+    // Launcher adı ve bildirim kanalları da uygulama diliyle aynı olsun.
+    unawaited(PlatformLocale.setLanguage(language));
     MemoriaFeedback.enabled =
         await prefs.read(AppConstants.prefHapticsEnabled) != '0';
     MemoriaFeedback.soundEnabled =
@@ -180,16 +210,24 @@ class _StartupGateState extends State<_StartupGate> {
     await PresentationPreferences.load(prefs);
     JournalReminders.instance.enabled =
         defaultTargetPlatform == TargetPlatform.android;
+    // A6 — kullanıcı saatleri native plan kurulmadan önce yüklenir; kayıtlı
+    // değer yoksa veya bozuksa varsayılan 18:00 / 11:00 kullanılır.
+    JournalReminders.instance.setSchedule(
+      ReminderSchedule.fromRaw(
+        daily: await prefs.read(AppConstants.prefDailyReminderTime),
+        past: await prefs.read(AppConstants.prefPastReminderTime),
+      ),
+    );
     await JournalReminders.instance.setPrivacy(
       await prefs.read(AppConstants.prefLockMode) != 'off',
     );
     await JournalReminders.instance.initialize();
-    final StoreIapRepository iap = StoreIapRepository(
-      preferences: prefs,
-      secure: data.secure,
-    );
+    final bool windowsDesktop = defaultTargetPlatform == TargetPlatform.windows;
+    final IapRepository iap = windowsDesktop
+        ? const NoOpIapRepository()
+        : StoreIapRepository(preferences: prefs, secure: data.secure);
     data.iap = iap;
-    await iap.loadCachedPurchases();
+    if (iap is StoreIapRepository) await iap.loadCachedPurchases();
     final ThemeRepositoryImpl theme = ThemeRepositoryImpl(
       preferences: prefs,
       rewards: data.secure,
@@ -210,7 +248,9 @@ class _StartupGateState extends State<_StartupGate> {
         }),
       );
     });
-    final AdMobAdRepository ads = AdMobAdRepository();
+    final AdRepository ads = windowsDesktop
+        ? const NoOpAdRepository()
+        : AdMobAdRepository();
     final CrashReporter reporter = CrashReporter.instance..language = language;
     // PIN kayıtlarını SharedPreferences'tan Keystore'a taşımayı başlangıçta
     // tamamla; güvenli depoya geçmeden önce düz metin kopya kalmasın.
@@ -256,7 +296,7 @@ class _StartupGateState extends State<_StartupGate> {
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
               ClipRRect(
-                borderRadius: BorderRadius.circular(24),
+                borderRadius: BorderRadius.circular(MemoriaRadius.modal),
                 child: Image.asset(
                   'assets/branding/memoria-launch.png',
                   width: 144,
@@ -299,16 +339,53 @@ class _StartupGateState extends State<_StartupGate> {
       final _StartupData? data = snapshot.data;
       if (data == null) return _shell();
       if (data.needsMigration && !_migrationDone) {
-        return MaterialApp(
-          debugShowCheckedModeBanner: false,
-          theme: AppThemes.midnight.toThemeData(),
-          home: LegacyMigrationScreen(
-            preferences: data.preferences,
-            dayStore: data.database,
-            keyManager: data.keys,
-            secureStore: data.secure,
-            decryptor: const MethodChannelLegacyKeystoreDecryptor(),
-            onDone: (_) => setState(() => _migrationDone = true),
+        return MemoriaToastScope(
+          controller: _migrationToasts,
+          child: MaterialApp(
+            debugShowCheckedModeBanner: false,
+            theme: AppThemes.midnight.toThemeData(),
+            home: Stack(
+              children: <Widget>[
+                LegacyMigrationScreen(
+                  preferences: data.preferences,
+                  dayStore: data.database,
+                  keyManager: data.keys,
+                  secureStore: data.secure,
+                  decryptor: const MethodChannelLegacyKeystoreDecryptor(),
+                  initialLanguage:
+                      AppConstants.supportedLanguages.contains(
+                        WidgetsBinding
+                            .instance
+                            .platformDispatcher
+                            .locale
+                            .languageCode,
+                      )
+                      ? WidgetsBinding
+                            .instance
+                            .platformDispatcher
+                            .locale
+                            .languageCode
+                      : 'en',
+                  onDone: (_) => setState(() => _migrationDone = true),
+                  // Kaynak veri korunur ve migrasyon bayrağı yazılmaz; kullanıcı
+                  // deftere girer, yedeğini elle içe aktarabilir. Sonraki
+                  // açılışta aktarım yeniden denenir.
+                  onContinue: () {
+                    unawaited(
+                      data.preferences.write(
+                        AppConstants.prefMigrationSkipped,
+                        'true',
+                      ),
+                    );
+                    setState(() => _migrationDone = true);
+                  },
+                ),
+                MemoriaToastHost(
+                  controller: _migrationToasts,
+                  tokens: AppThemes.midnight,
+                ),
+              ],
+            ),
           ),
         );
       }

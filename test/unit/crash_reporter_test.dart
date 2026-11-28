@@ -11,7 +11,7 @@ void main() {
     );
     expect(report.message, contains('boom'));
     expect(report.stack, contains('test.dart'));
-    expect(report.detailsText, contains('Memoria Card'));
+    expect(report.detailsText, contains('Memoria'));
     expect(report.detailsText, contains('boom'));
   });
 

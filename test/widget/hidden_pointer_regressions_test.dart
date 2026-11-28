@@ -60,7 +60,9 @@ void main() {
     final Finder fab = find.byKey(const Key('morph_fab_today'));
     expect(fab, findsOneWidget);
 
-    final TestGesture gesture = await tester.startGesture(tester.getCenter(fab));
+    final TestGesture gesture = await tester.startGesture(
+      tester.getCenter(fab),
+    );
     await gesture.moveBy(const Offset(-60, 0));
     await gesture.up();
     await tester.pumpAndSettle();
@@ -87,7 +89,9 @@ void main() {
     );
     expect(text, findsOneWidget);
 
-    final TestGesture gesture = await tester.startGesture(tester.getCenter(text));
+    final TestGesture gesture = await tester.startGesture(
+      tester.getCenter(text),
+    );
     await gesture.moveBy(const Offset(-90, 0));
     await gesture.up();
     await tester.pumpAndSettle();

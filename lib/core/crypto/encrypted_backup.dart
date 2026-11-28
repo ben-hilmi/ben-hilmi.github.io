@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:cryptography/cryptography.dart';
+import 'package:flutter/foundation.dart' show compute;
 
 import '../constants/crypto_constants.dart';
 import '../../data/models/backup_model.dart';
@@ -205,16 +206,45 @@ abstract final class EncryptedBackup {
     List<int> salt,
     int? iterationsForTest,
   ) async {
-    final Pbkdf2 algorithm = Pbkdf2(
-      macAlgorithm: Hmac.sha256(),
-      iterations: iterationsForTest ?? iterations,
-      bits: 256,
+    // 600.000 iterasyon UI isolate'ini yüzlerce milisaniye bloklar; şifreli
+    // yedek açma/kaydetme sırasında animasyonlar donar. Üretim türetmesini
+    // arka plan isolate'ine alır, yalnızca 32 baytlık anahtarı geri taşırız.
+    // Testlerde düşük iterasyon verildiğinde isolate kurulumu gereksizdir.
+    if (iterationsForTest != null) {
+      return Pbkdf2(
+        macAlgorithm: Hmac.sha256(),
+        iterations: iterationsForTest,
+        bits: 256,
+      ).deriveKey(secretKey: SecretKey(utf8.encode(password)), nonce: salt);
+    }
+    final List<int> bytes = await compute(
+      _deriveBackupBytes,
+      _BackupDeriveRequest(password, salt, iterations),
     );
-    return algorithm.deriveKey(
-      secretKey: SecretKey(utf8.encode(password)),
-      nonce: salt,
-    );
+    return SecretKey(bytes);
   }
+}
+
+class _BackupDeriveRequest {
+  const _BackupDeriveRequest(this.password, this.salt, this.iterations);
+
+  final String password;
+  final List<int> salt;
+  final int iterations;
+}
+
+/// [compute] geri çağrısı: yalnızca ilkel değerler isolate sınırından geçer.
+Future<List<int>> _deriveBackupBytes(_BackupDeriveRequest request) async {
+  final Pbkdf2 algorithm = Pbkdf2(
+    macAlgorithm: Hmac.sha256(),
+    iterations: request.iterations,
+    bits: 256,
+  );
+  final SecretKey derived = await algorithm.deriveKey(
+    secretKey: SecretKey(utf8.encode(request.password)),
+    nonce: request.salt,
+  );
+  return await derived.extractBytes();
 }
 
 class EncryptedInspection {

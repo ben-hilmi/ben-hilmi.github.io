@@ -236,44 +236,44 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('pasif hayalet rakamı 0.92 ölçekle çizilir, vurguyla 1.0a gelir', (
-    WidgetTester tester,
-  ) async {
-    Widget tree({required double highlight, bool reduced = false}) =>
-        MaterialApp(
-          home: MediaQuery(
-            data: MediaQueryData(disableAnimations: reduced),
-            child: Center(
-              child: GhostDayIndicator(
-                date: DateTime(2026, 11, 25),
-                language: 'tr',
-                tokens: AppThemes.midnight,
-                highlight: highlight,
+  testWidgets(
+    'pasif hayalet rakamı 0.92 ölçekle çizilir, vurguyla 1.0a gelir',
+    (WidgetTester tester) async {
+      Widget tree({required double highlight, bool reduced = false}) =>
+          MaterialApp(
+            home: MediaQuery(
+              data: MediaQueryData(disableAnimations: reduced),
+              child: Center(
+                child: GhostDayIndicator(
+                  date: DateTime(2026, 11, 25),
+                  language: 'tr',
+                  tokens: AppThemes.midnight,
+                  highlight: highlight,
+                ),
               ),
             ),
-          ),
-        );
+          );
 
-    double numberScale() => tester
-        .widget<Transform>(
-          find.ancestor(
-            of: find.text('25'),
-            matching: find.byType(Transform),
-          ).first,
-        )
-        .transform
-        .storage[0];
+      double numberScale() => tester
+          .widget<Transform>(
+            find
+                .ancestor(of: find.text('25'), matching: find.byType(Transform))
+                .first,
+          )
+          .transform
+          .storage[0];
 
-    await tester.pumpWidget(tree(highlight: 0));
-    expect(numberScale(), closeTo(.92, 1e-6));
+      await tester.pumpWidget(tree(highlight: 0));
+      expect(numberScale(), closeTo(.92, 1e-6));
 
-    await tester.pumpWidget(tree(highlight: 1));
-    expect(numberScale(), closeTo(1.0, 1e-6));
+      await tester.pumpWidget(tree(highlight: 1));
+      expect(numberScale(), closeTo(1.0, 1e-6));
 
-    await tester.pumpWidget(tree(highlight: 0, reduced: true));
-    expect(numberScale(), closeTo(1.0, 1e-6));
-    expect(tester.takeException(), isNull);
-  });
+      await tester.pumpWidget(tree(highlight: 0, reduced: true));
+      expect(numberScale(), closeTo(1.0, 1e-6));
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('hayalet gün kısaltması gün sayısının tam altında ortalanır', (
     WidgetTester tester,
@@ -706,10 +706,7 @@ void main() {
 
     double yearOpacity() => tester
         .widgetList<Opacity>(
-          find.ancestor(
-            of: find.text('2027'),
-            matching: find.byType(Opacity),
-          ),
+          find.ancestor(of: find.text('2027'), matching: find.byType(Opacity)),
         )
         .fold(1.0, (double value, Opacity layer) => value * layer.opacity);
 

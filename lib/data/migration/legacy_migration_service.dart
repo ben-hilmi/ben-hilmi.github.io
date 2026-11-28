@@ -120,8 +120,9 @@ class LegacyMigrationService {
 
   Future<MigrationResult> commitStaged(
     LargeJournalStore store,
-    LegacyPayload payload,
-  ) async {
+    LegacyPayload payload, {
+    String? pinOverride,
+  }) async {
     final List<int> key = await _migrationKey(store);
     final Map<String, String> checks = <String, String>{};
     await for (final DayRecord record in store.scanStagedDays()) {
@@ -132,6 +133,7 @@ class LegacyMigrationService {
       checks.length,
       checks,
       key,
+      pinOverride: pinOverride,
     );
     await store.commitStagedDays(<String, String>{recoveryKey: recovery});
     return _resume(recovery);
@@ -141,9 +143,10 @@ class LegacyMigrationService {
     LegacyPayload payload,
     int days,
     Map<String, String> checks,
-    List<int> key,
-  ) async {
-    final String? pin = payload.pinHash;
+    List<int> key, {
+    String? pinOverride,
+  }) async {
+    final String? pin = pinOverride ?? payload.pinHash;
     if (pin != null && pin.isNotEmpty) _validatePin(pin);
     final String? protectedPin = pin == null || pin.isEmpty
         ? null
@@ -300,8 +303,28 @@ class LegacyMigrationService {
       }
     }
     final String? pin = state['pinHash'] as String?;
-    if (pin != null && (await preferences.read(legacyPinKey) ?? '').isEmpty) {
-      await preferences.write(legacyPinKey, pin);
+    if (pin != null) {
+      // GÜVENLİK: PIN hash'i asla SharedPreferences'a yazılmaz. Eski
+      // sürümlerden kalan düz metin kopya varsa okunur, güvenli depoya
+      // taşınır ve hemen silinir.
+      final SecureKeyValueStore? store = secureStore;
+      if (store == null) {
+        throw const LegacyUnsupportedException('LEGACY_SECURE_STORE_REQUIRED');
+      }
+      final String? stored = await store.read(
+        CryptoConstants.pinHashStorageKey,
+      );
+      if (stored == null || stored.isEmpty) {
+        await store.write(CryptoConstants.pinHashStorageKey, pin);
+      }
+      for (final String legacyKey in <String>[
+        CryptoConstants.pinHashStorageKey,
+        CryptoConstants.legacyPinStorageKey,
+      ]) {
+        if (await preferences.read(legacyKey) != null) {
+          await preferences.remove(legacyKey);
+        }
+      }
     }
     final Map<String, dynamic> oldPreferences =
         state['preferences'] as Map<String, dynamic>;

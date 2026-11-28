@@ -253,7 +253,7 @@ class _SearchModalState extends State<SearchModal> {
                     key: const Key('search_close'),
                     tooltip: s.close,
                     onPressed: () {
-                      MemoriaFeedback.selection();
+                      MemoriaFeedback.kind(FeedbackKind.nav);
                       Navigator.of(context).pop();
                     },
                     icon: Icon(Icons.close_rounded, color: t.foreground),
@@ -393,7 +393,7 @@ class _SearchModalState extends State<SearchModal> {
                                   child: TextButton(
                                     key: const Key('search_load_more'),
                                     onPressed: () {
-                                      MemoriaFeedback.selection();
+                                      MemoriaFeedback.kind(FeedbackKind.nav);
                                       setState(() => _limit += _pageSize);
                                     },
                                     child: Text(s.loadMore),
@@ -413,7 +413,7 @@ class _SearchModalState extends State<SearchModal> {
                               spans: _highlight(result, needle),
                               tokens: t,
                               onTap: () {
-                                MemoriaFeedback.light();
+                                MemoriaFeedback.kind(FeedbackKind.tap);
                                 widget.onSelectedDate(result.result.dateKey);
                                 widget.onSelectedEntry?.call(
                                   result.result.dateKey,

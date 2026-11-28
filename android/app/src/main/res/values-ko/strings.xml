@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Memoria</string>
+    <string name="notification_channel_daily">매일 알림</string>
+    <string name="notification_channel_daily_desc">매일 노트를 적으라는 알림입니다.</string>
+    <string name="notification_channel_past">이날</string>
+    <string name="notification_channel_past_desc">지난해 같은 날의 추억입니다.</string>
+</resources>

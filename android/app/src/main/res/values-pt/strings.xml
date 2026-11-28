@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Memoria</string>
+    <string name="notification_channel_daily">Lembrete diário</string>
+    <string name="notification_channel_daily_desc">Seu lembrete diário de anotações.</string>
+    <string name="notification_channel_past">Neste dia</string>
+    <string name="notification_channel_past_desc">Memórias da mesma data em anos anteriores.</string>
+</resources>

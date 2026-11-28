@@ -28,12 +28,36 @@ List<String> _placeholders(String value) =>
 void main() {
   group('i18n katalog parity', () {
     test('katalog anahtar sayıları ve sıraları sabit', () {
-      expect(AppStrings.keys, hasLength(205));
-      expect(BackupStrings.keys, hasLength(47));
+      expect(AppStrings.keys, hasLength(227));
+      expect(BackupStrings.keys, hasLength(48));
       expect(LockStrings.keys, hasLength(15));
-      expect(V120Copy.keys, hasLength(12));
+      expect(V120Copy.keys, hasLength(15));
       expect(AppLocale.languages, _catalogLanguages);
       expect(AppConstants.supportedLanguages, containsAll(_catalogLanguages));
+    });
+
+    test('kullanıcı metinlerinde emoji ikon kullanılmaz', () {
+      final RegExp emoji = RegExp(
+        r'[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]',
+        unicode: true,
+      );
+      for (final String language in _catalogLanguages) {
+        final AppStrings app = AppStrings(language);
+        for (final String key in AppStrings.keys) {
+          expect(
+            emoji.hasMatch(app.value(key)),
+            isFalse,
+            reason: '$language/$key',
+          );
+        }
+        for (final String key in V120Copy.keys) {
+          expect(
+            emoji.hasMatch(V120Copy(language).value(key)),
+            isFalse,
+            reason: '$language/v120/$key',
+          );
+        }
+      }
     });
 
     test('her dilde aynı anahtar seti ve boş olmayan değerler', () {

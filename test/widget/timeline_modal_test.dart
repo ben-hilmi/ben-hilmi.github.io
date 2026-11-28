@@ -24,7 +24,6 @@ void main() {
     required VoidCallback onClose,
     String language = 'tr',
     String selectedDateKey = '2026-11-15',
-    Widget? Function(int groupIndex)? adBuilder,
     Size viewport = const Size(800, 3000),
   }) async {
     tester.view.physicalSize = viewport;
@@ -43,7 +42,6 @@ void main() {
             selectedDateKey: selectedDateKey,
             onDateSelected: onDateSelected,
             onClose: onClose,
-            adBuilder: adBuilder,
           ),
         ),
       ),
@@ -142,7 +140,7 @@ void main() {
     );
 
     expect(find.byKey(const Key('timeline_modal_empty')), findsOneWidget);
-    expect(find.text('🕰️'), findsOneWidget);
+    expect(find.byIcon(Icons.history_rounded), findsOneWidget);
     expect(find.text(s.emptyText), findsOneWidget);
     expect(find.byKey(const Key('timeline_modal_list')), findsOneWidget);
     expect(find.textContaining(s.subtitle(0)), findsOneWidget);
@@ -210,32 +208,7 @@ void main() {
     expect(find.byKey(const Key('timeline_modal')), findsNothing);
   });
 
-  testWidgets("4'ten az grupta reklam son grubun ardına eklenir", (
-    WidgetTester tester,
-  ) async {
-    final List<int> called = <int>[];
-    await pumpModal(
-      tester,
-      entries: <String, List<JournalEntry>>{
-        '2026-11-20': <JournalEntry>[entry('a', 'A')],
-        '2026-11-19': <JournalEntry>[entry('b', 'B')],
-        '2026-11-18': <JournalEntry>[entry('c', 'C')],
-      },
-      onDateSelected: (_) {},
-      onClose: () {},
-      adBuilder: (int index) {
-        called.add(index);
-        return Text('ad-$index', key: Key('ad_$index'));
-      },
-    );
-
-    expect(called, <int>[2]);
-    expect(find.byKey(const Key('timeline_modal_ad_2')), findsOneWidget);
-    expect(find.text('ad-2'), findsOneWidget);
-    expect(find.byKey(const Key('timeline_modal_ad_0')), findsNothing);
-  });
-
-  testWidgets('4 ve daha fazla grupta her 4. grubun ardına reklam eklenir', (
+  testWidgets('gün grupları arasında reklam satırı kalmaz', (
     WidgetTester tester,
   ) async {
     final Map<String, List<JournalEntry>> entries =
@@ -245,41 +218,23 @@ void main() {
         entry('e$day', 'not $day'),
       ];
     }
-    final List<int> called = <int>[];
     await pumpModal(
       tester,
       entries: entries,
       onDateSelected: (_) {},
       onClose: () {},
-      adBuilder: (int index) {
-        called.add(index);
-        return Text('ad-$index', key: Key('ad_$index'));
-      },
     );
 
-    expect(called, <int>[3, 7]);
-    expect(find.byKey(const Key('timeline_modal_ad_3')), findsOneWidget);
-    expect(find.byKey(const Key('timeline_modal_ad_7')), findsOneWidget);
-    expect(find.byKey(const Key('timeline_modal_ad_2')), findsNothing);
-    expect(find.byKey(const Key('timeline_modal_ad_4')), findsNothing);
-  });
-
-  testWidgets('adBuilder null döndürdüğünde reklam alanı oluşmaz', (
-    WidgetTester tester,
-  ) async {
-    await pumpModal(
-      tester,
-      entries: <String, List<JournalEntry>>{
-        key: <JournalEntry>[entry('a', 'A')],
-        '2026-11-19': <JournalEntry>[entry('b', 'B')],
-      },
-      onDateSelected: (_) {},
-      onClose: () {},
-      adBuilder: (_) => null,
+    expect(
+      find.byWidgetPredicate(
+        (Widget widget) =>
+            widget.key is ValueKey<String> &&
+            (widget.key! as ValueKey<String>).value.startsWith(
+              'timeline_modal_ad_',
+            ),
+      ),
+      findsNothing,
     );
-
-    expect(find.byKey(const Key('timeline_modal_ad_1')), findsNothing);
-    expect(find.byKey(const Key('timeline_modal_day_$key')), findsOneWidget);
   });
 
   testWidgets(

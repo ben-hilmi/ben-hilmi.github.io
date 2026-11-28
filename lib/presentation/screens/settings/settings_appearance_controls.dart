@@ -82,7 +82,7 @@ class SettingsThemeTile extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: theme.entryText,
-                    fontSize: 11.5,
+                    fontSize: 11,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -129,8 +129,11 @@ class SettingsThemeTile extends StatelessWidget {
     final bool rewarded = await ads.showRewarded();
     if (!context.mounted) return;
     if (!rewarded) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(strings.rewardFailed)));
+      MemoriaToastScope.show(
+        context,
+        strings.rewardFailed,
+        type: MemoriaToastType.error,
+      );
       return;
     }
     final ThemeBloc bloc = context.read<ThemeBloc>();

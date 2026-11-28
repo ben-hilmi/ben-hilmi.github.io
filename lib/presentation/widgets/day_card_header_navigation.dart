@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/constants/design_tokens.dart';
 import '../../core/constants/memoria_geometry.dart';
-import '../../core/constants/navigation_symbols.dart';
 import '../../core/constants/theme_tokens.dart';
 import '../../core/i18n/app_strings.dart';
 import '../../core/utils/memoria_feedback.dart';
@@ -45,14 +45,14 @@ class HeaderNavigation extends StatelessWidget {
           children: <Widget>[
             HeaderButton(
               key: isFocused ? const Key('deck_settings') : null,
-              icon: NavigationSymbols.settings,
+              icon: Icons.settings_rounded,
               tokens: tokens,
               label: strings.settings,
               onPressed: isFocused ? onSettings : null,
             ),
             HeaderButton(
               key: isFocused ? const Key('deck_calendar_button') : null,
-              icon: NavigationSymbols.calendar,
+              icon: Icons.calendar_month_rounded,
               tokens: tokens,
               label: strings.goToDate,
               onPressed: isFocused ? onCalendar : null,
@@ -101,14 +101,14 @@ class HeaderNavigation extends StatelessWidget {
           children: <Widget>[
             HeaderButton(
               key: isFocused ? const Key('deck_search') : null,
-              icon: NavigationSymbols.search,
+              icon: Icons.search_rounded,
               tokens: tokens,
               label: strings.searchTitle,
               onPressed: isFocused ? onSearch : null,
             ),
             HeaderButton(
               key: isFocused ? const Key('deck_timeline_toggle') : null,
-              icon: NavigationSymbols.summary,
+              icon: Icons.summarize_rounded,
               tokens: tokens,
               label: strings.timelineTitle,
               onPressed: isFocused ? onToggleTimeline : null,
@@ -150,7 +150,7 @@ class _HeaderButtonState extends State<HeaderButton> {
   void _handlePressed() {
     final VoidCallback? action = widget.onPressed;
     if (action == null) return;
-    MemoriaFeedback.selection();
+    MemoriaFeedback.kind(FeedbackKind.nav);
     action();
   }
 
@@ -180,10 +180,7 @@ class _HeaderButtonState extends State<HeaderButton> {
           onPointerCancel: (_) => _setPressed(false),
           child: AnimatedScale(
             scale: _pressed ? .94 : 1,
-            duration: motionDuration(
-              context,
-              const Duration(milliseconds: 110),
-            ),
+            duration: motionDuration(context, MemoriaMotion.quick),
             curve: motionCurve(context, cardSpringCurve),
             child: SizedBox.square(
               dimension: hitSize,

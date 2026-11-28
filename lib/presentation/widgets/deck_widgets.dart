@@ -488,7 +488,7 @@ class _GhostDayIndicatorState extends State<GhostDayIndicator>
         maxLines: 1,
         style: TextStyle(
           // Hafta sonu vurgusu takvimin `t.highlight` ailesiyle aynı dil.
-          color: !crossMonth && weekend ? t.highlight : t.extras.ghostLabel,
+          color: !crossMonth && weekend ? t.foreground : t.extras.ghostLabel,
           fontSize: small ? MemoriaGeometry.ghostCompactLabelSize : 12,
           fontWeight: FontWeight.w600,
           letterSpacing: letterSpacing,
@@ -500,20 +500,16 @@ class _GhostDayIndicatorState extends State<GhostDayIndicator>
     );
   }
 
-  /// Takvim `_countIndicator` dili: 1 nokta / 2 nokta / ≥4 ✦.
+  /// Takvim `_countIndicator` dili: 1 nokta / 2 nokta / ≥4 ikon.
   Widget _memoryIndicator() {
     final Color color = widget.tokens.highlight;
     final int count = widget.entryCount;
     if (count >= 4) {
-      return Text(
-        '✦',
+      return Icon(
+        Icons.auto_awesome_rounded,
         key: const Key('deck_ghost_memory'),
-        style: TextStyle(
-          color: color,
-          fontFamily: 'Outfit',
-          fontSize: 9,
-          height: 1,
-        ),
+        size: 11,
+        color: color,
       );
     }
     if (count >= 2) {

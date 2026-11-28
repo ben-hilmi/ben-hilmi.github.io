@@ -23,7 +23,7 @@ extension _HomeDeckMotion on _HomeDeckState {
       return;
     }
     _deckControlsTimer = Timer(
-      const Duration(milliseconds: 180),
+      DeckCardMotion.controlRestoreDelay,
       () => _deckControlsVisible.value = true,
     );
   }
@@ -105,8 +105,11 @@ extension _HomeDeckMotion on _HomeDeckState {
           : JournalDateUtils.addYears(date, next ? 1 : -1);
       final String nextKey = JournalDateUtils.key(target);
 
-      // The full-card ad may take ownership of a horizontal swipe at release.
-      if (axis == SwipeAxis.horizontal && _fullCardAd.gateArmed) {
+      // İlk yatay kaydırma kullanıcının gün değiştirme niyetidir; reklam bu
+      // jesti asla engellemez. Sonraki kaydırmalarda kadans devrede olabilir.
+      if (axis == SwipeAxis.horizontal && !_firstHorizontalSwipeDone) {
+        _firstHorizontalSwipeDone = true;
+      } else if (axis == SwipeAxis.horizontal && _fullCardAd.gateArmed) {
         final bool intercepted = await _fullCardAd.beforeNavigate(
           axis: 'horizontal',
           direction: next ? 'left' : 'right',

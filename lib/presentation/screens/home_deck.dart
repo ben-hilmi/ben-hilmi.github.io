@@ -11,12 +11,14 @@ import 'package:image_picker/image_picker.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../core/constants/app_constants.dart';
+import '../../core/constants/design_tokens.dart';
 import '../../core/constants/memoria_geometry.dart';
 import '../../core/constants/theme_extras.dart';
 import '../../core/constants/theme_tokens.dart';
 import '../../core/i18n/app_strings.dart';
 import '../../core/i18n/backup_strings.dart';
 import '../../core/i18n/timeline_strings.dart';
+import '../../core/i18n/v120_copy.dart';
 import '../../core/utils/date_labels.dart';
 import '../../core/utils/date_utils.dart';
 import '../../core/utils/memoria_feedback.dart';
@@ -68,7 +70,7 @@ import '../utils/home_ad_style.dart';
 import '../utils/home_deck_layout.dart';
 import '../widgets/deck_widgets.dart';
 import '../widgets/storage_error_notice.dart';
-import 'settings_screen.dart';
+import 'settings/settings_page.dart';
 
 part 'home/home_deck_view.dart';
 part 'home/home_deck_motion.dart';
@@ -120,9 +122,12 @@ class _HomeDeckState extends State<HomeDeck>
   );
   Tween<Offset>? _dragTween;
   bool _deckSettling = false;
-  late final MemoriaToastController _toasts;
+  MemoriaToastController get _toasts => MemoriaToastScope.of(context);
   late String _language;
   late String _currentPageKey;
+
+  /// İlk yatay kaydırma her zaman tarih değiştirir; reklam bu jesti alamaz.
+  bool _firstHorizontalSwipeDone = false;
 
   /// Vite `InputBar` akışı: seçilen fotoğraf gönderilene kadar composer'da
   /// bekletilir ve not ile birlikte tek girdi olarak kaydedilir.
@@ -162,7 +167,36 @@ class _HomeDeckState extends State<HomeDeck>
     final bool prompted = await _reminders.requestPermissionAfterSave();
     if (!mounted) return;
     _refreshReminders();
+    _showReminderPermissionConnector();
     if (isNew) await _recordNoteAndMaybeReview(allowPrompt: !prompted);
+  }
+
+  /// A5: izin gerekçesi veya kalıcı ret durumunda tek toast kanalı üzerinden
+  /// açıklama ve "Ayarlarda aç" bağlantısı gösterilir.
+  void _showReminderPermissionConnector() {
+    final ReminderPermissionOutcome outcome =
+        JournalReminders.instance.lastPermissionOutcome;
+    if (outcome != ReminderPermissionOutcome.rationale &&
+        outcome != ReminderPermissionOutcome.permanentlyDenied) {
+      return;
+    }
+    final bool permanent =
+        outcome == ReminderPermissionOutcome.permanentlyDenied;
+    final V120Copy copy = V120Copy(_language);
+    _toasts.show(
+      copy.notificationRationale,
+      type: permanent ? MemoriaToastType.warning : MemoriaToastType.info,
+      actionLabel: permanent
+          ? copy.openNotificationSettings
+          : copy.notificationAllow,
+      onAction: () {
+        if (permanent) {
+          unawaited(JournalReminders.instance.openNotificationSettings());
+        } else {
+          unawaited(JournalReminders.instance.requestPermissionAgain());
+        }
+      },
+    );
   }
 
   /// Vite `startEdit`: düzenlenen not ve composer'ı doldurma jetonu.
@@ -201,6 +235,32 @@ class _HomeDeckState extends State<HomeDeck>
   final FocusNode _composerFocus = FocusNode();
   final GlobalKey _calendarPaneKey = GlobalKey();
   bool _composerFocused = false;
+
+  /// Masaüstü odak modu: yan paneller kapanır, yalnızca gün kartı kalır.
+  /// Tercih SharedPreferences'da saklanır; Safe Mode ile sıfırlanır.
+  bool _focusMode = false;
+
+  Future<void> _loadFocusMode(PreferencesStore prefs) async {
+    final String? raw = await prefs.read(AppConstants.prefFocusMode);
+    if (!mounted) return;
+    setState(() => _focusMode = raw == '1');
+  }
+
+  Future<void> _setFocusMode(bool enabled) async {
+    if (_focusMode == enabled) return;
+    final PreferencesStore prefs = context.read<PreferencesStore>();
+    setState(() => _focusMode = enabled);
+    try {
+      await prefs.write(AppConstants.prefFocusMode, enabled ? '1' : '0');
+    } on Object {
+      if (!mounted) return;
+      setState(() => _focusMode = !enabled);
+      _toasts.show(
+        AppStrings(_language).saveError,
+        type: MemoriaToastType.error,
+      );
+    }
+  }
 
   /// `LockGate` açılış doğrulaması sırasında `ExcludeFocus` uyguladığı için
   /// TextField'ın `autofocus` isteği kaybolabilir. Kilit açılınca odağı bir
@@ -292,8 +352,8 @@ class _HomeDeckState extends State<HomeDeck>
               ),
     );
     _reminders.attach();
-    _toasts = MemoriaToastController();
     final PreferencesStore prefs = context.read<PreferencesStore>();
+    unawaited(_loadFocusMode(prefs));
     final AdRepository ads = context.read<AdRepository>();
     final AdTiming timings = AdTiming(prefs);
     _cadence = AdCadenceEngine(
@@ -504,7 +564,6 @@ class _HomeDeckState extends State<HomeDeck>
     _dayHintTimer?.cancel();
     _review.dispose();
     _highlightTimer?.cancel();
-    _toasts.dispose();
     super.dispose();
   }
 
@@ -629,7 +688,7 @@ class _HomeDeckState extends State<HomeDeck>
   /// Vite `useJournalEntryActions.startEdit`: composer doldurulur, odaklanır.
   void _onEditEntry(JournalEntry entry) {
     if (_navigationBlocked) return;
-    MemoriaFeedback.selection();
+    MemoriaFeedback.kind(FeedbackKind.nav);
     setState(() {
       _editingEntry = entry;
       _restoredComposer = false;
@@ -650,7 +709,7 @@ class _HomeDeckState extends State<HomeDeck>
     if (_editingEntry?.id == updated.id) {
       setState(() => _editingEntry = updated);
     }
-    MemoriaFeedback.light();
+    MemoriaFeedback.kind(FeedbackKind.tap);
   }
 
   /// Vite `copyToClipboard` + `onCopy(copySuccess)`: panoya kopyala, toast.
@@ -668,7 +727,7 @@ class _HomeDeckState extends State<HomeDeck>
     final Completer<bool> completion = Completer<bool>();
     bloc.add(JournalEntryRemoved(dateKey, entry.id, completion: completion));
     if (!await completion.future || !mounted) return;
-    MemoriaFeedback.medium();
+    MemoriaFeedback.kind(FeedbackKind.commit);
     final AppStrings s = AppStrings(_language);
     _toasts.show(
       s.deleted,
@@ -755,8 +814,7 @@ class _HomeDeckState extends State<HomeDeck>
       _queueDraft();
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(s.errorGeneric)));
+      _toasts.show(s.errorGeneric, type: MemoriaToastType.error);
     } finally {
       if (mounted) setState(() => _pickingImage = false);
     }
@@ -764,8 +822,7 @@ class _HomeDeckState extends State<HomeDeck>
 
   /// Vite `TimelineModal`: aylık özet gömülü görünüm değil, üst hizalı modal
   /// olarak açılır. Gün seçimi journal bloc'u günceller ve modal kapanır.
-  /// Geçiş reklamı gösterilmez; özet akışındaki tek reklam modal içindeki
-  /// native banner'dır (`TimelineModal.adBuilder`).
+  /// Geçiş reklamı ve gün grupları arasındaki banner'lar gösterilmez.
   Future<void> _openTimeline(ThemeTokens tokens) async {
     if (_navigationBlocked) return;
     final JournalBloc bloc = context.read<JournalBloc>();

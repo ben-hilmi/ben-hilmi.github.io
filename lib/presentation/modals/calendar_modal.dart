@@ -1,6 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/constants/design_tokens.dart';
 import '../../core/constants/memoria_geometry.dart';
 import '../../core/constants/theme_accents.dart';
 import '../../core/constants/theme_extras.dart';
@@ -110,7 +111,7 @@ class _CalendarModalState extends State<CalendarModal>
     _decadeStart = (selected.year ~/ 12) * 12;
     _gridController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 220),
+      duration: MemoriaMotion.standard,
     )..forward();
   }
 
@@ -146,8 +147,7 @@ class _CalendarModalState extends State<CalendarModal>
 
   bool get _tapSuppressed {
     final DateTime? last = _lastSwipeAt;
-    return last != null &&
-        now().difference(last) < const Duration(milliseconds: 220);
+    return last != null && now().difference(last) < MemoriaMotion.standard;
   }
 
   void _markSwipe() => _lastSwipeAt = now();
@@ -159,7 +159,7 @@ class _CalendarModalState extends State<CalendarModal>
   }
 
   void _shiftMonth(int delta) {
-    MemoriaFeedback.selection();
+    MemoriaFeedback.kind(FeedbackKind.nav);
     setState(() {
       _month = DateTime(_month.year, _month.month + delta, 1);
       _slideDir = delta > 0 ? _CalendarSlide.next : _CalendarSlide.prev;
@@ -168,7 +168,7 @@ class _CalendarModalState extends State<CalendarModal>
   }
 
   void _openYearPicker() {
-    MemoriaFeedback.selection();
+    MemoriaFeedback.kind(FeedbackKind.nav);
     setState(() {
       _decadeStart = (_month.year ~/ 12) * 12;
       _yearPicker = true;
@@ -178,7 +178,7 @@ class _CalendarModalState extends State<CalendarModal>
   }
 
   void _closeYearPicker() {
-    MemoriaFeedback.selection();
+    MemoriaFeedback.kind(FeedbackKind.nav);
     setState(() {
       _yearPicker = false;
       _slideDir = _CalendarSlide.fade;
@@ -187,7 +187,7 @@ class _CalendarModalState extends State<CalendarModal>
   }
 
   void _selectYear(int year) {
-    MemoriaFeedback.selection();
+    MemoriaFeedback.kind(FeedbackKind.nav);
     setState(() {
       _slideDir = year > _month.year
           ? _CalendarSlide.next
@@ -240,7 +240,7 @@ class _CalendarModalState extends State<CalendarModal>
   }
 
   void _selectToday() {
-    MemoriaFeedback.selection();
+    MemoriaFeedback.kind(FeedbackKind.nav);
     final DateTime today = now();
     final bool samePage =
         !_yearPicker &&
@@ -268,7 +268,7 @@ class _CalendarModalState extends State<CalendarModal>
   Future<void> _handleExportPdf() async {
     final CalendarPdfExportCallback? export = widget.onExportPdf;
     if (export == null || _pdfBusy) return;
-    MemoriaFeedback.selection();
+    MemoriaFeedback.kind(FeedbackKind.nav);
     setState(() {
       _pdfBusy = true;
       _pdfError = null;

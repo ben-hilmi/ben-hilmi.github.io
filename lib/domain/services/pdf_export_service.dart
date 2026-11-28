@@ -6,6 +6,7 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 
+import '../../core/constants/app_constants.dart';
 import '../../core/i18n/app_locale.dart';
 import '../../core/utils/date_labels.dart';
 import '../../data/models/journal_entry.dart';
@@ -187,7 +188,7 @@ class PrintingPdfExportService implements PdfExportService {
 
     final pw.Document document = pw.Document(
       title: 'Memoria Journal',
-      author: 'Memoria Cards',
+      author: AppConstants.appName,
       subject: request.monthPrefix,
     );
     document.addPage(

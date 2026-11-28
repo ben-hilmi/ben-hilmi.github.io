@@ -105,9 +105,7 @@ class GhostYear extends StatefulWidget {
       0.0,
       1.0,
     );
-    return Curves.easeInOut.transform(
-      ((progress - .20) / .28).clamp(0.0, 1.0),
-    );
+    return Curves.easeInOut.transform(((progress - .20) / .28).clamp(0.0, 1.0));
   }
 
   @override
@@ -171,11 +169,7 @@ class _GhostYearState extends State<GhostYear>
               widget.color;
     final Color glowColor = emphasis <= 0
         ? widget.glow
-        : Color.lerp(
-                widget.glow,
-                highlight.withValues(alpha: .45),
-                emphasis,
-              ) ??
+        : Color.lerp(widget.glow, highlight.withValues(alpha: .45), emphasis) ??
               widget.glow;
     return Text(
       '$year${widget.yearSuffix}',
@@ -256,8 +250,10 @@ class _GhostYearState extends State<GhostYear>
 
     final Widget label = AnimatedBuilder(
       animation: _roll,
-      builder: (BuildContext context, _) =>
-          _withRoll(_label(widget.year, emphasis: emphasis), emphasis: emphasis),
+      builder: (BuildContext context, _) => _withRoll(
+        _label(widget.year, emphasis: emphasis),
+        emphasis: emphasis,
+      ),
     );
 
     final ValueListenable<double>? progress = widget.revealProgress;
@@ -268,7 +264,8 @@ class _GhostYearState extends State<GhostYear>
             alignment: Alignment.center,
             children: <Widget>[
               Opacity(
-                opacity: 1 -
+                opacity:
+                    1 -
                     (past
                         ? SwipeNudgeVisual.pastReveal(nudgeValue)
                         : SwipeNudgeVisual.futureReveal(nudgeValue)),
@@ -322,7 +319,8 @@ class _GhostYearState extends State<GhostYear>
           // Caption üstteyse yıl aşağı, alttaysa yukarı kaydırılır;
           // böylece iki satır çakışmadan birlikte ölçeklenir.
           Transform.translate(
-            offset: Offset(0, past ? -size : size),
+            // 11px caption ile iki satırın çakışmaması için ek boşluk.
+            offset: Offset(0, past ? -(size + 12) : (size + 12)),
             child: content,
           ),
           if (past)

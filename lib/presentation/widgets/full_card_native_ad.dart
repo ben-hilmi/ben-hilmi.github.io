@@ -221,65 +221,71 @@ class _FullCardNativeAdState extends State<FullCardNativeAd>
     final Size size = MediaQuery.sizeOf(context);
     final String closeLabel =
         widget.closeLabel ?? AppStrings(widget.language).close;
-    return Positioned.fill(
-      child: Listener(
-        behavior: HitTestBehavior.opaque,
-        onPointerDown: _onDown,
-        onPointerMove: _onMove,
-        onPointerUp: _onUp,
-        onPointerCancel: _onCancel,
-        child: ValueListenableBuilder<Offset>(
-          valueListenable: _offset,
-          builder: (BuildContext context, Offset offset, Widget? child) =>
-              Transform.translate(offset: offset, child: child),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(MemoriaGeometry.modalRadius),
-            child: Container(
-              color: t.cardBgFocus,
-              constraints: const BoxConstraints(
-                minHeight: AppConstants.nativeFullCardMinHeight,
-                minWidth: AppConstants.nativeFullCardMinWidth,
-              ),
-              child: Stack(
-                children: <Widget>[
-                  Positioned.fill(
-                    child: widget.view.build(
-                      key: const Key('full_card_native_view'),
-                      width: size.width,
-                      height: size.height,
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (bool didPop, Object? result) {
+        if (!didPop) _close();
+      },
+      child: Positioned.fill(
+        child: Listener(
+          behavior: HitTestBehavior.opaque,
+          onPointerDown: _onDown,
+          onPointerMove: _onMove,
+          onPointerUp: _onUp,
+          onPointerCancel: _onCancel,
+          child: ValueListenableBuilder<Offset>(
+            valueListenable: _offset,
+            builder: (BuildContext context, Offset offset, Widget? child) =>
+                Transform.translate(offset: offset, child: child),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(MemoriaGeometry.modalRadius),
+              child: Container(
+                color: t.cardBgFocus,
+                constraints: const BoxConstraints(
+                  minHeight: AppConstants.nativeFullCardMinHeight,
+                  minWidth: AppConstants.nativeFullCardMinWidth,
+                ),
+                child: Stack(
+                  children: <Widget>[
+                    Positioned.fill(
+                      child: widget.view.build(
+                        key: const Key('full_card_native_view'),
+                        width: size.width,
+                        height: size.height,
+                      ),
                     ),
-                  ),
-                  Positioned(
-                    top: 8,
-                    right: 8,
-                    child: Semantics(
-                      button: true,
-                      label: closeLabel,
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(
-                          minWidth: MemoriaGeometry.minimumTouchTarget,
-                          minHeight: MemoriaGeometry.minimumTouchTarget,
-                        ),
-                        child: Material(
-                          color: t.modalBg,
-                          shape: CircleBorder(
-                            side: BorderSide(color: t.extras.modalBorder),
+                    Positioned(
+                      top: 8,
+                      right: 8,
+                      child: Semantics(
+                        button: true,
+                        label: closeLabel,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(
+                            minWidth: MemoriaGeometry.minimumTouchTarget,
+                            minHeight: MemoriaGeometry.minimumTouchTarget,
                           ),
-                          child: IconButton(
-                            key: const Key('full_card_ad_close'),
-                            tooltip: closeLabel,
-                            icon: Icon(
-                              Icons.close,
-                              color: t.entryText,
-                              size: 20,
+                          child: Material(
+                            color: t.modalBg,
+                            shape: CircleBorder(
+                              side: BorderSide(color: t.extras.modalBorder),
                             ),
-                            onPressed: _close,
+                            child: IconButton(
+                              key: const Key('full_card_ad_close'),
+                              tooltip: closeLabel,
+                              icon: Icon(
+                                Icons.close,
+                                color: t.entryText,
+                                size: 20,
+                              ),
+                              onPressed: _close,
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

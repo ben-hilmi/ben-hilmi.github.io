@@ -110,49 +110,27 @@ class _SettingsPurchaseSectionState extends State<SettingsPurchaseSection> {
               (String sku) =>
                   themeId == null || AdConstants.themeIdForSku(sku) == themeId,
             ))
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Row(
-                  children: <Widget>[
-                    Icon(
-                      Icons.workspace_premium_outlined,
-                      size: 15,
-                      color: tokens.secondaryText,
-                    ),
-                    const SizedBox(width: 7),
-                    Expanded(
-                      child: Text(
-                        sku == AdConstants.sageSku
-                            ? strings.themeLabel('sage')
-                            : strings.themeLabel('blossom'),
-                        style: TextStyle(
-                          color: tokens.entryText,
-                          fontSize: 12.5,
-                        ),
-                      ),
-                    ),
-                    if (purchased.contains(sku))
-                      Icon(
-                        Icons.check_circle,
-                        size: 16,
-                        color: tokens.highlight,
-                      )
-                    else
-                      TextButton(
-                        key: Key('buy_button_$sku'),
-                        onPressed: () => _buy(sku),
-                        child: Text(
-                          strings.buy,
-                          style: const TextStyle(fontSize: 12),
-                        ),
-                      ),
-                  ],
-                ),
+              _PremiumProductCard(
+                key: Key('premium_card_$sku'),
+                sku: sku,
+                tokens: tokens,
+                title: sku == AdConstants.sageSku
+                    ? strings.themeLabel('sage')
+                    : strings.themeLabel('blossom'),
+                benefits: <String>[
+                  strings.premiumBenefitPermanent,
+                  strings.premiumBenefitThemes,
+                ],
+                price: _iap.productPrices[sku],
+                purchased: purchased.contains(sku),
+                buyLabel: strings.buy,
+                purchasedLabel: strings.purchased,
+                onBuy: () => _buy(sku),
               ),
             Align(
               alignment: Alignment.centerLeft,
               child: TextButton.icon(
-                key: const Key('iap_restore'),
+                key: const Key('iap_restore_section'),
                 onPressed: _restore,
                 icon: Icon(
                   Icons.restore_rounded,
@@ -168,6 +146,152 @@ class _SettingsPurchaseSectionState extends State<SettingsPurchaseSection> {
           ],
         );
       },
+    );
+  }
+}
+
+/// Fiyat ve faydaları görünür kılan premium ürün kartı.
+///
+/// Mağaza fiyatı yoksa fiyat rozeti gizlenir; butun akış çalışmaya devam
+/// eder. Satın alınan SKU'lar için onay rozeti gösterilir.
+class _PremiumProductCard extends StatelessWidget {
+  const _PremiumProductCard({
+    super.key,
+    required this.sku,
+    required this.tokens,
+    required this.title,
+    required this.benefits,
+    required this.price,
+    required this.purchased,
+    required this.buyLabel,
+    required this.purchasedLabel,
+    required this.onBuy,
+  });
+
+  final String sku;
+  final ThemeTokens tokens;
+  final String title;
+  final List<String> benefits;
+  final String? price;
+  final bool purchased;
+  final String buyLabel;
+  final String purchasedLabel;
+  final VoidCallback onBuy;
+
+  @override
+  Widget build(BuildContext context) {
+    final double radius = MemoriaGeometry.modalRadiusCompact * .7;
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: tokens.cardBg,
+        borderRadius: BorderRadius.circular(radius),
+        border: Border.all(color: tokens.extras.cardHeaderBorder),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Icon(
+                Icons.workspace_premium_outlined,
+                size: 16,
+                color: tokens.highlight,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  title,
+                  style: TextStyle(
+                    color: tokens.entryText,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              if (price != null && price!.isNotEmpty && !purchased)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: tokens.highlight.withValues(alpha: .12),
+                    borderRadius: BorderRadius.circular(radius * .6),
+                  ),
+                  child: Text(
+                    price!,
+                    key: Key('premium_price_$sku'),
+                    style: TextStyle(
+                      color: tokens.highlight,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          for (final String benefit in benefits)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Icon(
+                    Icons.check_circle_outline,
+                    size: 14,
+                    color: tokens.highlight,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      benefit,
+                      style: TextStyle(
+                        color: tokens.secondaryText,
+                        fontSize: 12,
+                        height: 1.35,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          const SizedBox(height: 4),
+          Align(
+            alignment: Alignment.centerRight,
+            child: purchased
+                ? Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Icon(
+                        Icons.check_circle,
+                        size: 16,
+                        color: tokens.highlight,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        purchasedLabel,
+                        style: TextStyle(color: tokens.highlight, fontSize: 12),
+                      ),
+                    ],
+                  )
+                : SizedBox(
+                    height: MemoriaGeometry.minimumTouchTarget,
+                    child: TextButton(
+                      key: Key('buy_button_$sku'),
+                      onPressed: onBuy,
+                      child: Text(
+                        buyLabel,
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                    ),
+                  ),
+          ),
+        ],
+      ),
     );
   }
 }

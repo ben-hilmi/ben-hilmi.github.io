@@ -12,7 +12,7 @@ import '../../core/utils/memoria_feedback.dart';
 import '../../core/utils/motion.dart';
 import '../../data/models/journal_entry.dart';
 
-enum _TimelineRowType { header, entry, ad, empty }
+enum _TimelineRowType { header, entry, empty }
 
 /// `ListView.builder` için hafif satır tanımı: girildiğinde karşılık gelen
 /// widget üretilir; tüm ay upfront materialize edilmez.
@@ -23,7 +23,6 @@ class _TimelineRow {
     this.entries,
     this.entry,
     this.isLastInGroup,
-    this.adWidget,
   });
 
   factory _TimelineRow.header(String dateKey, List<JournalEntry> entries) =>
@@ -44,9 +43,6 @@ class _TimelineRow {
     isLastInGroup: isLastInGroup,
   );
 
-  factory _TimelineRow.ad(Widget? widget) =>
-      _TimelineRow._(type: _TimelineRowType.ad, adWidget: widget);
-
   static const _TimelineRow empty = _TimelineRow._(
     type: _TimelineRowType.empty,
   );
@@ -56,7 +52,6 @@ class _TimelineRow {
   final List<JournalEntry>? entries;
   final JournalEntry? entry;
   final bool? isLastInGroup;
-  final Widget? adWidget;
 }
 
 /// Vite `TimelineModal.jsx` karşılığı — yalnızca modal İÇERİĞİ.
@@ -65,8 +60,7 @@ class _TimelineRow {
 /// `CalendarModal` gibi doğrudan `builder:` içinde kullanılır.
 /// - `selectedDateKey` yıl-ayına göre filtreler, günleri azalan sıralar
 /// - gün/entry dokunuşu `onDateSelected(key)` sonra varsayılan `Navigator.pop`
-/// - 4'ten az gün grubunda son grubun, aksi halde her 4. grubun ardından
-///   `adBuilder(groupIndex)` çağrılır
+/// - grup aralarında ve özet akışında reklam gösterilmez
 class TimelineModal extends StatelessWidget {
   const TimelineModal({
     super.key,
@@ -76,7 +70,6 @@ class TimelineModal extends StatelessWidget {
     required this.selectedDateKey,
     required this.onDateSelected,
     this.onClose,
-    this.adBuilder,
   });
 
   final JournalEntries entries;
@@ -85,7 +78,6 @@ class TimelineModal extends StatelessWidget {
   final String selectedDateKey;
   final ValueChanged<String> onDateSelected;
   final VoidCallback? onClose;
-  final Widget? Function(int groupIndex)? adBuilder;
 
   @override
   Widget build(BuildContext context) {
@@ -155,7 +147,7 @@ class TimelineModal extends StatelessWidget {
   }
 
   void _close(BuildContext context) {
-    MemoriaFeedback.selection();
+    MemoriaFeedback.kind(FeedbackKind.nav);
     if (onClose != null) {
       onClose!();
     } else {
@@ -164,7 +156,7 @@ class TimelineModal extends StatelessWidget {
   }
 
   void _goToDay(BuildContext context, String key) {
-    MemoriaFeedback.light();
+    MemoriaFeedback.kind(FeedbackKind.tap);
     onDateSelected(key);
     _close(context);
   }
@@ -305,8 +297,12 @@ class TimelineModal extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                const ExcludeSemantics(
-                  child: Text('🕰️', style: TextStyle(fontSize: 36, height: 1)),
+                ExcludeSemantics(
+                  child: Icon(
+                    Icons.history_rounded,
+                    size: 38,
+                    color: t.emptyText,
+                  ),
                 ),
                 const SizedBox(height: 10),
                 Text(
@@ -315,7 +311,7 @@ class TimelineModal extends StatelessWidget {
                   style: TextStyle(
                     color: t.entryTime,
                     fontFamily: 'Outfit',
-                    fontSize: 13.5,
+                    fontSize: 13,
                     height: 1.5,
                   ),
                 ),
@@ -330,26 +326,12 @@ class TimelineModal extends StatelessWidget {
   List<_TimelineRow> _rows(List<MapEntry<String, List<JournalEntry>>> groups) {
     if (groups.isEmpty) return const <_TimelineRow>[_TimelineRow.empty];
     final List<_TimelineRow> rows = <_TimelineRow>[];
-    for (int index = 0; index < groups.length; index++) {
-      final MapEntry<String, List<JournalEntry>> day = groups[index];
+    for (final MapEntry<String, List<JournalEntry>> day in groups) {
       rows.add(_TimelineRow.header(day.key, day.value));
       for (int i = 0; i < day.value.length; i++) {
         rows.add(
           _TimelineRow.entry(day.key, day.value[i], i == day.value.length - 1),
         );
-      }
-      final bool showAdAfterGroup = groups.length < 4
-          ? index == groups.length - 1
-          : (index + 1) % 4 == 0;
-      if (showAdAfterGroup) {
-        final Widget? ad = adBuilder?.call(index);
-        if (ad != null) {
-          rows.add(
-            _TimelineRow.ad(
-              KeyedSubtree(key: Key('timeline_modal_ad_$index'), child: ad),
-            ),
-          );
-        }
       }
     }
     return rows;
@@ -384,8 +366,6 @@ class TimelineModal extends StatelessWidget {
             sideImageWidth,
           ),
         );
-      case _TimelineRowType.ad:
-        return row.adWidget ?? const SizedBox.shrink();
     }
   }
 
@@ -452,7 +432,7 @@ class TimelineModal extends StatelessWidget {
                         style: TextStyle(
                           color: t.entryTime,
                           fontFamily: 'Outfit',
-                          fontSize: 10.5,
+                          fontSize: 11,
                           fontWeight: FontWeight.w700,
                           letterSpacing: 0.4,
                           height: 1.1,
@@ -471,7 +451,7 @@ class TimelineModal extends StatelessWidget {
                         style: TextStyle(
                           color: t.entryText,
                           fontFamily: 'Outfit',
-                          fontSize: 13.5,
+                          fontSize: 13,
                           fontWeight: FontWeight.w600,
                           height: 1.3,
                         ),
@@ -513,7 +493,7 @@ class TimelineModal extends StatelessWidget {
     final TextStyle textStyle = TextStyle(
       color: t.entryText,
       fontFamily: 'Outfit',
-      fontSize: 14.5,
+      fontSize: 15,
       fontWeight: FontWeight.w500,
       fontVariations: <FontVariation>[FontVariation.weight(weight)],
       letterSpacing: -0.12,

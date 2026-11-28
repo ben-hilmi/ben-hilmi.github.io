@@ -365,6 +365,9 @@ class JournalRepositoryImpl
     final List<int> key = await _existingKey();
     final DayStore store = dayStore;
     final JournalEntries incomingDays = <String, List<JournalEntry>>{};
+    // Bu içe aktarımda yeni yazılan fotoğraf kimlikleri; birleştirme sırasında
+    // düşen girdilerin fotoğraflarını işlem sonunda temizlemek için izlenir.
+    final Set<String> importedPhotoIds = <String>{};
     for (final MapEntry<String, List<JournalEntry>> day
         in incoming.entries.entries) {
       if (store is LargeJournalStore) {
@@ -374,6 +377,7 @@ class JournalRepositoryImpl
           key,
         );
         await store.storePhotos(prepared.photos);
+        importedPhotoIds.addAll(prepared.photos.keys);
         incomingDays[day.key] = prepared.entries;
       } else {
         incomingDays[day.key] = day.value;
@@ -411,7 +415,33 @@ class JournalRepositoryImpl
     if (store is! TransactionalDayStore) {
       throw const BackupException('ATOMIC_IMPORT_UNAVAILABLE');
     }
-    await store.commitDays(records, <String, String>{_extrasKey: extras});
+    try {
+      await store.commitDays(records, <String, String>{_extrasKey: extras});
+    } on Object {
+      // Gün kayıtları commit edilmedi; yeni yazılan fotoğraflar artık hiçbir
+      // girdiden işaret edilmiyor. Temizlik en iyi çabadır, asıl hatayı gizlemez.
+      if (importedPhotoIds.isNotEmpty && store is LargeJournalStore) {
+        try {
+          await store.deletePhotos(importedPhotoIds);
+        } on Object {
+          // Orijinal commit hatası korunur; temizlik başarısızlığı önemsizdir.
+        }
+      }
+      rethrow;
+    }
+    if (importedPhotoIds.isNotEmpty && store is LargeJournalStore) {
+      final Set<String> referenced = <String>{};
+      for (final List<JournalEntry> day in merged.entries.values) {
+        for (final JournalEntry entry in day) {
+          final String? image = entry.image;
+          if (image != null && JournalPhotos.isReference(image)) {
+            referenced.add(JournalPhotos.photoId(image));
+          }
+        }
+      }
+      final Set<String> orphans = importedPhotoIds.difference(referenced);
+      if (orphans.isNotEmpty) await store.deletePhotos(orphans);
+    }
     _cache.addAll(
       merged.entries.map(
         (date, entries) =>

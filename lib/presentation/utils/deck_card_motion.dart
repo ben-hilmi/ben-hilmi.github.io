@@ -23,6 +23,14 @@ final class DeckCardMotion {
   static const double restBlur = 4;
   static const double yearGhostParallax = .06;
 
+  /// Kart kaydırması bittikten sonra üst kontrollerin geri dönme gecikmesi.
+  ///
+  /// Bu bir UI geçişi değil, PARITY_CONTRACT §9.1 ile sabitlenen etkileşim
+  /// debounce'udur: hayalet odometresinin 180 ms'lik pencerede tamamlanmasını
+  /// bekler. `MemoriaMotion` ailesine dahil edilmez; 220 ms'ye çekilmesi
+  /// kontrolleri geç görünür kılar ve test sözleşmesini bozar.
+  static const Duration controlRestoreDelay = Duration(milliseconds: 180);
+
   final Offset offset;
   final double scale;
   final double opacity;

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Per-app locale: uygulama içi dil seçimi launcher adını ve bildirim
+     kanallarını da aynı dile taşır (API 33+, geriye uyumluluk AppCompat). -->
+<locale-config xmlns:android="http://schemas.android.com/apk/res/android">
+    <locale android:name="tr" />
+    <locale android:name="en" />
+    <locale android:name="de" />
+    <locale android:name="ja" />
+    <locale android:name="ko" />
+    <locale android:name="zh" />
+    <locale android:name="pt" />
+</locale-config>

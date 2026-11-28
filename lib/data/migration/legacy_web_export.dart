@@ -101,13 +101,21 @@ class LegacyWebPayloadConverter {
   final LegacyKeystoreDecryptor decryptor;
 
   /// HTTPS is authoritative for preferences; both origins retain their notes.
-  /// Conflicting PINs block migration rather than silently replacing a lock.
-  Future<LegacyWebConversion> convertMany(List<LegacyWebExport> sources) async {
+  ///
+  /// PIN çakışması migrasyonu **durdurmaz**: adaylar kullanıcıya gösterilir,
+  /// [resolvePinConflict] seçimi döndürür. Çözücü yoksa veya geçersiz bir değer
+  /// dönerse liste sırasındaki ilk (HTTPS) PIN korunur. Böylece tek bir tercih
+  /// farkı yüzünden tüm defter aktarımı bloke edilmez.
+  Future<LegacyWebConversion> convertMany(
+    List<LegacyWebExport> sources, {
+    Future<String?> Function(List<String> candidates)? resolvePinConflict,
+  }) async {
     JournalEntries entries = <String, List<JournalEntry>>{};
     final Map<String, String> preferences = <String, String>{};
     final Map<String, String> rewards = <String, String>{};
     final Set<String> skus = <String>{};
-    String? pin;
+    final List<String> pinCandidates = <String>[];
+    String? pinConflictDiagnostics;
     bool found = false;
     for (final LegacyWebExport source in sources) {
       final LegacyWebConversion conversion = await convert(
@@ -118,10 +126,9 @@ class LegacyWebPayloadConverter {
       final LegacyPayload payload = conversion.payload;
       if (!payload.hasUsableData) return conversion;
       found = true;
-      if (pin != null && payload.pinHash != null && pin != payload.pinHash) {
-        return _conversion(diagnostics: 'LEGACY_PIN_CONFLICT');
+      if (payload.pinHash != null && !pinCandidates.contains(payload.pinHash)) {
+        pinCandidates.add(payload.pinHash!);
       }
-      pin ??= payload.pinHash;
       if (payload.backupJson != null) {
         entries = await mergeLegacyEntries(
           entries,
@@ -139,14 +146,25 @@ class LegacyWebPayloadConverter {
       }
       skus.addAll(payload.purchasedSkus);
     }
+    String? chosenPin = pinCandidates.isEmpty ? null : pinCandidates.first;
+    if (pinCandidates.length > 1) {
+      pinConflictDiagnostics = 'LEGACY_PIN_CONFLICT_RESOLVED';
+      final String? resolved = await resolvePinConflict?.call(
+        List<String>.unmodifiable(pinCandidates),
+      );
+      if (resolved != null && pinCandidates.contains(resolved)) {
+        chosenPin = resolved;
+      }
+    }
     return LegacyWebConversion(
       hasLegacy: found,
       payload: LegacyPayload(
         backupJson: found ? BackupCodec.encode(entries) : null,
-        pinHash: pin,
+        pinHash: chosenPin,
         preferences: preferences,
         rewardUntil: rewards,
         purchasedSkus: skus,
+        diagnostics: pinConflictDiagnostics,
       ),
     );
   }

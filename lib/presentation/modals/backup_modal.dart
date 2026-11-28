@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -22,6 +23,55 @@ import 'app_dialog.dart';
 
 // Geometri token'larından türetilen yerel yarıçaplar.
 const double _radiusSm = MemoriaGeometry.modalRadiusCompact * .6; // 12
+
+/// Son başarılı yedeklemenin ayarlarda kalıcı olarak gösterilen kaydı.
+class BackupFileRecord {
+  const BackupFileRecord({
+    required this.name,
+    required this.path,
+    required this.bytes,
+  });
+
+  final String name;
+  final String path;
+  final int bytes;
+
+  String encode() =>
+      jsonEncode(<String, Object>{'name': name, 'path': path, 'bytes': bytes});
+
+  static BackupFileRecord? tryDecode(String? raw) {
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final Object? decoded = jsonDecode(raw);
+      if (decoded is! Map<String, dynamic>) return null;
+      final String name = decoded['name'] as String? ?? '';
+      if (name.isEmpty) return null;
+      return BackupFileRecord(
+        name: name,
+        path: decoded['path'] as String? ?? '',
+        bytes: decoded['bytes'] is int ? decoded['bytes'] as int : 0,
+      );
+    } on Object {
+      return null;
+    }
+  }
+
+  /// Tam yol yerine yalnızca üst dizin adı gösterilir.
+  String get location {
+    final String normalized = path.replaceAll(r'\', '/');
+    final int slash = normalized.lastIndexOf('/');
+    if (slash <= 0) return normalized;
+    final String parent = normalized.substring(0, slash);
+    final int parentSlash = parent.lastIndexOf('/');
+    return parentSlash >= 0 ? parent.substring(parentSlash + 1) : parent;
+  }
+
+  String get sizeLabel {
+    if (bytes < 1024) return '$bytes B';
+    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+  }
+}
 
 /// Vite `BackupActions.jsx` karşılığı: yedek alma / geri yükleme akışı.
 ///
@@ -188,7 +238,7 @@ class _BackupFlowDialogState extends State<BackupFlowDialog> {
 
   void _fail(String message, {bool invalid = false}) {
     if (!mounted) return;
-    MemoriaFeedback.light();
+    MemoriaFeedback.kind(FeedbackKind.tap);
     setState(() {
       _error = message;
       _mode = invalid ? BackupMode.invalid : _mode;
@@ -198,7 +248,7 @@ class _BackupFlowDialogState extends State<BackupFlowDialog> {
 
   Future<void> _submit() async {
     if (_busy) return;
-    MemoriaFeedback.selection();
+    MemoriaFeedback.kind(FeedbackKind.nav);
     setState(() => _error = null);
     if (_mode == BackupMode.encrypted) {
       final String password = _password.text;
@@ -233,7 +283,7 @@ class _BackupFlowDialogState extends State<BackupFlowDialog> {
                 : _encodedModelForImport(),
           );
           if (!mounted) return;
-          MemoriaFeedback.medium();
+          MemoriaFeedback.kind(FeedbackKind.commit);
           Navigator.of(context).pop<String>(
             _b.restoreDetails(
               result.added,
@@ -258,9 +308,15 @@ class _BackupFlowDialogState extends State<BackupFlowDialog> {
             if (mounted) Navigator.of(context).pop();
             return;
           }
-          await _recordLastBackup();
+          await _recordLastBackup(
+            BackupFileRecord(
+              name: fileName,
+              path: savedPath,
+              bytes: utf8.encode(content).length,
+            ),
+          );
           if (!mounted) return;
-          MemoriaFeedback.medium();
+          MemoriaFeedback.kind(FeedbackKind.commit);
           Navigator.of(context).pop<String>(_b.ready);
           return;
         default:
@@ -286,11 +342,15 @@ class _BackupFlowDialogState extends State<BackupFlowDialog> {
 
   String _encodedModelForImport() => jsonEncodeModel(_model!);
 
-  Future<void> _recordLastBackup() async {
+  Future<void> _recordLastBackup(BackupFileRecord record) async {
     final DateTime now = DateTime.now().toUtc();
     await widget.prefs.write(
       CryptoConstants.lastBackupKey,
       now.toIso8601String(),
+    );
+    await widget.prefs.write(
+      CryptoConstants.lastBackupFileKey,
+      record.encode(),
     );
   }
 
@@ -435,7 +495,7 @@ class _BackupFlowDialogState extends State<BackupFlowDialog> {
                       key: const Key('backup_error'),
                       style: TextStyle(
                         color: widget.tokens.danger,
-                        fontSize: 12.5,
+                        fontSize: 13,
                         height: 1.4,
                       ),
                     ),
@@ -456,7 +516,7 @@ class _BackupFlowDialogState extends State<BackupFlowDialog> {
                   onPressed: _busy
                       ? null
                       : () {
-                          MemoriaFeedback.selection();
+                          MemoriaFeedback.kind(FeedbackKind.nav);
                           Navigator.of(context).pop();
                         },
                   child: Text(_b.cancel),
@@ -575,7 +635,7 @@ class _PasswordFieldState extends State<_PasswordField> {
                 color: extras.modalSubtext,
               ),
               onPressed: () {
-                MemoriaFeedback.selection();
+                MemoriaFeedback.kind(FeedbackKind.nav);
                 setState(() => _obscure = !_obscure);
               },
             ),
@@ -630,6 +690,7 @@ class BackupActionsSection extends StatefulWidget {
 
 class _BackupActionsSectionState extends State<BackupActionsSection> {
   String? _lastBackup;
+  BackupFileRecord? _lastFile;
   bool _busy = false;
 
   @override
@@ -640,7 +701,12 @@ class _BackupActionsSectionState extends State<BackupActionsSection> {
 
   Future<void> _loadLastBackup() async {
     final String? raw = await widget.prefs.read(CryptoConstants.lastBackupKey);
-    if (!mounted || raw == null || raw.isEmpty) return;
+    final BackupFileRecord? file = BackupFileRecord.tryDecode(
+      await widget.prefs.read(CryptoConstants.lastBackupFileKey),
+    );
+    if (!mounted) return;
+    if (file != null) setState(() => _lastFile = file);
+    if (raw == null || raw.isEmpty) return;
     final DateTime? parsed = DateTime.tryParse(raw);
     if (parsed == null) return;
     final DateTime local = parsed.toLocal();
@@ -654,7 +720,7 @@ class _BackupActionsSectionState extends State<BackupActionsSection> {
 
   Future<void> _run(BackupMode mode) async {
     if (_busy) return;
-    MemoriaFeedback.selection();
+    MemoriaFeedback.kind(FeedbackKind.nav);
     setState(() => _busy = true);
     BackupPickedFile? picked;
     if (mode == BackupMode.review || mode == BackupMode.unlock) {
@@ -772,13 +838,13 @@ class _BackupActionsSectionState extends State<BackupActionsSection> {
         const SizedBox(height: 6),
         Text(
           widget.backup.compatibility,
-          style: TextStyle(color: t.secondaryText, fontSize: 11.5, height: 1.5),
+          style: TextStyle(color: t.secondaryText, fontSize: 11, height: 1.5),
         ),
         if (_lastBackup != null) ...<Widget>[
           const SizedBox(height: 4),
           Text(
             '${widget.backup.lastBackup}$_lastBackup',
-            style: TextStyle(color: t.secondaryText, fontSize: 11.5),
+            style: TextStyle(color: t.secondaryText, fontSize: 11),
           ),
         ] else ...<Widget>[
           const SizedBox(height: 4),
@@ -790,12 +856,37 @@ class _BackupActionsSectionState extends State<BackupActionsSection> {
                 const SizedBox(width: 4),
                 Text(
                   widget.backup.neverBackedUp,
-                  style: TextStyle(color: t.secondaryText, fontSize: 11.5),
+                  style: TextStyle(color: t.secondaryText, fontSize: 11),
                 ),
               ],
             ),
           ),
         ],
+        if (_lastFile != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Container(
+              key: const Key('backup_last_file'),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              decoration: BoxDecoration(
+                color: t.accentSoft,
+                borderRadius: BorderRadius.circular(_radiusSm),
+                border: Border.all(color: t.extras.cardHeaderBorder),
+              ),
+              child: Text(
+                widget.backup.savedFile(
+                  _lastFile!.name,
+                  _lastFile!.location,
+                  _lastFile!.sizeLabel,
+                ),
+                style: TextStyle(
+                  color: t.secondaryText,
+                  fontSize: 11,
+                  height: 1.4,
+                ),
+              ),
+            ),
+          ),
       ],
     );
   }
@@ -847,7 +938,7 @@ class _BackupActionsSectionState extends State<BackupActionsSection> {
                   Text(
                     sub,
                     textAlign: TextAlign.center,
-                    style: TextStyle(color: t.secondaryText, fontSize: 10.5),
+                    style: TextStyle(color: t.secondaryText, fontSize: 11),
                   ),
               ],
             ),

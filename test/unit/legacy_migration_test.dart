@@ -8,6 +8,7 @@ import 'package:memoria_flutter/core/crypto/key_manager.dart';
 import 'package:memoria_flutter/core/crypto/legacy_xor.dart';
 import 'package:memoria_flutter/data/datasources/local_database.dart';
 import 'package:memoria_flutter/data/datasources/preferences.dart';
+import 'package:memoria_flutter/data/datasources/secure_storage.dart';
 import 'package:memoria_flutter/data/migration/legacy_bridge.dart';
 import 'package:memoria_flutter/data/migration/legacy_migration_service.dart';
 import 'package:memoria_flutter/data/migration/legacy_web_export.dart';
@@ -81,23 +82,28 @@ class FakeKeystoreDecryptor implements LegacyKeystoreDecryptor {
 
 void main() {
   late InMemoryPreferencesStore preferences;
+  late InMemorySecureKeyValueStore secureStore;
   late FakeDayStore dayStore;
   late KeyManager keyManager;
   final List<int> oldKey = List<int>.generate(32, (int i) => i);
 
   setUp(() {
     preferences = InMemoryPreferencesStore();
+    secureStore = InMemorySecureKeyValueStore();
     dayStore = FakeDayStore();
     keyManager = KeyManager(InMemoryKeyStore());
   });
 
-  LegacyMigrationService serviceFor(LegacyBridge bridge) =>
-      LegacyMigrationService(
-        bridge: bridge,
-        preferences: preferences,
-        dayStore: dayStore,
-        keyManager: keyManager,
-      );
+  LegacyMigrationService serviceFor(
+    LegacyBridge bridge, {
+    bool withSecureStore = true,
+  }) => LegacyMigrationService(
+    bridge: bridge,
+    preferences: preferences,
+    dayStore: dayStore,
+    keyManager: keyManager,
+    secureStore: withSecureStore ? secureStore : null,
+  );
 
   group('Faz 1.5 — güvenli migrasyon', () {
     test('JSON yedek migrasyonu SQLite kaydına yazılıyor', () async {
@@ -113,10 +119,16 @@ void main() {
       expect(result.migratedDays, 1);
       expect(dayStore.records, hasLength(1));
       expect(await preferences.read(LegacyMigrationService.flagKey), 'true');
+      // PIN hash güvenli depoya yazılır, SharedPreferences'da kalmaz.
       expect(
-        await preferences.read(LegacyMigrationService.legacyPinKey),
+        await secureStore.read(CryptoConstants.pinHashStorageKey),
         _storedPin,
       );
+      expect(
+        await preferences.read(LegacyMigrationService.legacyPinKey),
+        isNull,
+      );
+      expect(await preferences.read(CryptoConstants.pinHashStorageKey), isNull);
 
       final List<int>? newKey = await keyManager.readDayKey();
       final String plain = await DayCipher().open(
@@ -283,8 +295,12 @@ void main() {
 
       expect(result.status, MigrationStatus.migrated);
       expect(
-        await preferences.read(LegacyMigrationService.legacyPinKey),
+        await secureStore.read(CryptoConstants.pinHashStorageKey),
         _storedPin,
+      );
+      expect(
+        await preferences.read(LegacyMigrationService.legacyPinKey),
+        isNull,
       );
       final String plain = await DayCipher().open(
         dateKey: date,
@@ -445,6 +461,69 @@ void main() {
         expect(await preferences.read(CryptoConstants.pinRetryAtKey), isNull);
       },
     );
+  });
+
+  group('A16 — PIN çakışması kullanıcı seçimi', () {
+    final String alternatePin =
+        'pbkdf2:${base64.encode(List<int>.filled(16, 1))}:${base64.encode(List<int>.filled(32, 2))}';
+
+    test('çözücü çağrılır ve seçilen PIN uygulanır', () async {
+      final LegacyWebPayloadConverter converter = LegacyWebPayloadConverter(
+        decryptor: FakeKeystoreDecryptor(),
+      );
+      final List<String> seen = <String>[];
+
+      final LegacyWebConversion result = await converter.convertMany(
+        <LegacyWebExport>[
+          const LegacyWebExport(
+            hasLegacy: true,
+            localStore: <String, String>{
+              CryptoConstants.pinHashStorageKey: _storedPin,
+            },
+          ),
+          LegacyWebExport(
+            hasLegacy: true,
+            localStore: <String, String>{
+              CryptoConstants.pinHashStorageKey: alternatePin,
+            },
+          ),
+        ],
+        resolvePinConflict: (List<String> candidates) async {
+          seen.addAll(candidates);
+          return alternatePin;
+        },
+      );
+
+      expect(seen, <String>[_storedPin, alternatePin]);
+      expect(result.payload.pinHash, alternatePin);
+      expect(result.payload.diagnostics, 'LEGACY_PIN_CONFLICT_RESOLVED');
+    });
+
+    test('çözücü yoksa ilk (HTTPS) PIN korunur', () async {
+      final LegacyWebPayloadConverter converter = LegacyWebPayloadConverter(
+        decryptor: FakeKeystoreDecryptor(),
+      );
+
+      final LegacyWebConversion result = await converter.convertMany(
+        <LegacyWebExport>[
+          const LegacyWebExport(
+            hasLegacy: true,
+            localStore: <String, String>{
+              CryptoConstants.pinHashStorageKey: _storedPin,
+            },
+          ),
+          LegacyWebExport(
+            hasLegacy: true,
+            localStore: <String, String>{
+              CryptoConstants.pinHashStorageKey: alternatePin,
+            },
+          ),
+        ],
+      );
+
+      expect(result.payload.pinHash, _storedPin);
+      expect(result.payload.diagnostics, 'LEGACY_PIN_CONFLICT_RESOLVED');
+    });
   });
 }
 

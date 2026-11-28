@@ -81,14 +81,14 @@ class _ReviewModalState extends State<ReviewModal> {
 
   void _accept() {
     if (_accepting || _declining) return;
-    MemoriaFeedback.light();
+    MemoriaFeedback.kind(FeedbackKind.tap);
     setState(() => _accepting = true);
     widget.onAccept();
   }
 
   void _decline() {
     if (_accepting || _declining) return;
-    MemoriaFeedback.selection();
+    MemoriaFeedback.kind(FeedbackKind.nav);
     setState(() => _declining = true);
     widget.onDecline();
   }
@@ -127,7 +127,11 @@ class _ReviewModalState extends State<ReviewModal> {
               border: Border.all(color: badgeColor.withValues(alpha: .3)),
             ),
             alignment: Alignment.center,
-            child: const Text('🕊️', style: TextStyle(fontSize: 26)),
+            child: Icon(
+              Icons.auto_awesome_rounded,
+              size: 28,
+              color: badgeColor,
+            ),
           ),
         ),
         Text(

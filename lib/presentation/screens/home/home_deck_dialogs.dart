@@ -30,7 +30,7 @@ extension _HomeDeckDialogs on _HomeDeckState {
     if (pane != null) {
       await Scrollable.ensureVisible(
         pane,
-        duration: motionDuration(context, const Duration(milliseconds: 180)),
+        duration: motionDuration(context, MemoriaMotion.standard),
       );
       return;
     }
@@ -105,41 +105,28 @@ extension _HomeDeckDialogs on _HomeDeckState {
   }
 
   Future<void> _openSettings() async {
-    final ThemeTokens tokens = context.read<ThemeBloc>().state.tokens;
-    final AppStrings s = AppStrings(_language);
-    final String? language = await showMemoriaDialog<String>(
-      context: context,
-      tokens: tokens,
-      watchTokens: (context) =>
-          context.select((ThemeBloc bloc) => bloc.state.tokens),
-      semanticLabel: s.settings,
-      maxWidth: 390,
-      builder: (BuildContext context) => SettingsScreen(
-        currentLanguage: _language,
-        onCadenceAction: () => unawaited(_cadence.onInterstitialAction()),
-        onLanguageChanged: (String code) {
-          if (mounted) setState(() => _language = code);
-          widget.onLanguageChanged?.call(code);
-          _refreshReminders();
-        },
-        onOpenGuide: _openGuide,
+    if (_navigationBlocked) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (BuildContext context) => SettingsPage(
+          currentLanguage: _language,
+          onCadenceAction: () => unawaited(_cadence.onInterstitialAction()),
+          onLanguageChanged: (String code) {
+            if (mounted) setState(() => _language = code);
+            widget.onLanguageChanged?.call(code);
+            _refreshReminders();
+          },
+          onOpenGuide: _openGuide,
+          onReminderTimesChanged: _refreshReminders,
+        ),
       ),
     );
-    if (language != null && mounted) {
-      if (widget.onLanguageChanged == null) {
-        unawaited(
-          context.read<PreferencesStore>().write(
-            AppConstants.prefLanguage,
-            language,
-          ),
-        );
-      }
-      setState(() => _language = language);
-      unawaited(
-        _fullCardAd.setStyle(_adStyle(context.read<ThemeBloc>().state.tokens)),
-      );
-      widget.onLanguageChanged?.call(language);
-    }
+    if (!mounted) return;
+    // Tema önizlemesi sayfa kapanınca SettingsScreen.dispose içinde temizlenir;
+    // tam kart reklamı güncel temayla yeniden boyutlandır.
+    unawaited(
+      _fullCardAd.setStyle(_adStyle(context.read<ThemeBloc>().state.tokens)),
+    );
   }
 
   // ---------------------------------------------------------------------------
@@ -173,7 +160,7 @@ extension _HomeDeckDialogs on _HomeDeckState {
   }
 
   void _openGuide() {
-    MemoriaFeedback.medium();
+    MemoriaFeedback.kind(FeedbackKind.commit);
     unawaited(_showOnboarding(isReopened: true));
   }
 

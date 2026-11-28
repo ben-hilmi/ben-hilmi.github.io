@@ -9,6 +9,12 @@ abstract interface class IapRepository {
   Set<String> get purchasedSkus;
   Stream<Set<String>> get purchased;
 
+  /// Mağazadan gelen yerelleştirilmiş fiyatlar (SKU → fiyat).
+  ///
+  /// Mağaza bağlantısı yoksa boş kalır; UI fiyatı gizler, satın alma
+  /// akışını engellemez.
+  Map<String, String> get productPrices;
+
   /// Kalıcılık/doğrulama ve mağaza hataları için gözlemlenebilir kanal.
   Stream<String> get errors;
 

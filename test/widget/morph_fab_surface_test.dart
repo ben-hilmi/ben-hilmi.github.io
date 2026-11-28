@@ -46,10 +46,10 @@ void main() {
               ),
             )
             .toList();
-        expect(
-          labels.map((Text label) => label.style?.color),
-          <Color?>[tokens.foreground, tokens.secondaryText],
-        );
+        expect(labels.map((Text label) => label.style?.color), <Color?>[
+          tokens.foreground,
+          tokens.secondaryText,
+        ]);
 
         final Icon icon = tester.widget<Icon>(
           find.descendant(

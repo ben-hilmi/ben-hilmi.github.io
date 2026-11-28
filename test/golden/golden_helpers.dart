@@ -1,8 +1,7 @@
-import 'package:flutter/services.dart' show FontLoader, rootBundle;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:memoria_flutter/core/constants/navigation_symbols.dart';
+import 'package:memoria_flutter/core/constants/design_tokens.dart';
 import 'package:memoria_flutter/core/constants/theme_tokens.dart';
 import 'package:memoria_flutter/core/error/global_error_handler.dart';
 import 'package:memoria_flutter/core/i18n/app_strings.dart';
@@ -10,12 +9,11 @@ import 'package:memoria_flutter/data/models/journal_entry.dart';
 import 'package:memoria_flutter/presentation/widgets/composer_bar.dart';
 import 'package:memoria_flutter/presentation/widgets/day_card.dart';
 
-Future<void>? _navigationFont;
-
 /// Golden testler için sabit görünüm.
 ///
 /// - `Ahem`: platformlar arası aynı glyph'leri üretir (flutter_test paketi
 ///   bu fontu test ortamında otomatik yükler).
+/// - İkonlar Material ikon fontundan gelir; özel ikon fontu yoktur (P5).
 /// - `TextScaler.noScaling`: cihaz yazı boyutu ayarından etkilenmez.
 /// - Sabit fiziksel boyut ve `devicePixelRatio = 1`: piksel piksel aynı çıktı.
 ///
@@ -29,22 +27,6 @@ Future<void> pumpGolden(
   Size size = const Size(400, 780),
   ThemeTokens? tokens,
 }) async {
-  await tester.runAsync(() async {
-    _navigationFont ??=
-        (FontLoader(NavigationSymbols.fontFamily)..addFont(
-              rootBundle.load(
-                'assets/fonts/MaterialSymbolsRounded-Navigation.ttf',
-              ),
-            ))
-            .load();
-    try {
-      await _navigationFont!;
-    } on Object {
-      // Başarısız font future'ı sonraki testleri zehirlemesin.
-      _navigationFont = null;
-      rethrow;
-    }
-  });
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1.0;
   addTearDown(() {
@@ -109,7 +91,7 @@ Widget themedShowcase(ThemeTokens tokens) {
               language: 'tr',
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: MemoriaSpacing.md),
           ComposerBar(
             tokens: tokens,
             onSubmit: (_) {},
@@ -119,6 +101,55 @@ Widget themedShowcase(ThemeTokens tokens) {
         ],
       ),
     ),
+  );
+}
+
+/// Tam ekran günlük akışı: gerçek üst navigasyon, gün kartı ve composer.
+/// Yıl `DateTime.now().year` üzerinden kurulur; böylece yıl rozeti takvim
+/// ilerledikçe golden'i bozmaz.
+Widget fullScreenJournalFlow(ThemeTokens tokens) {
+  return Column(
+    key: const Key('flow_journal'),
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: <Widget>[
+      HeaderNavigation(
+        date: DateTime(DateTime.now().year, 11, 19),
+        tokens: tokens,
+        language: 'tr',
+        isFocused: true,
+      ),
+      Expanded(
+        child: DayCard(
+          isFocused: true,
+          onCalendar: () {},
+          onSearch: () {},
+          onSettings: () {},
+          dateKey: '2026-11-19',
+          entries: const <JournalEntry>[
+            JournalEntry(
+              id: 'g1',
+              time: '09:30',
+              text: 'Golden test notu',
+              color: 'yellow',
+            ),
+            JournalEntry(
+              id: 'g2',
+              time: '14:15',
+              text: 'İkinci not',
+              color: 'blue',
+            ),
+          ],
+          tokens: tokens,
+          language: 'tr',
+        ),
+      ),
+      ComposerBar(
+        tokens: tokens,
+        onSubmit: (_) {},
+        hint: const AppStrings('tr').composerHint,
+        autoFocus: false,
+      ),
+    ],
   );
 }
 

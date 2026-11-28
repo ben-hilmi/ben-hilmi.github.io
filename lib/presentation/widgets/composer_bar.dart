@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/constants/memoria_geometry.dart';
-import '../../core/constants/navigation_symbols.dart';
 import '../../core/constants/theme_accents.dart';
 import '../../core/constants/theme_tokens.dart';
 import '../../core/i18n/app_strings.dart';
@@ -253,7 +252,7 @@ class _ComposerBarState extends State<ComposerBar> {
                   scale: _diceRolling ? .92 : 1,
                   duration: motionDuration(context, _diceFeedbackDuration),
                   curve: motionCurve(context, cardSpringCurve),
-                  child: const Icon(NavigationSymbols.randomMemory),
+                  child: const Icon(Icons.casino_rounded),
                 ),
               ),
               onPressed: _saving ? null : _rollDice,
@@ -404,7 +403,7 @@ class _ComposerBarState extends State<ComposerBar> {
                           mainAxisSize: MainAxisSize.min,
                           children: <Widget>[
                             Icon(
-                              NavigationSymbols.calendar,
+                              Icons.calendar_month_rounded,
                               size: 14,
                               color: t.navigationIcon ?? t.foreground,
                             ),
@@ -439,9 +438,22 @@ class _ComposerBarState extends State<ComposerBar> {
                     child: Row(
                       children: <Widget>[
                         Expanded(
-                          child: Text(
-                            '✏️ ${V120Copy(_strings.language).editNoteHeader}',
-                            style: TextStyle(color: t.entryText, fontSize: 12),
+                          child: Row(
+                            children: <Widget>[
+                              Icon(
+                                Icons.edit_rounded,
+                                size: 14,
+                                color: t.foreground,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                V120Copy(_strings.language).editNoteHeader,
+                                style: TextStyle(
+                                  color: t.entryText,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                         TextButton(

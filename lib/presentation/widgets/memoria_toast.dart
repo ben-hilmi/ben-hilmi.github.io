@@ -85,6 +85,31 @@ class MemoriaToastController extends ChangeNotifier {
   }
 }
 
+/// Toast kanalını ağaç üzerinden paylaşır.
+///
+/// Tek denetleyici uygulama kökünde tutulur; ana ekran, ayarlar ve migrasyon
+/// aynı kuyruğa yazar. Böylece `ScaffoldMessenger` ile ikinci bir kanal oluşmaz.
+class MemoriaToastScope extends InheritedNotifier<MemoriaToastController> {
+  const MemoriaToastScope({
+    super.key,
+    required MemoriaToastController controller,
+    required super.child,
+  }) : super(notifier: controller);
+
+  static MemoriaToastController of(BuildContext context) {
+    final MemoriaToastScope? scope = context
+        .dependOnInheritedWidgetOfExactType<MemoriaToastScope>();
+    assert(scope != null, 'MemoriaToastScope uygulama kökünde kurulmalıdır');
+    return scope!.notifier!;
+  }
+
+  static void show(
+    BuildContext context,
+    String message, {
+    MemoriaToastType type = MemoriaToastType.info,
+  }) => of(context).show(message, type: type);
+}
+
 /// Toast katmanını çizen host. `Stack` içinde en üstte konumlandırılmalıdır.
 class MemoriaToastHost extends StatelessWidget {
   const MemoriaToastHost({
@@ -116,38 +141,48 @@ class MemoriaToastHost extends StatelessWidget {
           bottom:
               MediaQuery.paddingOf(context).bottom +
               MemoriaGeometry.noticeBottomInset,
-          child: IgnorePointer(
-            ignoring: false,
-            child: Center(
-              child: SizedBox(
-                width: width,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    for (final MemoriaToastData toast in toasts)
-                      Padding(
-                        key: ValueKey<String>(toast.id),
-                        padding: const EdgeInsets.only(top: 8),
-                        child: AnimatedSwitcher(
-                          duration: motionDuration(
-                            context,
-                            MemoriaGeometry.toastIn,
-                          ),
-                          switchInCurve: motionCurve(context, smoothOutCurve),
-                          switchOutCurve: motionCurve(context, smoothOutCurve),
-                          transitionBuilder: (
-                            Widget child,
-                            Animation<double> animation,
-                          ) => FadeTransition(opacity: animation, child: child),
-                          child: _ToastCard(
-                            key: ValueKey<String>('card_${toast.id}'),
-                            toast: toast,
-                            tokens: tokens,
-                            onDismiss: () => controller.dismiss(toast.id),
+          // Host uygulama Navigator'ının dışında da kurulabildiği için
+          // InkWell için Material atağı burada sağlanır.
+          child: Material(
+            type: MaterialType.transparency,
+            child: IgnorePointer(
+              ignoring: false,
+              child: Center(
+                child: SizedBox(
+                  width: width,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      for (final MemoriaToastData toast in toasts)
+                        Padding(
+                          key: ValueKey<String>(toast.id),
+                          padding: const EdgeInsets.only(top: 8),
+                          child: AnimatedSwitcher(
+                            duration: motionDuration(
+                              context,
+                              MemoriaGeometry.toastIn,
+                            ),
+                            switchInCurve: motionCurve(context, smoothOutCurve),
+                            switchOutCurve: motionCurve(
+                              context,
+                              smoothOutCurve,
+                            ),
+                            transitionBuilder:
+                                (Widget child, Animation<double> animation) =>
+                                    FadeTransition(
+                                      opacity: animation,
+                                      child: child,
+                                    ),
+                            child: _ToastCard(
+                              key: ValueKey<String>('card_${toast.id}'),
+                              toast: toast,
+                              tokens: tokens,
+                              onDismiss: () => controller.dismiss(toast.id),
+                            ),
                           ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -339,7 +374,7 @@ class _ToastVisual {
         );
       case MemoriaToastType.info:
         return _ToastVisual(
-          accent: tokens.highlight,
+          accent: tokens.foreground,
           bubble: tokens.highlight.withValues(alpha: 0.12),
           actionBg: tokens.highlight.withValues(alpha: 0.12),
           icon: Icons.info_outline_rounded,

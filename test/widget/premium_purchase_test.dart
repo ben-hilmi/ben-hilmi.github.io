@@ -32,6 +32,49 @@ void main() {
     expect(find.byIcon(Icons.check_circle), findsWidgets);
   });
 
+  testWidgets('premium ürün kartı fiyatı ve faydaları gösterir', (
+    WidgetTester tester,
+  ) async {
+    final Faz3AppBundle bundle = buildFaz3App();
+    await tester.pumpWidget(bundle.app);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('deck_settings')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('theme_blossom')));
+    await tester.tap(find.byKey(const Key('theme_blossom')));
+    await tester.pumpAndSettle();
+
+    final String sku = AdConstants.blossomSku;
+    expect(find.byKey(Key('premium_card_$sku')), findsOneWidget);
+    expect(find.byKey(Key('premium_price_$sku')), findsOneWidget);
+    expect(find.text(bundle.iap.productPrices[sku]!), findsOneWidget);
+    expect(find.text(AppStrings.tr.premiumBenefitPermanent), findsWidgets);
+    expect(find.text(AppStrings.tr.premiumBenefitThemes), findsWidgets);
+  });
+
+  testWidgets('mağaza fiyatı yoksa kart fiyatı gizler, satın alma kalır', (
+    WidgetTester tester,
+  ) async {
+    final Faz3AppBundle bundle = buildFaz3App(
+      iapPrices: const <String, String>{},
+    );
+    await tester.pumpWidget(bundle.app);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('deck_settings')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('theme_blossom')));
+    await tester.tap(find.byKey(const Key('theme_blossom')));
+    await tester.pumpAndSettle();
+
+    final String sku = AdConstants.blossomSku;
+    expect(find.byKey(Key('premium_card_$sku')), findsOneWidget);
+    expect(find.byKey(Key('premium_price_$sku')), findsNothing);
+    expect(find.byKey(Key('buy_button_$sku')), findsOneWidget);
+    expect(find.text(AppStrings.tr.premiumBenefitPermanent), findsWidgets);
+  });
+
   testWidgets('satın alımları geri yükleme akışı tetiklenir', (
     WidgetTester tester,
   ) async {

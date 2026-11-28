@@ -10,15 +10,18 @@ import android.provider.MediaStore
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.core.os.LocaleListCompat
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.KeyStore
 import java.util.Calendar
+import java.util.Locale
 import java.util.concurrent.Executors
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -36,14 +39,49 @@ class MemoriaServices(private val activity: MainActivity, engine: FlutterEngine)
     private var launch: Map<String, String>? = navigation(activity.intent)
     private var detached = false
     init {
+        // Kanallar ilk bildirimden önce oluşur; kullanıcı önem seviyesini
+        // ayarlardan önceden değiştirebilir.
+        MemoriaReminders.createChannels(activity.applicationContext)
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "sound.play" -> { MemoriaSound.play(activity.applicationContext, call.argument<String>("kind") ?: "swipe"); result.success(null) }
                 "notifications.permission" -> result.success(mapOf("granted" to granted(activity)))
                 "notifications.requestPermission" -> {
-                    if (granted(activity) || Build.VERSION.SDK_INT < 33) result.success(mapOf("granted" to granted(activity), "prompted" to false))
-                    else if (permissionResult != null) result.error("PERMISSION_BUSY", null, null)
-                    else { permissionResult = result; activity.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), PERMISSION_REQUEST) }
+                    val force = call.argument<Boolean>("force") ?: false
+                    val prefs = activity.getSharedPreferences("memoria_native_reminders", Context.MODE_PRIVATE)
+                    val asked = prefs.getBoolean("post_notifications_asked", false)
+                    val showRationale = Build.VERSION.SDK_INT >= 33 && activity.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
+                    when {
+                        granted(activity) -> result.success(mapOf("granted" to true, "prompted" to false))
+                        Build.VERSION.SDK_INT < 33 -> result.success(mapOf("granted" to false, "prompted" to false))
+                        permissionResult != null -> result.error("PERMISSION_BUSY", null, null)
+                        !force && showRationale -> result.success(mapOf("granted" to false, "prompted" to false, "rationale" to true))
+                        !force && asked && !showRationale -> result.success(mapOf("granted" to false, "prompted" to false, "permanentlyDenied" to true))
+                        else -> {
+                            prefs.edit().putBoolean("post_notifications_asked", true).apply()
+                            permissionResult = result
+                            activity.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), PERMISSION_REQUEST)
+                        }
+                    }
+                }
+                "notifications.openSettings" -> {
+                    try {
+                        val intent = Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                            .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, activity.packageName)
+                        activity.startActivity(intent)
+                        result.success(true)
+                    } catch (_: Exception) { result.error("SETTINGS_UNAVAILABLE", null, null) }
+                }
+                "locale.set" -> {
+                    val code = (call.argument<String>("language") ?: "en").ifBlank { "en" }
+                    try {
+                        if (AppCompatDelegate.getApplicationLocales().toLanguageTags() != code) {
+                            AppCompatDelegate.setApplicationLocales(
+                                LocaleListCompat.create(Locale.forLanguageTag(code)),
+                            )
+                        }
+                        result.success(null)
+                    } catch (_: Exception) { result.error("LOCALE_UNAVAILABLE", null, null) }
                 }
                 "notifications.configure" -> background(result) {
                     MemoriaReminders.configure(activity.applicationContext, call.argument<String>("plan") ?: "[]", call.argument<Boolean>("redact") ?: true); null
@@ -86,7 +124,12 @@ class MemoriaServices(private val activity: MainActivity, engine: FlutterEngine)
     }
     fun onPermissionResult(requestCode: Int) {
         if (requestCode != PERMISSION_REQUEST) return
-        permissionResult?.success(mapOf("granted" to granted(activity), "prompted" to true)); permissionResult = null
+        val response = mapOf(
+            "granted" to granted(activity),
+            "prompted" to true,
+            "permanentlyDenied" to (Build.VERSION.SDK_INT >= 33 && !granted(activity) && !activity.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)),
+        )
+        permissionResult?.success(response); permissionResult = null
     }
     fun onDocumentResult(requestCode: Int, resultCode: Int, data: Intent?) {
         if (requestCode != DOCUMENT_REQUEST) return
@@ -120,7 +163,8 @@ class MemoriaServices(private val activity: MainActivity, engine: FlutterEngine)
 
 /** Only encrypted notification plans persist. Alarm intents contain IDs only. */
 object MemoriaReminders {
-    private const val CHANNEL = "memoria_journal_reminders"
+    private const val CHANNEL_DAILY = "memoria_daily_reminders"
+    private const val CHANNEL_PAST = "memoria_past_reminders"
     private const val PREFS = "memoria_native_reminders"
     private const val KEY = "memoria_reminder_plan_v1"
     private fun key(): SecretKey {
@@ -146,12 +190,38 @@ object MemoriaReminders {
         if (!context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("redact", redact).commit()) throw IllegalStateException()
         if (redact) for (id in 1100..1129) NotificationManagerCompat.from(context).cancel(id)
     }
+    /** İki ayrı kanal: kullanıcı günlük ve geçmiş anı önemini bağımsız ayarlar. */
+    fun createChannels(context: Context) {
+        if (Build.VERSION.SDK_INT < 26) return
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val daily = NotificationChannel(
+            CHANNEL_DAILY,
+            context.getString(R.string.notification_channel_daily),
+            NotificationManager.IMPORTANCE_DEFAULT,
+        ).apply {
+            description = context.getString(R.string.notification_channel_daily_desc)
+            lockscreenVisibility = Notification.VISIBILITY_PRIVATE
+        }
+        val past = NotificationChannel(
+            CHANNEL_PAST,
+            context.getString(R.string.notification_channel_past),
+            NotificationManager.IMPORTANCE_DEFAULT,
+        ).apply {
+            description = context.getString(R.string.notification_channel_past_desc)
+            lockscreenVisibility = Notification.VISIBILITY_PRIVATE
+        }
+        manager.createNotificationChannel(daily)
+        manager.createNotificationChannel(past)
+    }
     @Synchronized fun configure(context: Context, raw: String, redact: Boolean) {
         val next = JSONArray(raw); require(next.length() <= 31)
         for (i in 0 until next.length()) {
             val item = next.getJSONObject(i); val id = item.getInt("id")
             require(id == 1001 || id in 1100..1129)
             require(item.getString("title").length <= 200 && item.getString("body").length <= 500)
+            val hour = item.optInt("hour", if (id == 1001) 18 else 11)
+            val minute = item.optInt("minute", 0)
+            require(hour in 0..23 && minute in 0..59)
         }
         privacy(context, redact); write(context, next.toString())
         val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
@@ -165,36 +235,40 @@ object MemoriaReminders {
         val alarm = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         for (i in 0 until plan.length()) {
             val item = plan.getJSONObject(i)
-            val at = if (item.optBoolean("daily")) nextDaily() else localTime(item.getString("day"), 11)
+            val daily = item.optBoolean("daily")
+            val hour = item.optInt("hour", if (daily) 18 else 11)
+            val minute = item.optInt("minute", 0)
+            val at = if (daily) nextDaily(hour, minute) else localTime(item.getString("day"), hour, minute)
             if (at > System.currentTimeMillis()) alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending(context, item.getInt("id")))
         }
     }
-    private fun nextDaily(): Long = Calendar.getInstance().apply {
-        set(Calendar.HOUR_OF_DAY, 18); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+    private fun nextDaily(hour: Int, minute: Int): Long = Calendar.getInstance().apply {
+        set(Calendar.HOUR_OF_DAY, hour); set(Calendar.MINUTE, minute); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
         if (timeInMillis <= System.currentTimeMillis()) add(Calendar.DAY_OF_YEAR, 1)
     }.timeInMillis
-    private fun localTime(day: String, hour: Int): Long {
+    private fun localTime(day: String, hour: Int, minute: Int): Long {
         val parts = day.split('-'); require(parts.size == 3)
-        return Calendar.getInstance().apply { isLenient = false; set(parts[0].toInt(), parts[1].toInt()-1, parts[2].toInt(), hour, 0, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis
+        return Calendar.getInstance().apply { isLenient = false; set(parts[0].toInt(), parts[1].toInt()-1, parts[2].toInt(), hour, minute, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis
     }
     @Synchronized fun deliver(context: Context, id: Int) {
         val plan = read(context)
         if (!MemoriaServices.granted(context)) return
         val item = (0 until plan.length()).map { plan.getJSONObject(it) }.firstOrNull { it.getInt("id") == id } ?: return
         if (!item.optBoolean("daily")) {
-            val scheduled = localTime(item.getString("day"), 11)
+            val scheduled = localTime(item.getString("day"), item.optInt("hour", 11), item.optInt("minute", 0))
             if (scheduled > System.currentTimeMillis() || System.currentTimeMillis() - scheduled > 12 * 60 * 60 * 1000L) return
         }
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(NotificationChannel(CHANNEL, "Memoria", NotificationManager.IMPORTANCE_DEFAULT).apply { lockscreenVisibility = Notification.VISIBILITY_PRIVATE })
+        createChannels(context)
+        val channelId = if (item.optBoolean("daily")) CHANNEL_DAILY else CHANNEL_PAST
         val isPrivate = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("redact", true)
         val body = if (isPrivate && !item.optBoolean("daily")) item.getString("privateBody") else item.getString("body")
         val intent = Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra("memoria_reminder", true).putExtra("date", item.optString("targetDate")).putExtra("entryId", item.optString("entryId"))
         val content = PendingIntent.getActivity(context, id, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val publicVersion = NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_stat_memoria).setContentTitle("Memoria").setContentText(item.optString("privateBody", "Memoria")).build()
-        val notification = NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_stat_memoria).setContentTitle(item.getString("title")).setContentText(body).setStyle(NotificationCompat.BigTextStyle().bigText(body)).setContentIntent(content).setAutoCancel(true).setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(publicVersion).build()
+        val publicVersion = NotificationCompat.Builder(context, channelId).setSmallIcon(R.drawable.ic_stat_memoria).setContentTitle("Memoria").setContentText(item.optString("privateBody", "Memoria")).build()
+        val notification = NotificationCompat.Builder(context, channelId).setSmallIcon(R.drawable.ic_stat_memoria).setContentTitle(item.getString("title")).setContentText(body).setStyle(NotificationCompat.BigTextStyle().bigText(body)).setContentIntent(content).setAutoCancel(true).setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(publicVersion).build()
         manager.notify(id, notification)
-        if (item.optBoolean("daily")) (context.getSystemService(Context.ALARM_SERVICE) as AlarmManager).setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextDaily(), pending(context, id))
+        if (item.optBoolean("daily")) (context.getSystemService(Context.ALARM_SERVICE) as AlarmManager).setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, nextDaily(item.optInt("hour", 18), item.optInt("minute", 0)), pending(context, id))
     }
 }
 class MemoriaReminderReceiver : BroadcastReceiver() {

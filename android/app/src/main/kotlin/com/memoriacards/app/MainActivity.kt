@@ -1,5 +1,7 @@
 package com.memoriacards.app
 
+import android.os.Bundle
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import android.content.Intent
@@ -7,6 +9,14 @@ import io.flutter.plugins.googlemobileads.GoogleMobileAdsPlugin
 
 class MainActivity : FlutterFragmentActivity() {
     private var memoriaServices: MemoriaServices? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        // Sistem splash'ini Flutter ilk frame'i çizene kadar korur; ardından
+        // postSplashScreenTheme ile NormalTheme'e geçilir.
+        installSplashScreen()
+        super.onCreate(savedInstanceState)
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         GoogleMobileAdsPlugin.registerNativeAdFactory(

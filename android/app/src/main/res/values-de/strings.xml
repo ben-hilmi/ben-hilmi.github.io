@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Memoria</string>
+    <string name="notification_channel_daily">Tägliche Erinnerung</string>
+    <string name="notification_channel_daily_desc">Deine tägliche Notizerinnerung.</string>
+    <string name="notification_channel_past">An diesem Tag</string>
+    <string name="notification_channel_past_desc">Erinnerungen vom gleichen Datum früherer Jahre.</string>
+</resources>

@@ -3,6 +3,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../models/day_record.dart';
 import '../../core/crypto/aes_gcm.dart';
+import 'database_platform.dart';
 
 /// Gün kaydı yazma sözleşmesi (migrasyon testlerinde taklit edilir).
 abstract interface class DayStore {
@@ -27,6 +28,7 @@ abstract interface class LargeJournalStore implements TransactionalDayStore {
   Future<DayRecord?> readDay(String date, {bool staged = false});
   Future<SealedDay?> readPhoto(String id);
   Future<void> storePhotos(Map<String, SealedDay> photos);
+  Future<void> deletePhotos(Set<String> ids);
   Future<bool> hasPhoto(String id);
   Stream<MapEntry<String, SealedDay>> scanPhotos();
   Future<void> clearStagedDays();
@@ -69,6 +71,9 @@ class LocalDatabase implements LargeJournalStore {
   }
 
   Future<Database> _open({String? directory}) async {
+    // Masaüstünde native sqflite köprüsü yoktur; FFI factory'si tam zamanında
+    // kurulur. Mobil/web yolu bu çağrıda değişmez.
+    await initializeDatabasePlatform();
     final String dir = directory ?? await getDatabasesPath();
     final Database db = await openDatabase(
       p.join(dir, fileName),
@@ -254,6 +259,17 @@ class LocalDatabase implements LargeJournalStore {
   }
 
   @override
+  Future<void> deletePhotos(Set<String> ids) async {
+    if (ids.isEmpty) return;
+    final Database db = await open();
+    await db.transaction((Transaction tx) async {
+      for (final String id in ids) {
+        await tx.delete('photos', where: 'id = ?', whereArgs: <Object?>[id]);
+      }
+    });
+  }
+
+  @override
   Future<void> writeDayWithPhotos(
     DayRecord record,
     Map<String, SealedDay> photos, {
@@ -281,7 +297,10 @@ class LocalDatabase implements LargeJournalStore {
     final Database db = await open();
     await db.transaction((Transaction tx) async {
       await tx.execute(
-        'INSERT OR REPLACE INTO days SELECT * FROM migration_days',
+        'INSERT OR REPLACE INTO days '
+        '(dateKey, version, provider, iv, data, updatedAt) '
+        'SELECT dateKey, version, provider, iv, data, updatedAt '
+        'FROM migration_days',
       );
       for (final MapEntry<String, String> item in metadata.entries) {
         await tx.insert('meta', <String, Object?>{

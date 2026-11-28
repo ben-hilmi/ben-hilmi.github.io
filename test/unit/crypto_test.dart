@@ -40,6 +40,8 @@ void main() {
     test('eski düz metin PIN yedeği çalışıyor', () async {
       expect(await PinHasher().verify('eski-pin', 'eski-pin'), isTrue);
       expect(await PinHasher().verify('yanlis', 'eski-pin'), isFalse);
+      // Aynı uzunlukta farklı PIN de reddedilir (sabit zamanlı karşılaştırma).
+      expect(await PinHasher().verify('eski-pjn', 'eski-pin'), isFalse);
     });
 
     test('bozuk saklanan değer güvenle reddediliyor', () async {

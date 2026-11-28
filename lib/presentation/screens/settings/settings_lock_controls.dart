@@ -55,7 +55,7 @@ class SettingsLockModeSelector extends StatelessWidget {
           strings.appLock,
           style: TextStyle(
             color: t.secondaryText,
-            fontSize: 12.5,
+            fontSize: 13,
             fontWeight: FontWeight.w600,
           ),
         ),
@@ -131,7 +131,7 @@ class _LockModeTile extends StatelessWidget {
           onTap: disabled
               ? null
               : () {
-                  MemoriaFeedback.selection();
+                  MemoriaFeedback.kind(FeedbackKind.nav);
                   onTap();
                 },
           borderRadius: BorderRadius.circular(12),

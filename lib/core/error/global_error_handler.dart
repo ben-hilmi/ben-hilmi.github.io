@@ -3,6 +3,8 @@ import 'dart:ui';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
+import 'app_logger.dart';
+
 /// Hata mesajında not içeriği / veri URI'si ya da uzun base64 blogu
 /// görünmesin: kopyalanabilir rapor yalnızca tanılama amaçlıdır.
 const int _maxMessageLength = 300;
@@ -52,9 +54,13 @@ class CrashReport {
   final DateTime timestamp;
 
   /// "Hata Detayını Kopyala" içeriği — PIN/anahtar/not içermez.
-  String get detailsText =>
-      'Memoria Card — ${timestamp.toIso8601String()}\n\n'
-      '${_sanitizeMessage(message)}\n\n${_sanitizeStack(stack)}';
+  String get detailsText {
+    final String recent = AppLogger.recentEntries.isEmpty
+        ? ''
+        : '\n\nSon tanılama olayları:\n${AppLogger.recentEntries.join('\n')}';
+    return 'Memoria — ${timestamp.toIso8601String()}\n\n'
+        '${_sanitizeMessage(message)}\n\n${_sanitizeStack(stack)}$recent';
+  }
 }
 
 /// Global hata durumu. [MemoriaApp] bu notifier'ı izleyip çöküş ekranını açar.

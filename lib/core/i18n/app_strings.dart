@@ -71,6 +71,10 @@ class AppStrings {
   String get offlineStorageNotice => _v('offlineStorageNotice');
   String get pinActiveStatus => _v('pinActiveStatus');
   String get pinInactiveStatus => _v('pinInactiveStatus');
+  String get forgotPin => _v('forgotPin');
+  String get forgotPinDialogTitle => _v('forgotPinDialogTitle');
+  String get forgotPinDialogDesc => _v('forgotPinDialogDesc');
+  String get restoreFromBackup => _v('restoreFromBackup');
   String get copy => _v('copy');
   String get copySuccess => _v('copySuccess');
   String get edit => _v('edit');
@@ -110,6 +114,8 @@ class AppStrings {
   String get purchased => _v('purchased');
   String get storeUnavailable => _v('storeUnavailable');
   String get purchaseFailed => _v('purchaseFailed');
+  String get premiumBenefitPermanent => _v('premiumBenefitPermanent');
+  String get premiumBenefitThemes => _v('premiumBenefitThemes');
   String get sageTheme => _v('sageTheme');
   String get blossomTheme => _v('blossomTheme');
   String get rewardBody => _v('rewardBody');
@@ -150,6 +156,7 @@ class AppStrings {
   String get lockedTitle => _v('lockedTitle');
   String get unlock => _v('unlock');
   String get biometric => _v('biometric');
+  String get biometricReason => _v('biometricReason');
   String get deleteKey => _v('deleteKey');
   String get crashTitle => _v('crashTitle');
   String get copyDetails => _v('copyDetails');
@@ -222,6 +229,7 @@ class AppStrings {
       _v('searchNoResult').replaceFirst('{query}', query);
   String get searchLoading => _v('searchLoading');
   String get loadMore => _v('loadMore');
+  String get focusMode => _v('focusMode');
   String get goToDate => _v('goToDate');
   String get today => _v('today');
   String get todayBtn => _v('todayBtn');
@@ -380,26 +388,22 @@ class AppStrings {
         ),
       ];
 
-  /// 4 ilham çipi: ikon + etiket + doldurulacak metin.
-  List<({String icon, String label, String text})> get onboardingPrompts =>
-      <({String icon, String label, String text})>[
+  /// 4 ilham çipi: etiket + doldurulacak metin (ikon Material ikon ailesinden gelir).
+  List<({String label, String text})> get onboardingPrompts =>
+      <({String label, String text})>[
         (
-          icon: '💼',
           label: _v('onboardingPromptJobLabel'),
           text: _v('onboardingPromptJobText'),
         ),
         (
-          icon: '🎓',
           label: _v('onboardingPromptGradLabel'),
           text: _v('onboardingPromptGradText'),
         ),
         (
-          icon: '🔑',
           label: _v('onboardingPromptHomeLabel'),
           text: _v('onboardingPromptHomeText'),
         ),
         (
-          icon: '✈️',
           label: _v('onboardingPromptTripLabel'),
           text: _v('onboardingPromptTripText'),
         ),
@@ -431,4 +435,23 @@ class AppStrings {
   String get migrationBackupHint => _v('migrationBackupHint');
   String get migrationContinue => _v('migrationContinue');
   String get migrationHeaderSubtitle => _v('migrationHeaderSubtitle');
+  String migrationProgress(int current, int total) =>
+      _v('migrationProgress')
+          .replaceFirst('{current}', '$current')
+          .replaceFirst('{total}', '$total');
+  String migrationElapsed(int seconds) =>
+      _v('migrationElapsed').replaceFirst('{seconds}', '$seconds');
+  String get migrationCancelled => _v('migrationCancelled');
+  String get migrationExitTitle => _v('migrationExitTitle');
+  String get migrationExitDesc => _v('migrationExitDesc');
+  String get migrationStop => _v('migrationStop');
+  String get migrationPinConflictTitle => _v('migrationPinConflictTitle');
+  String get migrationPinConflictDesc => _v('migrationPinConflictDesc');
+  String get migrationPinHttps => _v('migrationPinHttps');
+  String get migrationPinHttp => _v('migrationPinHttp');
+  String migrationPinConflictNotice(String source) =>
+      _v('migrationPinConflictNotice').replaceFirst('{source}', source);
+  String get reminderDailyTime => _v('reminderDailyTime');
+  String get reminderPastTime => _v('reminderPastTime');
+  String get reminderTimeDialogTitle => _v('reminderTimeDialogTitle');
 }

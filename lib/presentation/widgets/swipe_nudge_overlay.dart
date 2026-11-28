@@ -145,25 +145,10 @@ class SwipeNudgeOverlay extends StatelessWidget {
                     clipBehavior: Clip.none,
                     alignment: Alignment.center,
                     children: <Widget>[
-                      caption(
-                        SwipeNudgeCaption.right,
-                        .06,
-                        .19,
-                        Offset(dx, 0),
-                      ),
-                      caption(
-                        SwipeNudgeCaption.left,
-                        .29,
-                        .41,
-                        Offset(-dx, 0),
-                      ),
+                      caption(SwipeNudgeCaption.right, .06, .19, Offset(dx, 0)),
+                      caption(SwipeNudgeCaption.left, .29, .41, Offset(-dx, 0)),
                       caption(SwipeNudgeCaption.up, .54, .66, Offset(0, -dy)),
-                      caption(
-                        SwipeNudgeCaption.down,
-                        .76,
-                        .91,
-                        Offset(0, dy),
-                      ),
+                      caption(SwipeNudgeCaption.down, .76, .91, Offset(0, dy)),
                     ],
                   ),
                 );

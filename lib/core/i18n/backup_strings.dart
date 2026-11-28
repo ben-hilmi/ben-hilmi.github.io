@@ -54,6 +54,13 @@ class BackupStrings {
   String get merge => _v('merge');
   String get download => _v('download');
 
+  /// Kalıcı sonuç kartındaki kaydedilen dosya satırı.
+  String savedFile(String name, String location, String size) =>
+      _v('savedFile')
+          .replaceFirst('{name}', name)
+          .replaceFirst('{location}', location)
+          .replaceFirst('{size}', size);
+
   // Presentation-only labels added by the UI polish pass. Existing keys and
   // values above are intentionally left untouched.
   String get readingTitle => _v('readingTitle');
@@ -548,6 +555,16 @@ const List<_Row> _rows = <_Row>[
     '비밀번호 숨기기',
     '隐藏密码',
     'Ocultar senha',
+  ),
+  _Row(
+    'savedFile',
+    'Dosya: {name} · {location} · {size}',
+    'File: {name} · {location} · {size}',
+    'Datei: {name} · {location} · {size}',
+    'ファイル: {name} · {location} · {size}',
+    '파일: {name} · {location} · {size}',
+    '文件: {name} · {location} · {size}',
+    'Ficheiro: {name} · {location} · {size}',
   ),
 ];
 

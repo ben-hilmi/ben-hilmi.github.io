@@ -12,6 +12,15 @@ abstract final class HomeDeckLayout {
   static const double twoPaneMinWidth = 840;
   static const double wideDeckMaxWidth = 560;
 
+  /// Üç panelli masaüstü düzeni (takvim + kart + anı paneli) yalnızca gerçekten
+  /// geniş pencerelerde açılır; telefon ve küçük tablet aynı kalır.
+  static const double desktopChromeMinWidth = 1200;
+  static const double threePaneMinWidth = 1440;
+  static const double memoryPaneWidth = 340;
+  static const double threePaneMaxWidth = 1600;
+
+  static bool shouldShowMemoryPane(double width) => width >= threePaneMinWidth;
+
   static double cardWidth(double availableWidth, bool twoPane) => twoPane
       ? math.min(wideDeckMaxWidth, availableWidth * .90)
       : MemoriaGeometry.cardWidth(availableWidth);

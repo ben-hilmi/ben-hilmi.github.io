@@ -128,9 +128,9 @@ extension _CalendarGrid on _CalendarModalState {
           physics: const NeverScrollableScrollPhysics(),
           gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: 7,
-            mainAxisExtent: 34,
-            crossAxisSpacing: 3,
-            mainAxisSpacing: 3,
+            mainAxisExtent: MemoriaGeometry.minimumTouchTarget,
+            crossAxisSpacing: 8,
+            mainAxisSpacing: 8,
           ),
           itemCount: cells,
           itemBuilder: (BuildContext context, int index) {
@@ -272,7 +272,7 @@ extension _CalendarGrid on _CalendarModalState {
         onTap: () {
           // Vite `swipedRef`: kaydırmadan hemen sonraki gün dokunuşu yok sayılır.
           if (_tapSuppressed) return;
-          MemoriaFeedback.light();
+          MemoriaFeedback.kind(FeedbackKind.tap);
           widget.onSelected(key);
         },
         // Vite `aria-label` yalnızca üretilen etikettir; görsel metnin
@@ -345,15 +345,11 @@ extension _CalendarGrid on _CalendarModalState {
 
   Widget _countIndicator(String key, int count, Color color) {
     if (count >= 4) {
-      return Text(
-        '✦',
+      return Icon(
+        Icons.auto_awesome_rounded,
         key: Key('calendar_indicator_many_$key'),
-        style: TextStyle(
-          color: color,
-          fontFamily: 'Outfit',
-          fontSize: 9,
-          height: 1,
-        ),
+        size: 11,
+        color: color,
       );
     }
     if (count >= 2) {

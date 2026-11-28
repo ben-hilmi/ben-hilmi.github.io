@@ -29,7 +29,7 @@ class InspirationChip extends StatelessWidget {
     required this.onTap,
   });
 
-  final ({String icon, String label, String text}) chip;
+  final ({String label, String text}) chip;
   final IconData icon;
   final OnboardingStyle s;
   final VoidCallback onTap;

@@ -138,7 +138,12 @@ void main() {
 
       expect(
         sqls(),
-        contains('INSERT OR REPLACE INTO days SELECT * FROM migration_days'),
+        contains(
+          'INSERT OR REPLACE INTO days '
+          '(dateKey, version, provider, iv, data, updatedAt) '
+          'SELECT dateKey, version, provider, iv, data, updatedAt '
+          'FROM migration_days',
+        ),
       );
       expect(sqls(), contains('DELETE FROM migration_days'));
       expect(

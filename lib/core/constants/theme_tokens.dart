@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'app_type.dart';
+import 'design_tokens.dart';
 import 'memoria_geometry.dart';
 import 'theme_accents.dart';
 import 'theme_extras.dart';
@@ -101,6 +103,19 @@ class ThemeTokens {
 
   Color get noteBackground =>
       id == 'blossom' ? const Color(0xFFF8D8E8) : entryBg;
+
+  /// Dolgu üstündeki metin/ikon rengi (WCAG AA/AAA uyumlu).
+  Color get accentOnFilled => ThemeAccents.accessibleAccentFill(id).color;
+
+  /// Yüzey üstündeki metin/ikon için erişilebilir vurgu rengi.
+  Color get accentOnSurface => foreground;
+
+  /// Kontroller (switch, buton sınırı vb.) için varsayılan sınır rengi (kontrast >= 3).
+  Color get controlBorder =>
+      isDark ? const Color(0x4DFFFFFF) : const Color(0x470A0814);
+
+  /// Klavye / odak halkası rengi.
+  Color get focusRing => focusOutline;
 
   /// Web `themeAccents.js`: `edge` yalnızca glass temasında ayrıdır.
   Color get accentEdge => id == 'glass' ? const Color(_glassEdge) : highlight;
@@ -232,7 +247,7 @@ class ThemeTokens {
       ),
       shadowColor: WidgetStateProperty.all(cardShadowFocus),
       textStyle: WidgetStateProperty.all(
-        _outfit(color: onAccent, weight: 600).copyWith(fontSize: 14),
+        _outfit(color: onAccent, weight: 600, scale: AppType.label),
       ),
     );
     final ButtonStyle outlinedStyle = ButtonStyle(
@@ -249,7 +264,7 @@ class ThemeTokens {
         const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
       ),
       textStyle: WidgetStateProperty.all(
-        _outfit(color: foreground, weight: 600).copyWith(fontSize: 14),
+        _outfit(color: foreground, weight: 600, scale: AppType.label),
       ),
     );
     final ButtonStyle textStyle = ButtonStyle(
@@ -265,7 +280,7 @@ class ThemeTokens {
         const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       ),
       textStyle: WidgetStateProperty.all(
-        _outfit(color: foreground, weight: 600).copyWith(fontSize: 13),
+        _outfit(color: foreground, weight: 600, scale: AppType.label),
       ),
     );
 
@@ -285,22 +300,72 @@ class ThemeTokens {
       // `fontWeight` tek başına doğru wght eksenini seçer. `fontVariations`
       // BURAYA KONMAMALI: DefaultTextStyle'ın sabit wght=400 varyasyonu
       // child stillerinde fontWeight'u görsel olarak geçersiz kılar.
+      // Varsayılan Material stilleri AppType ölçeğine bağlıdır; widget'lar
+      // yalnızca özel durumlarda kendi TextStyle'larıyla geçersiz kılar.
       textTheme: TextTheme(
-        displayLarge: _outfit(color: dateText, weight: 800),
-        displayMedium: _outfit(color: dateText, weight: 800),
-        displaySmall: _outfit(color: dateText, weight: 700),
-        headlineLarge: _outfit(color: dateText, weight: 700),
-        headlineMedium: _outfit(color: dateText, weight: 700),
-        headlineSmall: _outfit(color: dateText, weight: 600),
-        titleLarge: _outfit(color: dateText, weight: 600),
-        titleMedium: _outfit(color: dateText, weight: 600),
-        titleSmall: _outfit(color: dateText, weight: 600),
-        bodyLarge: _outfit(color: entryText, weight: 400),
-        bodyMedium: _outfit(color: entryText, weight: 400),
-        bodySmall: _outfit(color: secondaryText, weight: 400),
-        labelLarge: _outfit(color: entryText, weight: 600),
-        labelMedium: _outfit(color: secondaryText, weight: 600),
-        labelSmall: _outfit(color: secondaryText, weight: 500),
+        displayLarge: _outfit(
+          color: dateText,
+          weight: 800,
+          scale: AppType.display,
+        ),
+        displayMedium: _outfit(
+          color: dateText,
+          weight: 800,
+          scale: AppType.display,
+        ),
+        displaySmall: _outfit(
+          color: dateText,
+          weight: 700,
+          scale: AppType.display,
+        ),
+        headlineLarge: _outfit(
+          color: dateText,
+          weight: 700,
+          scale: AppType.display,
+        ),
+        headlineMedium: _outfit(
+          color: dateText,
+          weight: 700,
+          scale: AppType.title,
+        ),
+        headlineSmall: _outfit(
+          color: dateText,
+          weight: 600,
+          scale: AppType.title,
+        ),
+        titleLarge: _outfit(color: dateText, weight: 600, scale: AppType.title),
+        titleMedium: _outfit(
+          color: dateText,
+          weight: 600,
+          scale: AppType.heading,
+        ),
+        titleSmall: _outfit(
+          color: dateText,
+          weight: 600,
+          scale: AppType.heading,
+        ),
+        bodyLarge: _outfit(color: entryText, weight: 400, scale: AppType.body),
+        bodyMedium: _outfit(color: entryText, weight: 400, scale: AppType.body),
+        bodySmall: _outfit(
+          color: secondaryText,
+          weight: 400,
+          scale: AppType.caption,
+        ),
+        labelLarge: _outfit(
+          color: entryText,
+          weight: 600,
+          scale: AppType.label,
+        ),
+        labelMedium: _outfit(
+          color: secondaryText,
+          weight: 600,
+          scale: AppType.label,
+        ),
+        labelSmall: _outfit(
+          color: secondaryText,
+          weight: 500,
+          scale: AppType.caption,
+        ),
       ),
       fontFamily: 'Outfit',
       elevatedButtonTheme: ElevatedButtonThemeData(style: filledStyle),
@@ -395,7 +460,7 @@ class ThemeTokens {
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(MemoriaGeometry.cardRadius),
+          borderRadius: BorderRadius.circular(MemoriaRadius.card),
           side: BorderSide(color: cardBorder),
         ),
       ),
@@ -404,7 +469,7 @@ class ThemeTokens {
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(MemoriaGeometry.modalRadius),
+          borderRadius: BorderRadius.circular(MemoriaRadius.modal),
           side: BorderSide(color: extras.modalBorder),
         ),
         titleTextStyle: _outfit(
@@ -506,21 +571,35 @@ class ThemeTokens {
 /// üzerinden kalıtılır ve child stillerindeki w600/w700 görsel olarak w400'e
 /// düşer (Flutter 3.50 + Outfit-Variable.ttf ile ölçüldü). Ara ağırlıklar
 /// (örn. timeline 450/480) yalnızca ilgili TextStyle'da açıkça verilir.
-TextStyle _outfit({required Color color, required int weight}) => TextStyle(
-  fontFamily: 'Outfit',
-  color: color,
-  fontWeight: switch (weight) {
-    100 => FontWeight.w100,
-    200 => FontWeight.w200,
-    300 => FontWeight.w300,
-    400 => FontWeight.w400,
-    500 => FontWeight.w500,
-    600 => FontWeight.w600,
-    700 => FontWeight.w700,
-    800 => FontWeight.w800,
-    _ => FontWeight.w900,
-  },
-);
+TextStyle _outfit({
+  required Color color,
+  required int weight,
+  TextStyle? scale,
+}) {
+  final TextStyle base = TextStyle(
+    fontFamily: 'Outfit',
+    color: color,
+    fontWeight: switch (weight) {
+      100 => FontWeight.w100,
+      200 => FontWeight.w200,
+      300 => FontWeight.w300,
+      400 => FontWeight.w400,
+      500 => FontWeight.w500,
+      600 => FontWeight.w600,
+      700 => FontWeight.w700,
+      800 => FontWeight.w800,
+      _ => FontWeight.w900,
+    },
+  );
+  if (scale == null) return base;
+  // AppType boyut/height/tracking değerleri tek doğruluk kaynağıdır;
+  // fontWeight çağrı yerindeki vurgu derecesini korur.
+  return base.copyWith(
+    fontSize: scale.fontSize,
+    height: scale.height,
+    letterSpacing: scale.letterSpacing,
+  );
+}
 
 Color _rgba(int rgb, double alpha) =>
     Color.fromRGBO((rgb >> 16) & 0xFF, (rgb >> 8) & 0xFF, rgb & 0xFF, alpha);

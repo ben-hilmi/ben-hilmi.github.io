@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
@@ -10,16 +11,31 @@ import '../../core/constants/theme_tokens.dart';
 import '../../core/i18n/app_strings.dart';
 import '../../core/utils/memoria_feedback.dart';
 import '../../core/utils/motion.dart';
+import '../modals/app_dialog.dart';
 import '../blocs/lock/lock_bloc.dart';
 import '../blocs/lock/lock_event.dart';
 import '../blocs/lock/lock_state.dart' as lock;
 
 /// PIN / biyometri kilit ekranı. Arka plandan dönüşte BLoC tetikler.
 class LockScreen extends StatefulWidget {
-  const LockScreen({super.key, required this.tokens, this.language = 'tr'});
+  const LockScreen({
+    super.key,
+    required this.tokens,
+    this.language = 'tr',
+    this.onRestoreBackup,
+    this.navigatorKey,
+  });
 
   final ThemeTokens tokens;
   final String language;
+  final GlobalKey<NavigatorState>? navigatorKey;
+
+  /// PIN kurtarma dialogundaki "Yedekten geri yükle" eylemi.
+  ///
+  /// Başarılı geri yükleme sonrası PIN kaldırılır; çağıran bu sözleşmeyi
+  /// yerine getirir. Sahte dosya servisi enjekte etmek için testler de
+  /// geçersiz kılabilir.
+  final Future<bool> Function(BuildContext context)? onRestoreBackup;
 
   @override
   State<LockScreen> createState() => _LockScreenState();
@@ -55,20 +71,23 @@ class _LockScreenState extends State<LockScreen>
   }
 
   void _key(String digit) {
-    MemoriaFeedback.selection();
+    MemoriaFeedback.kind(FeedbackKind.nav);
     if (_pin.value.length >= 8) return;
     _pin.value = '${_pin.value}$digit';
+    // 4–8 hane tamamlandığında otomatik doğrula; ayrı Unlock dokunması
+    // gereksiz bir adımdı. Kullanıcı 4 hane girince hemen açılır.
+    if (_pin.value.length >= 4) _submit();
   }
 
   void _backspace() {
-    MemoriaFeedback.light();
+    MemoriaFeedback.kind(FeedbackKind.tap);
     if (_pin.value.isEmpty) return;
     _pin.value = _pin.value.substring(0, _pin.value.length - 1);
   }
 
   void _submit() {
     if (_pin.value.isEmpty) return;
-    MemoriaFeedback.medium();
+    MemoriaFeedback.kind(FeedbackKind.commit);
     context.read<LockBloc>().add(LockPinSubmitted(_pin.value));
     _pin.value = '';
   }
@@ -81,206 +100,211 @@ class _LockScreenState extends State<LockScreen>
     final AccessibleAccentFill accent = ThemeAccents.accessibleAccentFill(t.id);
     return Scaffold(
       backgroundColor: t.appBg,
-      body: SafeArea(
-        child: BlocConsumer<LockBloc, lock.LockState>(
-          listener: (BuildContext context, lock.LockState state) {
-            if (state.status == lock.LockStatus.unlocked) _pin.value = '';
-            if (state.error != null && state.error != _lastError) {
-              MemoriaFeedback.heavy();
-              _triggerShake();
-            }
-            _lastError = state.error;
-          },
-          builder: (BuildContext context, lock.LockState state) {
-            final Duration messageDuration = motionDuration(
-              context,
-              MemoriaGeometry.ghostTransition,
-            );
-            final Curve messageCurve = motionCurve(context, smoothOutCurve);
-            return Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(MemoriaGeometry.modalPadding),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    maxWidth: MemoriaGeometry.pinCardMaxWidth,
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      Icon(
-                        Icons.auto_stories_rounded,
-                        size: 18,
-                        color: t.secondaryText.withValues(alpha: .7),
-                      ),
-                      const SizedBox(height: 10),
-                      Icon(
-                        Icons.lock_outline_rounded,
-                        size: 52,
-                        color: t.highlight,
-                      ),
-                      const SizedBox(height: 14),
-                      Text(
-                        s.lockedTitle,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: extras.modalText,
-                          fontSize: 22,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -0.01,
+      body: PopScope(
+        canPop: false,
+        child: SafeArea(
+          child: BlocConsumer<LockBloc, lock.LockState>(
+            listener: (BuildContext context, lock.LockState state) {
+              if (state.status == lock.LockStatus.unlocked) _pin.value = '';
+              if (state.error != null && state.error != _lastError) {
+                MemoriaFeedback.kind(FeedbackKind.destructive);
+                _triggerShake();
+              }
+              _lastError = state.error;
+            },
+            builder: (BuildContext context, lock.LockState state) {
+              final Duration messageDuration = motionDuration(
+                context,
+                MemoriaGeometry.ghostTransition,
+              );
+              final Curve messageCurve = motionCurve(context, smoothOutCurve);
+              return Center(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(MemoriaGeometry.modalPadding),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(
+                      maxWidth: MemoriaGeometry.pinCardMaxWidth,
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Icon(
+                          Icons.auto_stories_rounded,
+                          size: 18,
+                          color: t.secondaryText.withValues(alpha: .7),
                         ),
-                      ),
-                      const SizedBox(height: 22),
-                      AnimatedBuilder(
-                        animation: _shakeController,
-                        builder: (BuildContext context, Widget? child) {
-                          final double tValue = _shakeController.value;
-                          final double offset = tValue == 0
-                              ? 0
-                              : math.sin(tValue * math.pi * 8) *
-                                    (1 - tValue) *
-                                    10;
-                          return Transform.translate(
-                            offset: Offset(offset, 0),
-                            child: child,
-                          );
-                        },
-                        child: ValueListenableBuilder<String>(
-                          valueListenable: _pin,
-                          builder: (_, String pin, _) => Semantics(
-                            label: s.lockedTitle,
-                            value: '${pin.length}',
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: <Widget>[
-                                // Girilen kadar nokta dolu; kalanlar boş halka.
-                                // `clamp(4, ...)` kullanmak 0 rakamdayken 4 dolu
-                                // nokta gösteriyordu — bu yüzden doluluk ayrık.
-                                for (
-                                  int i = 0;
-                                  i < (pin.length < 4 ? 4 : pin.length);
-                                  i++
-                                )
-                                  AnimatedContainer(
-                                    duration: messageDuration,
-                                    curve: messageCurve,
-                                    width: MemoriaGeometry.pinDot,
-                                    height: MemoriaGeometry.pinDot,
-                                    margin: const EdgeInsets.symmetric(
-                                      horizontal: 6,
+                        const SizedBox(height: 10),
+                        Icon(
+                          Icons.lock_outline_rounded,
+                          size: 52,
+                          color: t.highlight,
+                        ),
+                        const SizedBox(height: 14),
+                        Text(
+                          s.lockedTitle,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: extras.modalText,
+                            fontSize: 22,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.01,
+                          ),
+                        ),
+                        const SizedBox(height: 22),
+                        AnimatedBuilder(
+                          animation: _shakeController,
+                          builder: (BuildContext context, Widget? child) {
+                            final double tValue = _shakeController.value;
+                            final double offset = tValue == 0
+                                ? 0
+                                : math.sin(tValue * math.pi * 8) *
+                                      (1 - tValue) *
+                                      10;
+                            return Transform.translate(
+                              offset: Offset(offset, 0),
+                              child: child,
+                            );
+                          },
+                          child: ValueListenableBuilder<String>(
+                            valueListenable: _pin,
+                            builder: (_, String pin, _) => Semantics(
+                              label: s.lockedTitle,
+                              value: '${pin.length}',
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: <Widget>[
+                                  // Girilen kadar nokta dolu; kalanlar boş halka.
+                                  // `clamp(4, ...)` kullanmak 0 rakamdayken 4 dolu
+                                  // nokta gösteriyordu — bu yüzden doluluk ayrık.
+                                  for (
+                                    int i = 0;
+                                    i < (pin.length < 4 ? 4 : pin.length);
+                                    i++
+                                  )
+                                    AnimatedContainer(
+                                      duration: messageDuration,
+                                      curve: messageCurve,
+                                      width: MemoriaGeometry.pinDot,
+                                      height: MemoriaGeometry.pinDot,
+                                      margin: const EdgeInsets.symmetric(
+                                        horizontal: 6,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: i < pin.length
+                                            ? t.highlight
+                                            : Colors.transparent,
+                                        shape: BoxShape.circle,
+                                        border: i < pin.length
+                                            ? null
+                                            : Border.all(
+                                                color: t.navBorder,
+                                                width: MemoriaGeometry
+                                                    .pinDotBorder,
+                                              ),
+                                      ),
                                     ),
-                                    decoration: BoxDecoration(
-                                      color: i < pin.length
-                                          ? t.highlight
-                                          : Colors.transparent,
-                                      shape: BoxShape.circle,
-                                      border: i < pin.length
-                                          ? null
-                                          : Border.all(
-                                              color: t.navBorder,
-                                              width:
-                                                  MemoriaGeometry.pinDotBorder,
-                                            ),
-                                    ),
-                                  ),
-                              ],
+                                ],
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                      const SizedBox(height: 14),
-                      AnimatedSwitcher(
-                        duration: messageDuration,
-                        switchInCurve: messageCurve,
-                        switchOutCurve: messageCurve,
-                        child: state.error != null
-                            ? Padding(
-                                key: ValueKey<String>(
-                                  'lock_error_${state.error}',
-                                ),
-                                padding: const EdgeInsets.only(bottom: 4),
-                                child: Text(
-                                  state.error!,
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    color: t.danger,
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w500,
+                        const SizedBox(height: 14),
+                        AnimatedSwitcher(
+                          duration: messageDuration,
+                          switchInCurve: messageCurve,
+                          switchOutCurve: messageCurve,
+                          child: state.error != null
+                              ? Padding(
+                                  key: ValueKey<String>(
+                                    'lock_error_${state.error}',
                                   ),
-                                ),
-                              )
-                            : const SizedBox.shrink(
-                                key: ValueKey<String>('lock_error_empty'),
-                              ),
-                      ),
-                      AnimatedSwitcher(
-                        duration: messageDuration,
-                        switchInCurve: messageCurve,
-                        switchOutCurve: messageCurve,
-                        child: state.remainingLockout != null
-                            ? Padding(
-                                key: ValueKey<int>(
-                                  state.remainingLockout!.inSeconds,
-                                ),
-                                padding: const EdgeInsets.only(top: 4),
-                                child: Text(
-                                  s.retryIn(state.remainingLockout!.inSeconds),
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    color: extras.modalSubtext,
-                                    fontSize: 13,
+                                  padding: const EdgeInsets.only(bottom: 4),
+                                  child: Text(
+                                    state.error!,
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      color: t.danger,
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w500,
+                                    ),
                                   ),
+                                )
+                              : const SizedBox.shrink(
+                                  key: ValueKey<String>('lock_error_empty'),
                                 ),
-                              )
-                            : const SizedBox.shrink(
-                                key: ValueKey<String>('lock_lockout_empty'),
-                              ),
-                      ),
-                      const SizedBox(height: 22),
-                      _Keypad(
-                        tokens: t,
-                        strings: s,
-                        biometrics: state.biometricsAvailable,
-                        onDigit: _key,
-                        onBackspace: _backspace,
-                        onSubmit: _submit,
-                        onBiometric: () {
-                          MemoriaFeedback.light();
-                          context.read<LockBloc>().add(
-                            const LockBiometricRequested(),
-                          );
-                        },
-                      ),
-                      const SizedBox(height: 16),
-                      Semantics(
-                        button: true,
-                        label: s.unlock,
-                        child: SizedBox(
-                          width: double.infinity,
-                          height: MemoriaGeometry.minimumTouchTarget,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(
-                                MemoriaGeometry.modalRadiusCompact * .7,
-                              ),
-                              gradient: LinearGradient(
-                                colors: <Color>[accent.start, accent.end],
-                              ),
-                            ),
-                            child: Material(
-                              color: Colors.transparent,
-                              child: InkWell(
-                                key: const Key('lock_unlock'),
+                        ),
+                        AnimatedSwitcher(
+                          duration: messageDuration,
+                          switchInCurve: messageCurve,
+                          switchOutCurve: messageCurve,
+                          child: state.remainingLockout != null
+                              ? Padding(
+                                  key: ValueKey<int>(
+                                    state.remainingLockout!.inSeconds,
+                                  ),
+                                  padding: const EdgeInsets.only(top: 4),
+                                  child: Text(
+                                    s.retryIn(
+                                      state.remainingLockout!.inSeconds,
+                                    ),
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      color: extras.modalSubtext,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                )
+                              : const SizedBox.shrink(
+                                  key: ValueKey<String>('lock_lockout_empty'),
+                                ),
+                        ),
+                        const SizedBox(height: 22),
+                        _Keypad(
+                          tokens: t,
+                          strings: s,
+                          biometrics: state.biometricsAvailable,
+                          onDigit: _key,
+                          onBackspace: _backspace,
+                          onSubmit: _submit,
+                          onBiometric: () {
+                            MemoriaFeedback.kind(FeedbackKind.tap);
+                            context.read<LockBloc>().add(
+                              const LockBiometricRequested(),
+                            );
+                          },
+                        ),
+                        const SizedBox(height: 16),
+                        Semantics(
+                          button: true,
+                          label: s.unlock,
+                          child: SizedBox(
+                            width: double.infinity,
+                            height: MemoriaGeometry.minimumTouchTarget,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
                                 borderRadius: BorderRadius.circular(
                                   MemoriaGeometry.modalRadiusCompact * .7,
                                 ),
-                                onTap: _submit,
-                                child: Center(
-                                  child: Text(
-                                    s.unlock,
-                                    style: TextStyle(
-                                      color: accent.color,
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.w700,
+                                gradient: LinearGradient(
+                                  colors: <Color>[accent.start, accent.end],
+                                ),
+                              ),
+                              child: Material(
+                                color: Colors.transparent,
+                                child: InkWell(
+                                  key: const Key('lock_unlock'),
+                                  borderRadius: BorderRadius.circular(
+                                    MemoriaGeometry.modalRadiusCompact * .7,
+                                  ),
+                                  onTap: _submit,
+                                  child: Center(
+                                    child: Text(
+                                      s.unlock,
+                                      style: TextStyle(
+                                        color: accent.color,
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w700,
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -288,13 +312,96 @@ class _LockScreenState extends State<LockScreen>
                             ),
                           ),
                         ),
-                      ),
-                    ],
+                        const SizedBox(height: 8),
+                        TextButton(
+                          key: const Key('lock_forgot_pin'),
+                          onPressed: () {
+                            MemoriaFeedback.kind(FeedbackKind.tap);
+                            unawaited(
+                              showMemoriaDialog<void>(
+                                context:
+                                    widget
+                                        .navigatorKey
+                                        ?.currentState
+                                        ?.overlay
+                                        ?.context ??
+                                    context,
+                                tokens: t,
+                                semanticLabel: s.forgotPinDialogTitle,
+                                barrierDismissible: false,
+                                builder: (BuildContext ctx) => AlertDialog(
+                                  backgroundColor: t.modalBg,
+                                  title: Text(
+                                    s.forgotPinDialogTitle,
+                                    style: TextStyle(color: extras.modalText),
+                                  ),
+                                  content: Text(
+                                    s.forgotPinDialogDesc,
+                                    style: TextStyle(
+                                      color: extras.modalSubtext,
+                                    ),
+                                  ),
+                                  actions: <Widget>[
+                                    TextButton(
+                                      key: const Key('lock_forgot_cancel'),
+                                      onPressed: () => Navigator.of(ctx).pop(),
+                                      child: Text(
+                                        s.cancel,
+                                        style: TextStyle(
+                                          color: t.secondaryText,
+                                        ),
+                                      ),
+                                    ),
+                                    if (widget.onRestoreBackup != null)
+                                      TextButton(
+                                        key: const Key('lock_forgot_restore'),
+                                        onPressed: () {
+                                          final Future<bool> Function(
+                                            BuildContext context,
+                                          )
+                                          restore = widget.onRestoreBackup!;
+                                          Navigator.of(ctx).pop();
+                                          unawaited(restore(context));
+                                        },
+                                        child: Text(
+                                          s.restoreFromBackup,
+                                          style: TextStyle(color: t.highlight),
+                                        ),
+                                      ),
+                                    if (state.biometricsAvailable)
+                                      TextButton(
+                                        onPressed: () {
+                                          Navigator.of(ctx).pop();
+                                          context.read<LockBloc>().add(
+                                            const LockBiometricRequested(),
+                                          );
+                                        },
+                                        child: Text(
+                                          s.biometricReason,
+                                          style: TextStyle(color: t.highlight),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          },
+                          child: Text(
+                            s.forgotPin,
+                            style: TextStyle(
+                              color: t.secondaryText,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-            );
-          },
+              );
+            },
+          ),
         ),
       ),
     );
@@ -351,7 +458,7 @@ class _Keypad extends StatelessWidget {
       <Widget>[
         if (biometrics)
           _Key(
-            label: '☺',
+            label: 'biometric',
             icon: Icons.fingerprint_rounded,
             tokens: tokens,
             onTap: onBiometric,

@@ -3,8 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:memoria_flutter/core/constants/app_constants.dart';
 import 'package:memoria_flutter/core/constants/memoria_geometry.dart';
-import 'package:memoria_flutter/core/constants/theme_extras.dart';
 import 'package:memoria_flutter/core/constants/theme_tokens.dart';
 import 'package:memoria_flutter/core/crypto/key_manager.dart';
 import 'package:memoria_flutter/core/utils/date_utils.dart';
@@ -268,6 +268,69 @@ void main() {
       );
     },
   );
+
+  testWidgets('çok geniş pencerede takvim, kart ve anı paneli yan yana durur', (
+    WidgetTester tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1600, 900);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(buildFaz3App().app);
+    await tester.pumpAndSettle();
+
+    final Finder calendar = find.byKey(const Key('home_calendar_pane'));
+    final Finder stage = find.byKey(const Key('deck_card_stage'));
+    final Finder memory = find.byKey(const Key('home_memory_pane'));
+
+    expect(calendar, findsOneWidget);
+    expect(memory, findsOneWidget);
+    expect(
+      tester.getRect(calendar).right,
+      lessThanOrEqualTo(tester.getRect(stage).left),
+    );
+    expect(
+      tester.getRect(stage).right,
+      lessThanOrEqualTo(tester.getRect(memory).left),
+    );
+    expect(find.byKey(const Key('home_memory_random')), findsOneWidget);
+
+    // Daralınca sağ panel kalkar, takvim ve kart korunur.
+    tester.view.physicalSize = const Size(1024, 768);
+    await tester.pumpAndSettle();
+    expect(memory, findsNothing);
+    expect(calendar, findsOneWidget);
+  });
+
+  testWidgets('odak modu yan panelleri kapatır ve tercihi saklar', (
+    WidgetTester tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1600, 900);
+    addTearDown(tester.view.reset);
+    final bundle = buildFaz3App();
+
+    await tester.pumpWidget(bundle.app);
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('home_calendar_pane')), findsOneWidget);
+    expect(find.byKey(const Key('home_memory_pane')), findsOneWidget);
+    expect(find.byKey(const Key('desktop_focus_toggle')), findsOneWidget);
+    expect(find.byKey(const Key('desktop_chrome_settings')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('desktop_focus_toggle')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('home_calendar_pane')), findsNothing);
+    expect(find.byKey(const Key('home_memory_pane')), findsNothing);
+    expect(find.byKey(const Key('deck_card_stage')), findsOneWidget);
+    expect(await bundle.preferences.read(AppConstants.prefFocusMode), '1');
+
+    // Aynı tercihle yeniden açılışta odak modu korunur.
+    await tester.pumpWidget(bundle.app);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('home_calendar_pane')), findsNothing);
+    expect(find.byKey(const Key('home_memory_pane')), findsNothing);
+  });
 
   testWidgets('hayalet yıllar kart ile üst ve alt çubukları ortalar', (
     WidgetTester tester,
@@ -534,7 +597,7 @@ void main() {
     expect(bloc.state.selectedDateKey, target);
   });
 
-  testWidgets('altı tema ayarlar zemini ve karartmayı birlikte günceller', (
+  testWidgets('altı tema ayarlar zemini ve kart yüzeyini birlikte günceller', (
     WidgetTester tester,
   ) async {
     final Faz3AppBundle bundle = buildFaz3App();
@@ -543,8 +606,10 @@ void main() {
 
     await tester.tap(find.byKey(const Key('deck_settings')));
     await tester.pumpAndSettle();
-    final panel = find.byKey(const Key('memoria_dialog_panel'));
-    final backdrop = find.byKey(const Key('live_dialog_scrim'));
+    // Ayarlar artık dialog değil gerçek sayfa route'u; zemin ve kart yüzeyi
+    // aynı tema belirteçlerinden beslenir.
+    final Finder page = find.byKey(const Key('settings_page_scaffold'));
+    expect(page, findsOneWidget);
     final settingsList = find.byKey(const Key('settings_scroll'));
     final Element listElement = tester.element(settingsList);
 
@@ -554,12 +619,19 @@ void main() {
       await tester.pumpAndSettle();
 
       final ThemeTokens tokens = AppThemes.byId(id);
-      final BoxDecoration decoration =
-          tester.widget<Container>(panel).decoration! as BoxDecoration;
-      expect(decoration.color, tokens.modalBg, reason: id);
       expect(
-        tester.widget<ColoredBox>(backdrop).color,
-        tokens.extras.modalOverlay,
+        tester.widget<Scaffold>(page).backgroundColor,
+        tokens.appBg,
+        reason: id,
+      );
+      expect(
+        find.byWidgetPredicate(
+          (Widget widget) =>
+              widget is Container &&
+              widget.decoration is BoxDecoration &&
+              (widget.decoration! as BoxDecoration).color == tokens.entryBg,
+        ),
+        findsWidgets,
         reason: id,
       );
       expect(tester.element(settingsList), same(listElement));

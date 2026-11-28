@@ -12,7 +12,7 @@ extension _SettingsAppearance on _SettingsScreenState {
             copy.noteAppearance,
             style: TextStyle(
               color: t.secondaryText,
-              fontSize: 12.5,
+              fontSize: 13,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -64,11 +64,7 @@ extension _SettingsAppearance on _SettingsScreenState {
           const SizedBox(height: 8),
           Text(
             copy.appearanceHelp,
-            style: TextStyle(
-              color: t.secondaryText,
-              fontSize: 11.5,
-              height: 1.5,
-            ),
+            style: TextStyle(color: t.secondaryText, fontSize: 11, height: 1.5),
           ),
         ],
       ),
@@ -90,7 +86,7 @@ extension _SettingsAppearance on _SettingsScreenState {
           _s.theme,
           style: TextStyle(
             color: t.secondaryText,
-            fontSize: 12.5,
+            fontSize: 13,
             fontWeight: FontWeight.w600,
           ),
         ),
@@ -146,7 +142,7 @@ extension _SettingsAppearance on _SettingsScreenState {
           _s.languageLabel,
           style: TextStyle(
             color: t.secondaryText,
-            fontSize: 12.5,
+            fontSize: 13,
             fontWeight: FontWeight.w600,
           ),
         ),
@@ -179,12 +175,16 @@ extension _SettingsAppearance on _SettingsScreenState {
                   value: code,
                   child: Row(
                     children: <Widget>[
-                      Text(_SettingsScreenState._flag(code)),
+                      Icon(
+                        Icons.language_rounded,
+                        size: 18,
+                        color: t.secondaryText,
+                      ),
                       const SizedBox(width: 10),
                       Text(AppStrings.languageName(code)),
                       const Spacer(),
                       if (code == _language)
-                        Icon(Icons.check, size: 16, color: t.highlight),
+                        Icon(Icons.check, size: 16, color: t.foreground),
                     ],
                   ),
                 ),
@@ -199,7 +199,11 @@ extension _SettingsAppearance on _SettingsScreenState {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
-                  Text(_SettingsScreenState._flag(_language)),
+                  Icon(
+                    Icons.language_rounded,
+                    size: 18,
+                    color: t.secondaryText,
+                  ),
                   const SizedBox(width: 8),
                   Text(AppStrings.languageName(_language)),
                   const SizedBox(width: 8),
@@ -241,6 +245,23 @@ extension _SettingsAppearance on _SettingsScreenState {
           value: _hapticsEnabled,
           onChanged: (bool value) =>
               _setFeedbackPreference(AppConstants.prefHapticsEnabled, value),
+        ),
+        Divider(color: t.extras.cardHeaderBorder, height: 12),
+        SettingsActionRow(
+          key: const Key('settings_daily_reminder_time'),
+          tokens: t,
+          icon: Icons.schedule_outlined,
+          title: _s.reminderDailyTime,
+          trailing: _dailyReminderTime,
+          onTap: () => _pickReminderTime(daily: true),
+        ),
+        SettingsActionRow(
+          key: const Key('settings_past_reminder_time'),
+          tokens: t,
+          icon: Icons.history_rounded,
+          title: _s.reminderPastTime,
+          trailing: _pastReminderTime,
+          onTap: () => _pickReminderTime(daily: false),
         ),
       ],
     );

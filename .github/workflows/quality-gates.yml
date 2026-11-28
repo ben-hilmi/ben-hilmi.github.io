@@ -36,6 +36,15 @@ jobs:
         # visual migration is complete. Errors and warnings remain blocking.
         run: flutter analyze --no-fatal-infos
 
+      - name: Platform support matrix
+        # Windows is a scaffold only. This gate prevents a plugin registration
+        # from silently changing the documented support level.
+        run: dart run tools/check_platform_support.dart
+
+      - name: Contrast gate (6 themes)
+        # Tema yüzey çiftleri AA eşiği için ayrı, hızlı ve görünür bir kapı.
+        run: flutter test --no-pub --reporter expanded test/unit/theme_contrast_test.dart test/unit/theme_tokens_test.dart
+
       - name: Unit and widget tests with coverage
         run: flutter test --no-pub --coverage --concurrency=4 --reporter compact
 
@@ -88,3 +97,49 @@ jobs:
         run: |
           printf '\nallowDebugSigning=true\n' >> android/gradle.properties
           flutter build appbundle --release --no-pub --dart-define=MEMORIA_AD_TEST=false
+
+  windows-smoke:
+    # Windows best-effort: SQLite uses sqflite_common_ffi while ads/IAP/migration
+    # are no-op. This job only proves the desktop target still compiles.
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          channel: stable
+          cache: true
+
+      - name: Dependencies
+        run: flutter pub get --enforce-lockfile
+
+      - name: Analyze
+        run: flutter analyze --no-fatal-infos
+
+      - name: Windows compile smoke
+        run: flutter build windows --no-pub
+
+  ios-smoke:
+    # iOS can only be compiled on macOS. No signing here; this job proves
+    # pods resolve and the Dart/native target still builds.
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.1'
+          channel: stable
+          cache: true
+
+      - name: Dependencies
+        run: flutter pub get --enforce-lockfile
+
+      - name: Analyze
+        run: flutter analyze --no-fatal-infos
+
+      - name: iOS compile smoke (unsigned)
+        run: flutter build ios --no-codesign --no-pub

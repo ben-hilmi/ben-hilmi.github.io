@@ -53,7 +53,7 @@ void main() {
     expect(find.text(tr.reviewDesc), findsOneWidget);
     expect(find.text(tr.reviewAccept), findsOneWidget);
     expect(find.text(tr.reviewDecline), findsOneWidget);
-    expect(find.text('🕊️'), findsOneWidget);
+    expect(find.byIcon(Icons.auto_awesome_rounded), findsOneWidget);
   });
 
   testWidgets('kabul durumu işaretler ve Play Store adresini açar', (

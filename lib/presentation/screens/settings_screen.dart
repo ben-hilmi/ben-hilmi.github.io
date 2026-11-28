@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../core/constants/app_constants.dart';
+import '../../core/constants/design_tokens.dart';
 import '../../core/constants/memoria_geometry.dart';
 import '../../core/constants/theme_extras.dart';
 import '../../core/constants/theme_tokens.dart';
@@ -21,6 +22,7 @@ import '../../domain/repositories/ad_repository.dart';
 import '../../domain/repositories/journal_repository.dart';
 import '../../domain/repositories/security_repository.dart';
 import '../../domain/services/backup_file_service.dart';
+import '../../domain/services/journal_reminders.dart';
 import '../blocs/lock/lock_bloc.dart';
 import '../blocs/lock/lock_event.dart';
 import '../blocs/lock/lock_mode.dart';
@@ -52,6 +54,7 @@ class SettingsScreen extends StatefulWidget {
     this.onOpenGuide,
     this.onLanguageChanged,
     this.onCadenceAction,
+    this.onReminderTimesChanged,
   });
 
   final String currentLanguage;
@@ -61,6 +64,10 @@ class SettingsScreen extends StatefulWidget {
   /// Yedekleme/geri yükleme tamamlandığında ana ekranın reklam kadansını
   /// tetikler. Doğrudan reklam gösterimi yerine bu callback kullanılır.
   final VoidCallback? onCadenceAction;
+
+  /// A6 — hatırlatıcı saatleri değişince ana ekranın native planı yeniden
+  /// kurması için bildirim. `JournalReminders` programı burada güncellenir.
+  final VoidCallback? onReminderTimesChanged;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -75,6 +82,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool _hapticsEnabled = true;
   bool _feedbackBusy = false;
   bool _lockBusy = false;
+  String _dailyReminderTime = AppConstants.defaultDailyReminderTime;
+  String _pastReminderTime = AppConstants.defaultPastReminderTime;
   final ScrollController _scrollController = ScrollController();
   Future<SecuritySummary> _securitySummary = Future<SecuritySummary>.value(
     SecuritySummary.empty,
@@ -88,6 +97,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _language = widget.currentLanguage;
     _securitySummary = _readSecuritySummary();
     unawaited(_loadFeedbackPreferences());
+    unawaited(_loadReminderTimes());
   }
 
   @override
@@ -158,7 +168,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (key == AppConstants.prefHapticsEnabled) {
       MemoriaFeedback.enabled = value;
     }
-    MemoriaFeedback.selection();
+    MemoriaFeedback.kind(FeedbackKind.nav);
     setState(() {
       if (key == AppConstants.prefSoundEnabled) {
         _soundEnabled = value;
@@ -166,6 +176,70 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _hapticsEnabled = value;
       }
     });
+  }
+
+  Future<void> _loadReminderTimes() async {
+    final PreferencesStore prefs = context.read<PreferencesStore>();
+    // Bozuk/eksik kayıtlar ekranda da varsayılan olarak görünür; native plan
+    // aynı normalizasyonu kullanır.
+    final ReminderSchedule schedule = ReminderSchedule.fromRaw(
+      daily: await prefs.read(AppConstants.prefDailyReminderTime),
+      past: await prefs.read(AppConstants.prefPastReminderTime),
+    );
+    if (!mounted) return;
+    setState(() {
+      _dailyReminderTime = ReminderSchedule.format(
+        schedule.dailyHour,
+        schedule.dailyMinute,
+      );
+      _pastReminderTime = ReminderSchedule.format(
+        schedule.pastHour,
+        schedule.pastMinute,
+      );
+    });
+    JournalReminders.instance.setSchedule(schedule);
+  }
+
+  Future<void> _pickReminderTime({required bool daily}) async {
+    final String current = daily ? _dailyReminderTime : _pastReminderTime;
+    final List<String> parts = current.split(':');
+    final TimeOfDay? picked = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay(
+        hour: int.tryParse(parts.first) ?? (daily ? 18 : 11),
+        minute: int.tryParse(parts.last) ?? 0,
+      ),
+      helpText: _s.reminderTimeDialogTitle,
+    );
+    if (picked == null || !mounted) return;
+    final String value = ReminderSchedule.format(picked.hour, picked.minute);
+    try {
+      await context.read<PreferencesStore>().write(
+        daily
+            ? AppConstants.prefDailyReminderTime
+            : AppConstants.prefPastReminderTime,
+        value,
+      );
+    } on Object {
+      if (mounted) _showMessage(_s.saveError);
+      return;
+    }
+    if (!mounted) return;
+    setState(() {
+      if (daily) {
+        _dailyReminderTime = value;
+      } else {
+        _pastReminderTime = value;
+      }
+    });
+    JournalReminders.instance.setSchedule(
+      ReminderSchedule.fromRaw(
+        daily: _dailyReminderTime,
+        past: _pastReminderTime,
+      ),
+    );
+    MemoriaFeedback.kind(FeedbackKind.commit);
+    widget.onReminderTimesChanged?.call();
   }
 
   void _showMessage(String message) {
@@ -178,7 +252,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   void _close() {
-    MemoriaFeedback.light();
+    MemoriaFeedback.kind(FeedbackKind.tap);
     Navigator.of(context).pop();
   }
 
@@ -328,19 +402,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  static String _flag(String code) =>
-      const <String, String>{
-        'tr': '🇹🇷',
-        'en': '🇬🇧',
-        'de': '🇩🇪',
-        'pt': '🇵🇹',
-        'ja': '🇯🇵',
-        'ko': '🇰🇷',
-        'zh': '🇨🇳',
-      }[code] ??
-      '';
   void _selectTheme(String id, ThemeState state) {
-    MemoriaFeedback.selection();
+    MemoriaFeedback.kind(FeedbackKind.nav);
     if (state.isUnlocked(id)) {
       setState(() => _previewId = null);
       PresentationPreferences.themePreview.value = null;
@@ -395,12 +458,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
       children: <Widget>[
         Material(
           color: t.accentSoft,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(MemoriaRadius.chip),
           child: InkWell(
             key: const Key('settings_open_guide'),
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(MemoriaRadius.chip),
             onTap: () {
-              MemoriaFeedback.medium();
+              MemoriaFeedback.kind(FeedbackKind.commit);
               Navigator.of(context).pop();
               widget.onOpenGuide?.call();
             },
@@ -445,7 +508,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           _s.guideSubtitle,
                           style: TextStyle(
                             color: t.secondaryText,
-                            fontSize: 11.5,
+                            fontSize: 11,
                             height: 1.35,
                           ),
                         ),
@@ -470,7 +533,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               '${AppConstants.appName} ${AppConstants.appVersion}',
               style: TextStyle(
                 color: t.secondaryText,
-                fontSize: 11.5,
+                fontSize: 11,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -481,34 +544,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
               child: Text(
                 _s.offlineStorageNotice,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: t.secondaryText, fontSize: 11.5),
+                style: TextStyle(color: t.secondaryText, fontSize: 11),
               ),
             ),
           ],
         ),
         Divider(color: t.extras.cardHeaderBorder, height: 12),
-        Column(
-          children: <Widget>[
-            Text(
-              'POWERED by HİLMİ',
-              style: TextStyle(
-                color: t.foreground,
-                fontSize: 10,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 1.2,
-              ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              '2026',
-              style: TextStyle(
-                color: t.secondaryText,
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                letterSpacing: 0.5,
-              ),
-            ),
-          ],
+        Center(
+          child: Text(
+            '${AppConstants.appName} ${AppConstants.appVersion}',
+            style: TextStyle(color: t.secondaryText, fontSize: 11),
+          ),
         ),
       ],
     );

@@ -4,21 +4,29 @@
 
 | Kontrol | Sonuç |
 |---|---|
-| Araç zinciri | Flutter 3.50.1, Dart 3.14.0, AGP 9.3.1, Gradle 9.5.0, Kotlin 2.4.20, compileSdk/targetSdk 36, minSdk 24, NDK = Flutter varsayılanı. JDK sürümü yerel kabukta `java` bulunmadığından teyit edilemedi |
+| Araç zinciri | Flutter 3.50.1, Dart 3.14.0, AGP 9.3.2, Gradle 9.5.0, Kotlin 2.4.20, compileSdk/targetSdk 36, minSdk 24, NDK = Flutter varsayılanı. `flutter doctor -v` Android SDK 36.1 + Temurin JDK 17 (`flutter config --jdk-dir` üzerinden) doğruladı |
 | Bağımlılıklar | `flutter pub get --enforce-lockfile` ile kilit dosyasından çözüldü. Google Play Billing 8.0.0 (bilinçli pin). `path_provider` doğrudan bağımlılıktan çıkarıldı; `file_picker` 13.4.1 |
 | Statik analiz | `flutter analyze` → No issues found (0 hata, 0 uyarı, 0 bilgi) |
-| Otomatik test | 334 test geçti. Birim, widget, golden ve büyük defter senaryoları dahil |
-| Debug APK | Derlendi. Paket kimliği ile APK 16 KB ZIP hizalaması doğrulandı |
+| Otomatik test | 535 test geçti. Birim, widget, golden (8 test), kontrast ve büyük defter senaryoları dahil |
+| Kapsam | `flutter test --no-pub --coverage` → %81,69 (10885/13324 satır); kapı eşiği %79 (bkz. `docs/quality-gates.md`) |
+| Platform destek kapısı | `dart run tools/check_platform_support.dart` geçti; Windows best-effort (SQLite FFI, reklam/IAP/migrasyon pasif), Android splash/locale/rationale/iki kanal belirteçleri de statik olarak denetleniyor, CI `windows-latest` compile smoke eklendi |
+| Windows bağımlılıklarının Android etkisi | `hooks.user_defines.sqlite3.source` ile SQLite yalnızca Windows'a paketlenir; Android debug APK'da `libsqlite3.so` yok, Android derlemesi başarılı |
+| Debug APK | `flutter build apk --debug --no-pub` yeniden derlendi ve geçti; bu derleme `MemoriaServices.kt` içindeki geçersiz `LocaleListCompat.forLanguageTag` çağrısını ortaya çıkardı, `LocaleListCompat.create(Locale.forLanguageTag(...))` ile düzeltildi ve statik kapıya eklendi |
 | Yerel release AAB | Derlendi. Android Debug sertifikası, AAB manifesti ve 9 yerel ELF dosyasının 16 KB LOAD hizalaması doğrulandı |
 | Android paket kimliği | com.memoriacards.app, versionCode 121, versionName 12.1.0, minSdk 24, targetSdk 36 |
 | Android Studio Run | Emülatör ADB'de çevrimdışı kaldı. Uygulamanın Android cihazdaki açılışı doğrulanamadı |
 
-> **Doğrulama kapsamı notu:** APK/AAB derleme satırları önceki oturumun sonucudur. Bu oturumda yalnızca `flutter analyze`, `flutter test`, `dart format --set-exit-if-changed` ve `flutter pub get` çalıştırıldı; ikili dosya üretilmedi. JDK sürümü teyit edilmedi.
+> **Doğrulama kapsamı notu:** Bu oturumda Android debug APK yerel olarak derlenip native Kotlin/Dart kodu doğrulandı (JDK 17, SDK 36.1); Android cihaz/emülatör bağlı olmadığı için splash/izin/hatırlatıcı saati akışları cihazda çalıştırılamadı. `flutter analyze`, `flutter test --coverage`, kapsam kapısı, platform destek kapısı, kontrast kapısı, golden suite ve `dart format` çalıştırıldı. iOS signing/bundle ve App Store Connect ile API 31+ görsel/izin akışları macOS/Xcode veya gerçek cihaz gerektirir; yalnızca statik kapı ve unsigned iOS compile smoke (CI) ile korunur.
 
 ## 2. İmza anahtarı — ZORUNLU ⚠️
 
 Yerel APK ve AAB **debug sertifikasıyla** imzalı (`CN=Android Debug`). Play Store'a
 yüklenemez ve v120 güncellemesi olarak kabul edilmez.
+
+> **Bu depoda `android/key.properties` mevcut olsa da `keyAlias=CHANGE_ME` ve
+> `storeFile` tanımsızdır.** Yani gerçek upload key henüz yapılandırılmamıştır;
+> AAB üretim imzası **_blocked_** durumundadır. Aşağıdaki adımlar tamamlanmadan
+> yayın söz konusu değildir.
 
 1. `android/key.properties.example` dosyasını `android/key.properties` olarak kopyala.
 2. **v120 ile aynı upload key**'i kullan (yeni anahtar üretirsen Play Console
@@ -67,6 +75,15 @@ ve PIN ekranlarında reklam gösterilmez.
 `ios/Podfile` depoda mevcuttur; iOS derlemesinden önce macOS üzerinde
 `cd ios && pod install` çalıştırılmalıdır. Windows'ta CocoaPods çalışmaz.
 
+- [ ] Dağıtım hedefi Podfile ve Xcode'da 13.0 (CI bekçisi bunu denetler)
+- [ ] `Info.plist`: AdMob App ID, Face ID, ATT ve galeri izinleri mevcut (CI bekçisi)
+- [ ] Bundle ID `com.memoriacards.memoriaFlutter` App Store Connect ile aynı
+- [ ] Apple Developer Team + provisioning profile Xcode'da seçili
+- [ ] `flutter build ios --release` macOS'ta başarılı; TestFlight yüklendi
+- [ ] StoreKit ürün ID'leri (`theme_adacayi`, `theme_sakura`) App Store Connect'te tanımlı
+- [ ] AdMob iOS App ID / reklam birimleri üretim değerleriyle doğrulandı
+- [ ] iOS'ta legacy migrasyon kapalı; yedek içe aktarma yolu TestFlight'ta denendi
+
 ## 4. Legacy migrasyon — KOD TAMAMLANDI, CİHAZ DOĞRULAMASI BEKLİYOR ⚠️
 
 Uygulama ilk açılışta eski Capacitor HTTPS ve HTTP localhost depolarını okur. Şifreli SQLite hazırlık alanı yarım aktarımı sürdürür. Android Keystore anahtarı ve şifreli eski kayıtlar mevcut biçimleriyle desteklenir. PIN, tercihler ve satın alma önbelleği geçişe dahildir. Hatalı kayıtlar aktarım tamamlandı işaretini engeller. Kaynak depolar korunur.
@@ -76,6 +93,12 @@ Uygulama ilk açılışta eski Capacitor HTTPS ve HTTP localhost depolarını ok
 - [ ] web provider günleri browser_key ile çözüldü
 - [ ] internal testing: tüm notlar + PIN doğru görünüyor
 - [ ] migrasyon başarısızsa bayrak yazılmıyor, JSON import öneriliyor
+- [ ] başarısız ekranda ham tanılama kodu görünmüyor; "Detayları kopyala" çalışıyor
+- [ ] "Uygulamaya geç ve yedeği içe aktar" ile deftere giriliyor; sonraki açılışta migrasyon yeniden deneniyor
+- [ ] PIN hash'i SharedPreferences'da değil Android Keystore / iOS Keychain'de; eski düz kopya siliniyor
+- [ ] HTTPS/HTTP PIN çakışması aktarımı durdurmuyor; kullanıcı seçimi soruluyor ve seçilen PIN güvenli depoda kalıcı oluyor
+- [ ] Aktarımda 2 kaynak ilerlemesi ve geçen süre görünüyor; İptal/geri onayı kaynak veriyi koruyor
+- [ ] İlk migrasyon ekranı cihaz/kayıtlı dilde açılıyor; kayıtlı tercih sistem dilini override ediyor
 
 ## 5. Internal testing → Üretim
 
@@ -86,8 +109,18 @@ Uygulama ilk açılışta eski Capacitor HTTPS ve HTTP localhost depolarını ok
       entitlement kaynağı tamamlandı (bkz. §5.1)
 - [ ] Rewarded reklam → 7 gün premium erişim cihazda doğrulandı
 - [ ] `theme_adacayi` / `theme_sakura` satın alma + geri yükleme doğrulandı
+- [ ] PIN kaldırma, PIN değiştirme ve kilidi kapatma akışları mevcut PIN doğrulaması istiyor
+- [ ] Windows'ta geniş pencerede (≥1440 px) takvim + kart + anı paneli yan yana; dar pencerede tek panel
+- [ ] Üst çubuk düğmeleri mevcut ayarlar/takvim/arama/özet akışlarını açıyor; Focus Mode yan panelleri kapatıp tercihi koruyor
+- [ ] Şifreli yedek açma sırasında ana isolate bloklanmıyor (PBKDF2 arka planda)
 - [ ] Safe Mode sonrası not / PIN / satın alma / ödül birebir korundu
 - [ ] 7 dilde çöküş ekranı ve temel akışlar kontrol edildi
+- [ ] Android 31+ splash geçişi ve koyu startup zemininde beyaz flaş olmadığı cihazda doğrulandı
+- [ ] Launcher ikonu kare/yuvarlak maskelerde doğru kırpılıyor; foreground'daki opak kare görünmüyor (A7)
+- [ ] Bildirim izni gerekçesi, "İzin ver" ve kalıcı ret durumunda "Ayarlarda aç" connector'ı cihazda doğrulandı
+- [ ] Uygulama içi dil değişimi launcher adını ve bildirim kanal metinlerini de güncelledi
+- [ ] Günlük hatırlatıcı ve "Bu gün" bildirimleri ayrı kanallarda görünüyor
+- [ ] Ayarlardan seçilen günlük/geçmiş saatlerinde alarm kuruluyor; uygulama yeniden açıldığında ve cihaz yeniden başlatıldığında aynı saatte geliyor
 - [ ] Fiziksel cihazda DevTools Timeline ile ≥60 FPS, jank <%1 ölçüldü
 - [ ] v120 → Flutter güncellemesi (aynı paket adı + aynı imza) başarılı
 

@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/constants/design_tokens.dart';
 import '../../core/constants/entry_accents.dart';
 import '../../core/constants/memoria_geometry.dart';
 import '../../core/constants/theme_tokens.dart';
@@ -166,17 +167,9 @@ class DayCard extends StatelessWidget {
         ? const Color(0xFF795462)
         : tokens.cardElevation(focused);
     return <BoxShadow>[
-      BoxShadow(
-        color: shade.withAlpha(focused ? 0x2B : 0x17),
-        blurRadius: focused
-            ? MemoriaGeometry.shadowBlurLg
-            : MemoriaGeometry.shadowBlurMd,
-        offset: Offset(
-          0,
-          focused
-              ? MemoriaGeometry.shadowOffsetLg
-              : MemoriaGeometry.shadowOffsetMd,
-        ),
+      MemoriaElevation.raised(
+        shade.withAlpha(focused ? 0x2B : 0x17),
+        focused: focused,
       ),
     ];
   }

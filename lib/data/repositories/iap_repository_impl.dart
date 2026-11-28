@@ -85,6 +85,7 @@ class StoreIapRepository implements IapRepository {
   final PreferencesStore? preferences;
   final SecureKeyValueStore secure;
   final Set<String> _purchased = <String>{};
+  final Map<String, String> _prices = <String, String>{};
   final StreamController<Set<String>> _controller =
       StreamController<Set<String>>.broadcast();
   final StreamController<String> _errors = StreamController<String>.broadcast();
@@ -102,6 +103,10 @@ class StoreIapRepository implements IapRepository {
 
   @override
   Stream<Set<String>> get purchased => _controller.stream;
+
+  @override
+  Map<String, String> get productPrices =>
+      Map<String, String>.unmodifiable(_prices);
 
   /// Kalıcılık/doğrulama hataları için gözlemlenebilir kanal.
   @override
@@ -148,9 +153,15 @@ class StoreIapRepository implements IapRepository {
       },
     );
     try {
-      await _store
+      final ProductDetailsResponse response = await _store
           .queryProductDetails(AdConstants.premiumSkus)
           .timeout(const Duration(seconds: 10));
+      for (final ProductDetails detail in response.productDetails) {
+        if (detail.price.isNotEmpty) _prices[detail.id] = detail.price;
+      }
+      // Fiyatlar UI'da StreamBuilder ile gösterilir; aboneliği yenilemek için
+      // mevcut satın alma setini bir kez daha yayınla.
+      if (_prices.isNotEmpty && !_disposed) _controller.add(purchasedSkus);
     } on TimeoutException catch (error, stack) {
       // Store bağlantısı yoksa satın alma pasif kalır; veri etkilenmez.
       _report(iapStoreUnavailable);
@@ -363,10 +374,10 @@ class StoreIapRepository implements IapRepository {
           .queryProductDetails(<String>{sku})
           .timeout(const Duration(seconds: 10));
       if (response.productDetails.isEmpty) return false;
+      final ProductDetails detail = response.productDetails.first;
+      if (detail.price.isNotEmpty) _prices[detail.id] = detail.price;
       return await _store.buyNonConsumable(
-        purchaseParam: PurchaseParam(
-          productDetails: response.productDetails.first,
-        ),
+        purchaseParam: PurchaseParam(productDetails: detail),
       );
     } on TimeoutException catch (error, stack) {
       _report(iapStoreUnavailable);
@@ -411,12 +422,21 @@ class StoreIapRepository implements IapRepository {
 
 /// Testler ve mağaza bağlantısı olmayan akışlar için IAP repository'si.
 class FakeIapRepository implements IapRepository {
+  /// Testlerde kullanılan kararlı fiyatlar; mağaza yoksa [prices] boş verilir.
+  static const Map<String, String> defaultPrices = <String, String>{
+    AdConstants.sageSku: '₺149',
+    AdConstants.blossomSku: '₺149',
+  };
+
   FakeIapRepository({
     Set<String> purchased = const <String>{},
     this.storeUnavailable = false,
-  }) : _purchased = <String>{...purchased};
+    Map<String, String> prices = defaultPrices,
+  }) : _purchased = <String>{...purchased},
+       _prices = <String, String>{...prices};
 
   final Set<String> _purchased;
+  final Map<String, String> _prices;
   final StreamController<Set<String>> _controller =
       StreamController<Set<String>>.broadcast();
   final StreamController<String> _errors = StreamController<String>.broadcast();
@@ -432,6 +452,10 @@ class FakeIapRepository implements IapRepository {
 
   @override
   Stream<Set<String>> get purchased => _controller.stream;
+
+  @override
+  Map<String, String> get productPrices =>
+      Map<String, String>.unmodifiable(_prices);
 
   @override
   Stream<String> get errors => _errors.stream;

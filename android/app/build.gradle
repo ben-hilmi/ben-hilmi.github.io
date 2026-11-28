@@ -100,6 +100,13 @@ kotlin {
     }
 }
 
+dependencies {
+    // API 31+ splash ve per-app locale API'leri. Sürümler sabitlenir;
+    // transitive Flutter sürümleri sessizce değişmesin.
+    implementation "androidx.core:core-splashscreen:1.0.1"
+    implementation "androidx.appcompat:appcompat:1.7.1"
+}
+
 flutter {
     source = "../.."
 }

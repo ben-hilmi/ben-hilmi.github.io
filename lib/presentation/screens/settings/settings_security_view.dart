@@ -18,64 +18,70 @@ extension _SettingsSecurity on _SettingsScreenState {
           onSelect: (LockMode mode) => _selectLockMode(t, mode),
         ),
         Divider(color: t.extras.cardHeaderBorder, height: 12),
-        if (_moreOptions)
-          FutureBuilder<SecuritySummary>(
-            future: _securitySummary,
-            builder:
-                (
-                  BuildContext context,
-                  AsyncSnapshot<SecuritySummary> snapshot,
-                ) {
-                  if (snapshot.connectionState == ConnectionState.waiting) {
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      child: Center(
-                        child: SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: t.highlight,
-                          ),
+        // PIN kaldırma/değiştirme ve kilit süresi güvenlik kontrolleridir;
+        // "daha fazla seçenek"in arkasında gizlenmemelidir.
+        FutureBuilder<SecuritySummary>(
+          future: _securitySummary,
+          builder:
+              (BuildContext context, AsyncSnapshot<SecuritySummary> snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Center(
+                      child: SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: t.highlight,
                         ),
                       ),
-                    );
-                  }
-                  if (snapshot.hasError) {
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 6),
-                      child: Text(
-                        _s.errorGeneric,
-                        style: TextStyle(color: t.danger, fontSize: 12),
-                      ),
-                    );
-                  }
-                  final SecuritySummary summary =
-                      snapshot.data ?? SecuritySummary.empty;
-                  return Column(
-                    children: <Widget>[
-                      if (summary.hasPin)
-                        SettingsActionRow(
-                          key: const Key('security_pin_toggle'),
-                          tokens: t,
-                          icon: Icons.lock_outline,
-                          title: _s.pinOn,
-                          trailing: _s.pinActiveStatus,
-                          onTap: () => _confirmRemovePin(t),
-                        ),
+                    ),
+                  );
+                }
+                if (snapshot.hasError) {
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Text(
+                      _s.errorGeneric,
+                      style: TextStyle(color: t.danger, fontSize: 12),
+                    ),
+                  );
+                }
+                final SecuritySummary summary =
+                    snapshot.data ?? SecuritySummary.empty;
+                return Column(
+                  children: <Widget>[
+                    if (summary.hasPin) ...<Widget>[
                       SettingsActionRow(
-                        key: const Key('security_timeout'),
+                        key: const Key('security_pin_toggle'),
                         tokens: t,
-                        icon: Icons.timer_outlined,
-                        title: _s.backgroundLock,
-                        trailing: _timeoutLabel(summary.timeout),
-                        onTap: () =>
-                            _showTimeoutDialog(t, security, summary.timeout),
+                        icon: Icons.lock_outline,
+                        title: _s.pinOn,
+                        trailing: _s.pinActiveStatus,
+                        onTap: () => _confirmRemovePin(t),
+                      ),
+                      SettingsActionRow(
+                        key: const Key('security_change_pin'),
+                        tokens: t,
+                        icon: Icons.key_outlined,
+                        title: _s.changePin,
+                        onTap: () => _changePin(t),
                       ),
                     ],
-                  );
-                },
-          ),
+                    SettingsActionRow(
+                      key: const Key('security_timeout'),
+                      tokens: t,
+                      icon: Icons.timer_outlined,
+                      title: _s.backgroundLock,
+                      trailing: _timeoutLabel(summary.timeout),
+                      onTap: () =>
+                          _showTimeoutDialog(t, security, summary.timeout),
+                    ),
+                  ],
+                );
+              },
+        ),
         Divider(color: t.extras.cardHeaderBorder, height: 12),
         BackupActionsSection(
           tokens: t,
@@ -136,8 +142,13 @@ extension _SettingsSecurity on _SettingsScreenState {
           return;
         }
       }
+      // Kilit tamamen kapatılırken PIN doğrulaması istenir; aksi hâlde
+      // cihaza erişen biri tek dokunuşla tüm korumayı devre dışı bırakabilir.
+      if (mode == LockMode.off && hasPin) {
+        if (!await _verifyCurrentPin(t) || !mounted) return;
+      }
       if (mode == LockMode.pin && !hasPin) {
-        final String? pin = await _showPinDialog(t);
+        final String? pin = await _showPinDialog(t, _s.createPin);
         if (pin == null || !mounted) return;
         final Completer<bool> created = Completer<bool>();
         context.read<LockBloc>().add(LockPinCreated(pin, completion: created));
@@ -179,20 +190,51 @@ extension _SettingsSecurity on _SettingsScreenState {
     _showMessage(_s.safeModeBody);
   }
 
-  Future<String?> _showPinDialog(ThemeTokens t) => showMemoriaDialog<String>(
-    context: context,
-    tokens: t,
-    semanticLabel: _s.createPin,
-    builder: (BuildContext context) => SettingsPinPromptDialog(
-      tokens: t,
-      title: _s.createPin,
-      hint: _s.digitsHint,
-      cancelLabel: _s.cancel,
-      saveLabel: _s.save,
-    ),
-  );
+  Future<String?> _showPinDialog(ThemeTokens t, String title) =>
+      showMemoriaDialog<String>(
+        context: context,
+        tokens: t,
+        semanticLabel: title,
+        builder: (BuildContext context) => SettingsPinPromptDialog(
+          tokens: t,
+          title: title,
+          hint: _s.digitsHint,
+          cancelLabel: _s.cancel,
+          saveLabel: _s.save,
+        ),
+      );
+
+  /// PIN'i kaldırma/değiştirme/kilidi kapatma öncesi yeniden kimlik doğrulama.
+  /// Yanlış PIN standart kilitleme sayacını işletir (5 denemede 30 sn kilit).
+  Future<bool> _verifyCurrentPin(ThemeTokens t) async {
+    final String? pin = await _showPinDialog(t, _s.pinOn);
+    if (pin == null || !mounted) return false;
+    final bool ok = await context.read<SecurityRepository>().verifyPin(pin);
+    if (!mounted) return false;
+    if (!ok) _showMessage(_s.wrongPin);
+    return ok;
+  }
+
+  Future<void> _changePin(ThemeTokens t) async {
+    if (_lockBusy) return;
+    if (!await _verifyCurrentPin(t)) return;
+    final String? newPin = await _showPinDialog(t, _s.changePin);
+    if (newPin == null || !mounted) return;
+    _lockBusy = true;
+    try {
+      final Completer<bool> created = Completer<bool>();
+      context.read<LockBloc>().add(LockPinCreated(newPin, completion: created));
+      final bool success = await created.future;
+      if (!success || !mounted) return;
+      _refreshSecuritySummary();
+      _showMessage(_s.pinSet);
+    } finally {
+      _lockBusy = false;
+    }
+  }
 
   Future<void> _confirmRemovePin(ThemeTokens t) async {
+    if (_lockBusy) return;
     final bool? ok = await showMemoriaDialog<bool>(
       context: context,
       tokens: t,
@@ -204,16 +246,19 @@ extension _SettingsSecurity on _SettingsScreenState {
         cancelLabel: _s.cancel,
       ),
     );
-    if (ok == true && mounted) {
-      if (_lockBusy) return;
-      _lockBusy = true;
+    if (ok != true || !mounted) return;
+    if (!await _verifyCurrentPin(t) || !mounted) return;
+    if (_lockBusy) return;
+    _lockBusy = true;
+    try {
       final Completer<bool> cleared = Completer<bool>();
       context.read<LockBloc>().add(LockPinCleared(completion: cleared));
       final bool success = await cleared.future;
-      _lockBusy = false;
       if (!success || !mounted) return;
       _refreshSecuritySummary();
       _showMessage(_s.pinOff);
+    } finally {
+      _lockBusy = false;
     }
   }
 

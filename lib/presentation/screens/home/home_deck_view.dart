@@ -18,6 +18,9 @@ class _DeckViewportClip extends CustomClipper<Rect> {
 
 const double _twoPaneMinWidth = HomeDeckLayout.twoPaneMinWidth;
 const double _wideDeckMaxWidth = HomeDeckLayout.wideDeckMaxWidth;
+const double _memoryPaneWidth = HomeDeckLayout.memoryPaneWidth;
+const double _desktopChromeMinWidth = HomeDeckLayout.desktopChromeMinWidth;
+const double _threePaneMaxWidth = HomeDeckLayout.threePaneMaxWidth;
 
 double _deckCardWidth(double availableWidth, bool twoPane) =>
     HomeDeckLayout.cardWidth(availableWidth, twoPane);
@@ -46,6 +49,18 @@ extension _HomeDeckView on _HomeDeckState {
             final ThemeTokens t =
                 PresentationPreferences.themePreview.value ?? theme.tokens;
             final AppStrings s = AppStrings(_language);
+            // Veri yüklenirken boş defter mesajı gösterilmez; kullanıcı
+            // "notlarım kayboldu" sanmasın. Mevcut 7 dil metni kullanılır.
+            if (journal.status == JournalStatus.loading) {
+              return Scaffold(
+                backgroundColor: t.appBg,
+                body: Semantics(
+                  liveRegion: true,
+                  label: s.searchLoading,
+                  child: Center(child: _loadingCard(t, s)),
+                ),
+              );
+            }
             final bool blossom = t.id == 'blossom';
             final DateTime currentDate = JournalDateUtils.parse(
               _currentPageKey,
@@ -60,8 +75,12 @@ extension _HomeDeckView on _HomeDeckState {
             );
 
             final double topYearBandHeight = GhostYear.bandHeight(context);
-            final bool twoPane =
-                MediaQuery.sizeOf(context).width >= _twoPaneMinWidth;
+            final double screenWidth = MediaQuery.sizeOf(context).width;
+            final bool twoPane = screenWidth >= _twoPaneMinWidth;
+            final bool threePane = HomeDeckLayout.shouldShowMemoryPane(
+              screenWidth,
+            );
+            final bool showChrome = screenWidth >= _desktopChromeMinWidth;
 
             final Widget deck = Stack(
               children: <Widget>[
@@ -112,11 +131,14 @@ extension _HomeDeckView on _HomeDeckState {
                   ),
                 Column(
                   children: <Widget>[
-                    const SafeArea(
-                      key: Key('deck_top_safe_area'),
-                      bottom: false,
-                      child: SizedBox.shrink(),
-                    ),
+                    // Masaüstü üst çubuğu kendi SafeArea'sını sağlar; mobilde
+                    // mevcut davranış birebir korunur (golden'lar etkilenmez).
+                    if (!showChrome)
+                      const SafeArea(
+                        key: Key('deck_top_safe_area'),
+                        bottom: false,
+                        child: SizedBox.shrink(),
+                      ),
                     SizedBox(height: topYearBandHeight),
                     // Orta Alan (Gün Kartları)
                     Expanded(
@@ -129,138 +151,128 @@ extension _HomeDeckView on _HomeDeckState {
                           onPointerUp: _onPointerUp,
                           onPointerCancel: _onPointerCancel,
                           child: LayoutBuilder(
-                            builder:
-                                (
-                                  BuildContext context,
-                                  BoxConstraints constraints,
-                                ) {
-                                  final double cardWidth = _deckCardWidth(
-                                    constraints.maxWidth,
-                                    twoPane,
-                                  );
-                                  final double gutter =
-                                      (constraints.maxWidth - cardWidth) / 2;
-                                  final bool compactGhosts = gutter < 40;
-                                  final double ghostWidth = math.min(
-                                    gutter,
-                                    64,
-                                  );
-                                  final double edge = gutter - ghostWidth;
-                                  final bool lightMode =
-                                      t.id == 'light' ||
-                                      t.id == 'glass' ||
-                                      t.id == 'blossom';
-                                  final double ghostOpacity = lightMode
-                                      ? 0.60
-                                      : 0.55;
-                                  // Premium katman: ay sınırı bağlamı ve
-                                  // anı göstergesi için komşu gün verisi.
-                                  final DateTime prevGhostDate =
-                                      JournalDateUtils.addDays(currentDate, -1);
-                                  final DateTime nextGhostDate =
-                                      JournalDateUtils.addDays(currentDate, 1);
-                                  final bool prevGhostCrossMonth =
-                                      prevGhostDate.month !=
-                                          currentDate.month ||
-                                      prevGhostDate.year != currentDate.year;
-                                  final bool nextGhostCrossMonth =
-                                      nextGhostDate.month !=
-                                          currentDate.month ||
-                                      nextGhostDate.year != currentDate.year;
-                                  final int prevGhostEntries =
-                                      journal
-                                          .entries[JournalDateUtils.key(
-                                            prevGhostDate,
-                                          )]
-                                          ?.length ??
-                                      0;
-                                  final int nextGhostEntries =
-                                      journal
-                                          .entries[JournalDateUtils.key(
-                                            nextGhostDate,
-                                          )]
-                                          ?.length ??
-                                      0;
-                                  return Stack(
-                                    clipBehavior: Clip.none,
-                                    children: <Widget>[
-                                      // Yan günler kart destesinin arkasında kalır.
-                                      Positioned(
-                                        left: edge,
-                                        top: 0,
-                                        bottom: 0,
-                                        width: ghostWidth,
-                                        child: IgnorePointer(
-                                          child: Center(
-                                            child: _animatedGhostDay(
-                                              previous: true,
-                                              cardWidth: cardWidth,
-                                              opacity: ghostOpacity,
-                                              builder:
-                                                  (
-                                                    BuildContext context,
-                                                    double highlight,
-                                                  ) => GhostDayIndicator(
-                                                    key: const Key(
-                                                      'deck_ghost_previous_day',
-                                                    ),
-                                                    compact: compactGhosts,
-                                                    date: prevGhostDate,
-                                                    language: _language,
-                                                    tokens: t,
-                                                    monthContext:
-                                                        prevGhostCrossMonth,
-                                                    entryCount:
-                                                        prevGhostEntries,
-                                                    highlight: highlight,
-                                                  ),
-                                            ),
-                                          ),
+                            builder: (BuildContext context, BoxConstraints constraints) {
+                              final double cardWidth = _deckCardWidth(
+                                constraints.maxWidth,
+                                twoPane,
+                              );
+                              final double gutter =
+                                  (constraints.maxWidth - cardWidth) / 2;
+                              final bool compactGhosts = gutter < 40;
+                              final double ghostWidth = math.min(gutter, 64);
+                              final double edge = gutter - ghostWidth;
+                              final bool lightMode =
+                                  t.id == 'light' ||
+                                  t.id == 'glass' ||
+                                  t.id == 'blossom';
+                              final double ghostOpacity = lightMode
+                                  ? 0.60
+                                  : 0.55;
+                              // Premium katman: ay sınırı bağlamı ve
+                              // anı göstergesi için komşu gün verisi.
+                              final DateTime prevGhostDate =
+                                  JournalDateUtils.addDays(currentDate, -1);
+                              final DateTime nextGhostDate =
+                                  JournalDateUtils.addDays(currentDate, 1);
+                              final bool prevGhostCrossMonth =
+                                  prevGhostDate.month != currentDate.month ||
+                                  prevGhostDate.year != currentDate.year;
+                              final bool nextGhostCrossMonth =
+                                  nextGhostDate.month != currentDate.month ||
+                                  nextGhostDate.year != currentDate.year;
+                              final int prevGhostEntries =
+                                  journal
+                                      .entries[JournalDateUtils.key(
+                                        prevGhostDate,
+                                      )]
+                                      ?.length ??
+                                  0;
+                              final int nextGhostEntries =
+                                  journal
+                                      .entries[JournalDateUtils.key(
+                                        nextGhostDate,
+                                      )]
+                                      ?.length ??
+                                  0;
+                              return Stack(
+                                clipBehavior: Clip.none,
+                                children: <Widget>[
+                                  // Yan günler kart destesinin arkasında kalır.
+                                  Positioned(
+                                    left: edge,
+                                    top: 0,
+                                    bottom: 0,
+                                    width: ghostWidth,
+                                    child: IgnorePointer(
+                                      child: Center(
+                                        child: _animatedGhostDay(
+                                          previous: true,
+                                          cardWidth: cardWidth,
+                                          opacity: ghostOpacity,
+                                          builder:
+                                              (
+                                                BuildContext context,
+                                                double highlight,
+                                              ) => GhostDayIndicator(
+                                                key: const Key(
+                                                  'deck_ghost_previous_day',
+                                                ),
+                                                compact: compactGhosts,
+                                                date: prevGhostDate,
+                                                language: _language,
+                                                tokens: t,
+                                                monthContext:
+                                                    prevGhostCrossMonth,
+                                                entryCount: prevGhostEntries,
+                                                highlight: highlight,
+                                              ),
                                         ),
                                       ),
-                                      Positioned(
-                                        right: edge,
-                                        top: 0,
-                                        bottom: 0,
-                                        width: ghostWidth,
-                                        child: IgnorePointer(
-                                          child: Center(
-                                            child: _animatedGhostDay(
-                                              previous: false,
-                                              cardWidth: cardWidth,
-                                              opacity: ghostOpacity,
-                                              builder:
-                                                  (
-                                                    BuildContext context,
-                                                    double highlight,
-                                                  ) => GhostDayIndicator(
-                                                    key: const Key(
-                                                      'deck_ghost_next_day',
-                                                    ),
-                                                    compact: compactGhosts,
-                                                    date: nextGhostDate,
-                                                    language: _language,
-                                                    tokens: t,
-                                                    monthContext:
-                                                        nextGhostCrossMonth,
-                                                    entryCount:
-                                                        nextGhostEntries,
-                                                    highlight: highlight,
-                                                    // Stagger: geçmiş (sol)
-                                                    // önce, gelecek (sağ)
-                                                    // ardından yuvarlanır.
-                                                    rollLag: MemoriaGeometry
-                                                        .ghostRollLag,
-                                                    fadeTowardRight: true,
-                                                  ),
-                                            ),
-                                          ),
+                                    ),
+                                  ),
+                                  Positioned(
+                                    right: edge,
+                                    top: 0,
+                                    bottom: 0,
+                                    width: ghostWidth,
+                                    child: IgnorePointer(
+                                      child: Center(
+                                        child: _animatedGhostDay(
+                                          previous: false,
+                                          cardWidth: cardWidth,
+                                          opacity: ghostOpacity,
+                                          builder:
+                                              (
+                                                BuildContext context,
+                                                double highlight,
+                                              ) => GhostDayIndicator(
+                                                key: const Key(
+                                                  'deck_ghost_next_day',
+                                                ),
+                                                compact: compactGhosts,
+                                                date: nextGhostDate,
+                                                language: _language,
+                                                tokens: t,
+                                                monthContext:
+                                                    nextGhostCrossMonth,
+                                                entryCount: nextGhostEntries,
+                                                highlight: highlight,
+                                                // Stagger: geçmiş (sol)
+                                                // önce, gelecek (sağ)
+                                                // ardından yuvarlanır.
+                                                rollLag: MemoriaGeometry
+                                                    .ghostRollLag,
+                                                fadeTowardRight: true,
+                                              ),
                                         ),
                                       ),
-                                      if (!_swipeNudge.isNudging.value)
-                                        Positioned.fill(
-                                          child: IgnorePointer(
-                                            child: ValueListenableBuilder<SwipeAxis?>(
+                                    ),
+                                  ),
+                                  if (!_swipeNudge.isNudging.value)
+                                    Positioned.fill(
+                                      child: IgnorePointer(
+                                        child:
+                                            ValueListenableBuilder<SwipeAxis?>(
                                               valueListenable: _deckSwipeAxis,
                                               builder: (context, axis, child) =>
                                                   axis == null
@@ -287,90 +299,81 @@ extension _HomeDeckView on _HomeDeckState {
                                                 ),
                                               ),
                                             ),
+                                      ),
+                                    ),
+                                  Positioned.fill(
+                                    child: _buildCardStage(
+                                      context,
+                                      currentDate,
+                                      t,
+                                      journal,
+                                      constraints.biggest,
+                                      cardWidth,
+                                      topYearBandHeight,
+                                    ),
+                                  ),
+                                  if (compactGhosts)
+                                    Positioned(
+                                      left: 16,
+                                      right: 16,
+                                      bottom: 12,
+                                      child: IgnorePointer(
+                                        child: _dragDateHint(currentDate, t),
+                                      ),
+                                    ),
+                                  // Vite `.day-swipe-preview-hint` (z 61).
+                                  if (_dayHintVisible)
+                                    DaySwipeHint(
+                                      key: const Key('day_swipe_hint'),
+                                      tokens: t,
+                                      language: _language,
+                                    ),
+                                  // Vite `FullNativeAdCard` (z 50). Tarih
+                                  // yalnızca bu kart kapatılınca işlenir.
+                                  if (_fullCardAd.state.value?.active == true &&
+                                      _activeAdView != null)
+                                    FullCardNativeAd(
+                                      key: const Key('full_card_ad'),
+                                      flow: _fullCardAd.state.value!,
+                                      view: _activeAdView!,
+                                      tokens: t,
+                                      onGesture: _fullCardAd.onGesture,
+                                      closeLabel: _currentAdStyle?.dismissLabel,
+                                      language: _language,
+                                    ),
+                                  // Vite `MorphFab`: mutlak konumlu; akışta
+                                  // 48px'lik bir satır bırakmaz. Kart
+                                  // ortalandığı için sağ kenar `gutter`
+                                  // kadar içeridedir; tuş kartın içinde
+                                  // kalacak şekilde `gutter` + içerki pay
+                                  // kadar sağa çekilir. Taslak `fabRight`
+                                  // (15px) payı görsel olarak fazla
+                                  // bulundu; tuş kenara 6px daha yaklaştırılır.
+                                  if (journal.selectedDateKey !=
+                                      JournalDateUtils.todayKey())
+                                    Positioned(
+                                      right:
+                                          gutter + MemoriaGeometry.fabRight - 6,
+                                      bottom: MemoriaGeometry.fabBottomGap,
+                                      child: DeckControlVisibility(
+                                        visible: _deckControlsVisible,
+                                        child: Listener(
+                                          onPointerDown: (event) => _gestures
+                                              .excludePointer(event.pointer),
+                                          child: MorphFab(
+                                            tokens: t,
+                                            label: s.todayBtn,
+                                            todayWord: s.todayWord,
+                                            returnWord: s.returnWord,
+                                            dateKey: journal.selectedDateKey,
+                                            onTap: _jumpToToday,
                                           ),
-                                        ),
-                                      Positioned.fill(
-                                        child: _buildCardStage(
-                                          context,
-                                          currentDate,
-                                          t,
-                                          journal,
-                                          constraints.biggest,
-                                          cardWidth,
-                                          topYearBandHeight,
                                         ),
                                       ),
-                                      if (compactGhosts)
-                                        Positioned(
-                                          left: 16,
-                                          right: 16,
-                                          bottom: 12,
-                                          child: IgnorePointer(
-                                            child: _dragDateHint(
-                                              currentDate,
-                                              t,
-                                            ),
-                                          ),
-                                        ),
-                                      // Vite `.day-swipe-preview-hint` (z 61).
-                                      if (_dayHintVisible)
-                                        DaySwipeHint(
-                                          key: const Key('day_swipe_hint'),
-                                          tokens: t,
-                                          language: _language,
-                                        ),
-                                      // Vite `FullNativeAdCard` (z 50). Tarih
-                                      // yalnızca bu kart kapatılınca işlenir.
-                                      if (_fullCardAd.state.value?.active ==
-                                              true &&
-                                          _activeAdView != null)
-                                        FullCardNativeAd(
-                                          key: const Key('full_card_ad'),
-                                          flow: _fullCardAd.state.value!,
-                                          view: _activeAdView!,
-                                          tokens: t,
-                                          onGesture: _fullCardAd.onGesture,
-                                          closeLabel:
-                                              _currentAdStyle?.dismissLabel,
-                                          language: _language,
-                                        ),
-                                      // Vite `MorphFab`: mutlak konumlu; akışta
-                                      // 48px'lik bir satır bırakmaz. Kart
-                                      // ortalandığı için sağ kenar `gutter`
-                                      // kadar içeridedir; tuş kartın içinde
-                                      // kalacak şekilde `gutter` + içerki pay
-                                      // kadar sağa çekilir. Taslak `fabRight`
-                                      // (15px) payı görsel olarak fazla
-                                      // bulundu; tuş kenara 6px daha yaklaştırılır.
-                                      if (journal.selectedDateKey !=
-                                          JournalDateUtils.todayKey())
-                                        Positioned(
-                                          right: gutter +
-                                              MemoriaGeometry.fabRight -
-                                              6,
-                                          bottom: MemoriaGeometry.fabBottomGap,
-                                          child: DeckControlVisibility(
-                                            visible: _deckControlsVisible,
-                                            child: Listener(
-                                              onPointerDown: (event) =>
-                                                  _gestures.excludePointer(
-                                                    event.pointer,
-                                                  ),
-                                              child: MorphFab(
-                                                tokens: t,
-                                                label: s.todayBtn,
-                                                todayWord: s.todayWord,
-                                                returnWord: s.returnWord,
-                                                dateKey:
-                                                    journal.selectedDateKey,
-                                                onTap: _jumpToToday,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                    ],
-                                  );
-                                },
+                                    ),
+                                ],
+                              );
+                            },
                           ),
                         ),
                       ),
@@ -494,8 +497,8 @@ extension _HomeDeckView on _HomeDeckState {
                     ),
                   ),
                 ),
-                // Vite z-index: toast 10050 → storageNotice 10060.
-                MemoriaToastHost(controller: _toasts, tokens: t),
+                // Toast host uygulama kökünde; burada yalnızca depolama
+                // uyarısı (daha üst katman) kalır.
                 if (journal.status == JournalStatus.failure ||
                     journal.needsRecovery)
                   StorageErrorNotice(
@@ -521,20 +524,48 @@ extension _HomeDeckView on _HomeDeckState {
             );
             return Scaffold(
               backgroundColor: t.appBg,
-              body: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 1180),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      if (twoPane) _buildCalendarPane(journal, t),
-                      Expanded(
-                        key: const Key('home_journal_pane'),
-                        child: deck,
+              body: Column(
+                children: <Widget>[
+                  if (showChrome) _buildDesktopChrome(t, journal, currentDate),
+                  Expanded(
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: threePane ? _threePaneMaxWidth : 1180,
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: <Widget>[
+                            if (twoPane && !_focusMode)
+                              AnimatedSize(
+                                duration: motionDuration(
+                                  context,
+                                  MemoriaGeometry.successPop,
+                                ),
+                                curve: smoothOutCurve,
+                                alignment: Alignment.centerLeft,
+                                child: _buildCalendarPane(journal, t),
+                              ),
+                            Expanded(
+                              key: const Key('home_journal_pane'),
+                              child: deck,
+                            ),
+                            if (threePane && !_focusMode)
+                              AnimatedSize(
+                                duration: motionDuration(
+                                  context,
+                                  MemoriaGeometry.successPop,
+                                ),
+                                curve: smoothOutCurve,
+                                alignment: Alignment.centerRight,
+                                child: _buildMemoryPane(journal, t),
+                              ),
+                          ],
+                        ),
                       ),
-                    ],
+                    ),
                   ),
-                ),
+                ],
               ),
             );
           },
@@ -579,6 +610,216 @@ extension _HomeDeckView on _HomeDeckState {
                     await _exportCalendarMonth(month);
                   },
                 ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Eski MSIX sürümündeki masaüstü üst çubuğu.
+  ///
+  /// Düğmeler mevcut akışlara bağlıdır; yeni bir davranış eklenmez. Odak modu
+  /// açıkken yan paneller kapanır, üst çubuk ise modu kapatmak için görünür kalır.
+  Widget _buildDesktopChrome(
+    ThemeTokens t,
+    JournalState journal,
+    DateTime date,
+  ) {
+    final AppStrings strings = AppStrings(_language);
+
+    Widget chromeButton(
+      String key,
+      IconData icon,
+      String tooltip,
+      VoidCallback onPressed,
+    ) => IconButton(
+      key: Key(key),
+      tooltip: tooltip,
+      icon: Icon(icon, size: 20),
+      color: t.navigationIcon ?? t.foreground,
+      onPressed: onPressed,
+    );
+
+    return SafeArea(
+      bottom: false,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+        child: Row(
+          children: <Widget>[
+            SizedBox(
+              width: 250,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(
+                    AppConstants.appName,
+                    style: TextStyle(
+                      fontFamily: 'Outfit',
+                      fontSize: 20,
+                      fontWeight: FontWeight.w600,
+                      color: t.foreground,
+                    ),
+                  ),
+                  Text(
+                    'JOURNAL & NOTE',
+                    style: TextStyle(
+                      fontSize: 10,
+                      letterSpacing: 1.2,
+                      fontWeight: FontWeight.w700,
+                      color: t.secondaryText,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  chromeButton(
+                    'desktop_chrome_settings',
+                    Icons.settings_rounded,
+                    strings.settings,
+                    _openSettings,
+                  ),
+                  chromeButton(
+                    'desktop_chrome_calendar',
+                    Icons.calendar_month_rounded,
+                    strings.goToDate,
+                    () => _openCalendar(t, journal.selectedDateKey),
+                  ),
+                  chromeButton(
+                    'desktop_chrome_search',
+                    Icons.search_rounded,
+                    strings.searchTitle,
+                    () => _openSearch(t, journal.entries),
+                  ),
+                  chromeButton(
+                    'desktop_chrome_timeline',
+                    Icons.summarize_rounded,
+                    strings.timeline,
+                    () => _openTimeline(t),
+                  ),
+                  const SizedBox(width: MemoriaSpacing.md),
+                  Text(
+                    '${DateLabels.monthName(date.month, _language)} ${date.year}',
+                    style: TextStyle(fontSize: 13, color: t.secondaryText),
+                  ),
+                ],
+              ),
+            ),
+            SizedBox(
+              width: 250,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: <Widget>[
+                  Text(
+                    strings.focusMode,
+                    style: TextStyle(fontSize: 12, color: t.secondaryText),
+                  ),
+                  const SizedBox(width: 8),
+                  Switch(
+                    key: const Key('desktop_focus_toggle'),
+                    value: _focusMode,
+                    onChanged: _setFocusMode,
+                    activeThumbColor: t.highlight,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Eski MSIX masaüstü düzenindeki sağ panelin Flutter karşılığı.
+  ///
+  /// Yalnızca çok geniş pencerelerde görünür; seçili günün son notlarını
+  /// önizler ve mevcut "rastgele anı" akışını tetikler. Yeni çeviri anahtarı
+  /// eklenmez; mevcut 7 dil metinleri kullanılır.
+  Widget _buildMemoryPane(JournalState journal, ThemeTokens tokens) {
+    final AppStrings strings = AppStrings(_language);
+    final String dateKey = journal.selectedDateKey;
+    final List<JournalEntry> entries =
+        journal.entries[dateKey] ?? const <JournalEntry>[];
+
+    return SizedBox(
+      width: _memoryPaneWidth,
+      child: SafeArea(
+        left: false,
+        minimum: const EdgeInsets.fromLTRB(8, 22, 18, 16),
+        child: SingleChildScrollView(
+          key: const Key('home_memory_pane'),
+          primary: false,
+          child: Material(
+            color: tokens.cardBgFocus,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(MemoriaGeometry.modalRadius),
+              side: BorderSide(color: tokens.navBorder),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Text(
+                    strings.randomMemory,
+                    style: TextStyle(
+                      color: tokens.foreground,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    '${DateLabels.format(dateKey, _language)} · '
+                    '${strings.notesCount(entries.length)}',
+                    style: TextStyle(color: tokens.secondaryText, fontSize: 12),
+                  ),
+                  const SizedBox(height: 14),
+                  if (entries.isEmpty)
+                    Text(
+                      strings.noEntries,
+                      style: TextStyle(
+                        color: tokens.secondaryText,
+                        fontSize: 13,
+                      ),
+                    )
+                  else
+                    for (final JournalEntry entry in entries.take(3))
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: Text(
+                          entry.time == ''
+                              ? entry.text
+                              : '${entry.time} · ${entry.text}',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: tokens.entryText,
+                            fontSize: 12,
+                            height: 1.4,
+                          ),
+                        ),
+                      ),
+                  const SizedBox(height: 10),
+                  OutlinedButton.icon(
+                    key: const Key('home_memory_random'),
+                    onPressed: _handleRandomMemory,
+                    icon: const Icon(Icons.shuffle_rounded, size: 18),
+                    label: Text(strings.randomMemory),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(
+                        0,
+                        MemoriaGeometry.minimumTouchTarget,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -728,6 +969,60 @@ extension _HomeDeckView on _HomeDeckState {
         ignoring: hidden,
         child: Opacity(opacity: hidden ? 0 : 1, child: child),
       );
+
+  /// Soğuk açılışta boş gün kartı yerine gösterilen sade yükleme iskeleti.
+  Widget _loadingCard(ThemeTokens t, AppStrings s) {
+    return Semantics(
+      container: true,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(
+          maxWidth: MemoriaGeometry.cardMaxWidth,
+        ),
+        child: Container(
+          padding: const EdgeInsets.all(MemoriaGeometry.modalPadding),
+          decoration: BoxDecoration(
+            color: t.cardBg,
+            borderRadius: BorderRadius.circular(MemoriaGeometry.cardRadius),
+            border: Border.all(color: t.cardBorder),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Icon(
+                Icons.auto_stories_rounded,
+                size: 32,
+                color: t.highlight.withValues(alpha: .55),
+              ),
+              const SizedBox(height: MemoriaSpacing.md),
+              Text(
+                s.searchLoading,
+                textAlign: TextAlign.center,
+                style: TextStyle(color: t.secondaryText, fontSize: 13),
+              ),
+              const SizedBox(height: 18),
+              for (final double width in <double>[.92, .74, .58])
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Container(
+                      width: MemoriaGeometry.cardMaxWidth * width,
+                      height: 12,
+                      decoration: BoxDecoration(
+                        color: t.accentSoft,
+                        borderRadius: BorderRadius.circular(
+                          MemoriaGeometry.modalRadiusCompact * .5,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   Widget _buildCardStage(
     BuildContext context,

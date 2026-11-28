@@ -12,11 +12,30 @@ Sırasıyla çalıştırılır:
 flutter pub get --enforce-lockfile
 dart format --set-exit-if-changed lib test tools
 flutter analyze --no-fatal-infos
+dart run tools/check_platform_support.dart
+flutter build apk --debug --no-pub                       # yerel/Android native compile
 flutter build appbundle --release --no-pub --dart-define=MEMORIA_AD_TEST=false
 ```
 
 `--no-fatal-infos` yalnızca v120 görsel uyumluluğu için korunan eski renk
 API'lerine yönelik bilgilendirmeler içindir. Hata ve uyarılar engelleyicidir.
+
+`tools/check_platform_support.dart`, destek matrisi ile Windows eklenti
+kayıtlarının tutarlılığını denetler; ayrıca Android `localeConfig`, splash
+tema/API, iki bildirim kanalı, rationale/settings köprüleri, plan saat belirteçleri,
+7 dil `strings.xml` belirteçlerini, `LocaleListCompat.create(Locale.forLanguageTag(...))`
+çağrısını (yanlış `LocaleListCompat.forLanguageTag` yerel Kotlin derlemesini
+kırmıştı) ve launcher ikonlarının (A7) şeffaf foreground /
+farklı round dosyası invariantsını kontrol eder. Piksel düzeyindeki alfa denetimi
+`test/unit/launcher_icons_test.dart` içinde, yeniden üretim ise idempotent
+`tools/generate_launcher_icons.dart` ile yapılır. Bu statik kapı native derleme
+yerine geçmez; cihaz doğrulaması `RELEASE_CHECKLIST.md` içinde manueldir.
+Windows best-effort bir masaüstü hedefidir:
+SQLite FFI ile çalışır, reklam/IAP/migrasyon pasiftir. Ayrı bir
+`windows-smoke` job'u `windows-latest` üzerinde `flutter build windows`,
+`ios-smoke` job'u `macos-latest` üzerinde `flutter build ios --no-codesign`
+derlemelerini doğrular. iOS job'u imza yapmaz; yalnızca pod çözümü ve derleme
+sağlığını gösterir (bkz. `docs/SUPPORTED_PLATFORMS.md`).
 
 Android toolchain CI'da JDK 17, Flutter 3.50.1 ve AGP `9.3.2` ile pinlidir.
 AGP `9.3.1`, `lintVitalAnalyzeRelease` sırasında `List.removeLast()`
@@ -36,8 +55,8 @@ dart run tools/check_coverage.dart coverage/lcov.info
   ve `--concurrency=4` ile çalışır.
 - `coverage/lcov.info` derleme çıktısıdır; commit edilmez ve CI artifact olarak
   14 gün saklanır.
-- Varsayılan ve CI eşiği **%79**'dur. Son ölçüm %79,34'tür (9621/12126 satır);
-  tam %80'e yuvarlayıp kırılgan hale getirmemek için bilinçli olarak %79 seçildi.
+- Varsayılan ve CI eşiği **%79**'dur. Son ölçüm %81,69'dur (10885/13324 satır);
+  tam %80'e yuvarlayıp kırılgan hale getirmemek için eşik bilinçli olarak %79'da tutulur.
 - Eşik `tools/check_coverage.dart` içindeki `kDefaultMinimumCoverage` sabitinde
   tek kaynak olarak tutulur; CI ve yerel komut `--min` geçirmez.
 - Eşik bir **ratchet** gibi davranır: kapsam arttığında eşik yükseltilir,
@@ -48,6 +67,17 @@ dart run tools/check_coverage.dart coverage/lcov.info
   toplayıp global satır kapsamını doğrular.
 - Eşik ihlali `exit 1` döndürür; eksik dosya ve okunamayan ölçüm ayrı hata
   kodlarıyla ayırt edilir.
+- `test/unit/app_type_test.dart` 7 kademeli tipografi ölçeğini, tema metin
+  stillerini ve `lib` içinde 8/9px veya kesirli `fontSize` literal'ı kalmadığını
+  korur.
+- `test/unit/design_tokens_test.dart` boşluk/radius/elevation/motion ailelerinin
+  tek kaynak ve eski `MemoriaGeometry` sabitlerinin alias olduğunu korur.
+- `test/unit/ui_icon_gate_test.dart` arayüz koduna emoji, dil bayrağı, `✦`,
+  elle çizilen `FeatherIcon` veya silinen özel ikon fontunun dönüşünü engeller;
+  UI glyph'leri tek Material ikon ailesinden gelmelidir.
+- `test/unit/launcher_icons_test.dart` A7 launcher varlıklarının şeffaf
+  foreground ve gerçek daire round dosyası invariantsını piksel düzeyinde
+  doğrular.
 
 Yerel kontrol:
 
@@ -56,7 +86,21 @@ flutter test --coverage
 dart run tools/check_coverage.dart coverage/lcov.info
 ```
 
-## 3. Golden görüntü politikası
+## 3. Kontrast kapısı
+
+Altı temanın okuma yüzeyleri ayrı bir CI adımında doğrulanır:
+
+```bash
+flutter test --no-pub test/unit/theme_contrast_test.dart test/unit/theme_tokens_test.dart
+```
+
+- `theme_contrast_test.dart` 6 tema × 8 metin/yüzey çifti için AA (4.5:1)
+  eşiğini zorunlu kılar.
+- `theme_tokens_test.dart` tema kimliklerini, koyu/açık sınıflandırmayı ve
+  yüzey token tutarlılığını korur.
+- Renk paleti değişiklikleri bu kapıdan geçmek zorundadır; eşik düşürülmez.
+
+## 4. Golden görüntü politikası
 
 Golden testler `test/golden/` altındadır ve CI'da ayrı bir adımda çalıştırılır:
 
@@ -65,6 +109,16 @@ flutter test test/golden --reporter expanded
 ```
 
 Golden görselleri kaynak koda eşlik eder; piksel farkı CI'da başarısız olur.
+
+İki kapsam vardır:
+
+- **Bileşen goldens** (`ui_golden_test.dart`, `theme_golden_test.dart`):
+  gün kartı, composer, çöküş ekranı ve 6 tema gösterimi.
+- **Tam ekran akış goldens** (`flow_golden_test.dart`): 6 tema × 4 kritik
+  ekran — günlük akışı (gerçek üst navigasyon + kart + composer), kilit ekranı,
+  ayarlar sayfası (gerçek `SettingsPage` + provider'lar) ve çöküş ekranı.
+  Yıl rozeti `DateTime.now().year` üzerinden kurulur; takvim ilerledikçe
+  golden bozulmaz.
 
 ### Determinism
 
@@ -95,12 +149,13 @@ Golden görselleri kaynak koda eşlik eder; piksel farkı CI'da başarısız olu
    kontrol eder.
 8. Golden başarısızlıklarında üretilen `*_masterImage`/`*_testImage`/
    `*Diff` PNG'leri CI artifact olarak yüklenir.
-9. `test/golden/font_lock_test.dart`, iki golden fontunun SHA-256 değerini
-   kilitler; font asset'i sessizce değiştirilemez.
+9. `test/golden/font_lock_test.dart`, Outfit fontunun SHA-256 değerini kilitler
+   ve silinen özel ikon fontunun geri gelmemesini denetler; font asset'i sessizce
+   değiştirilemez.
 10. `crash_screen` detay metninde host'a bağlı `monospace` fontu kullanılmaz;
     golden'da Ahem, üretimde tema fontu devralınır.
 
-## 4. Yorumlar ve istisnalar
+## 5. Yorumlar ve istisnalar
 
 - CI'da upload key olmadığı için release AAB yalnızca derleme doğrulamasıdır;
   `allowDebugSigning=true` geçici olarak eklenir ve artifact yayına gönderilmez.

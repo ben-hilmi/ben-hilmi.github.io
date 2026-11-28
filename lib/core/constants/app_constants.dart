@@ -3,7 +3,7 @@
 /// Dikkat: `v120` eski React + Capacitor sürümünün adıdır; bu dosyanın
 /// bulunduğu Flutter projesinin sürümü değildir.
 abstract final class AppConstants {
-  static const String appName = 'Memoria Card';
+  static const String appName = 'Memoria';
 
   /// `pubspec.yaml` → `version:` alanının `+` (build number) öncesi kısmı.
   ///
@@ -71,6 +71,9 @@ abstract final class AppConstants {
   // as proof that both Capacitor origins and protected preferences migrated.
   static const String prefLegacyMigrationComplete =
       'memoria_legacy_migration_v2';
+
+  /// Kullanıcı "uygulamaya geç" dediyse migrasyon ekranı bir daha açılmaz.
+  static const String prefMigrationSkipped = 'memoria_migration_skipped_v1';
   static const String prefNoteAppearance = 'diary_note_appearance';
 
   /// Eski sürümden kalan tek anahtarlı ödül süresi (geri uyumluluk için okunur).
@@ -117,10 +120,19 @@ abstract final class AppConstants {
   static const String prefSoundEnabled = 'memoria_sound_enabled';
   static const String prefHapticsEnabled = 'memoria_haptics_enabled';
 
+  /// A6 — kullanıcının günlük/geçmiş anı bildirim saatleri (`HH:mm`).
+  static const String prefDailyReminderTime = 'memoria_daily_reminder_time';
+  static const String prefPastReminderTime = 'memoria_past_reminder_time';
+  static const String defaultDailyReminderTime = '18:00';
+  static const String defaultPastReminderTime = '11:00';
+
   /// Vite `useOnboardingFlow.js` — ilk-kurulum rehberi ve gün ipucu anahtarları.
   static const String prefOnboardedV8 = 'memoria_onboarded_v8';
   static const String prefOnboardedLegacy = 'diary_onboarding_done';
   static const String prefDayHintUntil = 'memoria_day_hint_until';
+
+  /// Masaüstü odak modu: yan panelleri gizler, yalnızca gün kartını bırakır.
+  static const String prefFocusMode = 'memoria_focus_mode';
 
   /// Vite `useOnboardingFlow.js:6` — `72 * 60 * 60 * 1000`.
   static const Duration dayHintDuration = Duration(hours: 72);
@@ -142,6 +154,7 @@ abstract final class AppConstants {
     prefAdConfigError,
     prefOnboardedV8,
     prefDayHintUntil,
+    prefFocusMode,
     'memoria_review_prompt_state',
   ];
 }

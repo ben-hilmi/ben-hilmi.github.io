@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'design_tokens.dart';
+
 /// Yayınlanan v120 (18.11.2026 AAB) `index-C9dYWbyD.css` + inline stillerinin
 ///Flutter karşılığı olan tek doğruluk kaynağı.
 ///
@@ -10,7 +12,7 @@ abstract final class MemoriaGeometry {
   // --- Gün kartı -----------------------------------------------------------
   static const double cardMaxWidth = 380;
   static const double cardWidthFraction = .90;
-  static const double cardRadius = 28;
+  static const double cardRadius = MemoriaRadius.card;
   static const double cardBorderWidth = 1;
   static const double cardMaxHeight = 650;
   static const double cardHeightFraction = .75;
@@ -39,7 +41,7 @@ abstract final class MemoriaGeometry {
   // --- Üst navigasyon overlay'i --------------------------------------------
   static const double navButton = 44;
   static const double navButtonCompact = 40;
-  static const double navRadius = 20;
+  static const double navRadius = MemoriaRadius.control;
   static const double navRadiusCompact = 18;
   static const double navIcon = 20;
   static const double navIconCompact = 17;
@@ -81,7 +83,7 @@ abstract final class MemoriaGeometry {
   static const double pinCardMaxWidth = 340;
 
   // --- Modal / takvim / zaman tüneli --------------------------------------
-  static const double modalRadius = 24;
+  static const double modalRadius = MemoriaRadius.modal;
   static const double modalRadiusCompact = 20;
   static const double modalMaxWidth = 420;
   static const double modalPadding = 16;
@@ -90,15 +92,15 @@ abstract final class MemoriaGeometry {
   static const double calendarCell = 44;
 
   // --- Süreler -------------------------------------------------------------
-  static const Duration cardTransition = Duration(milliseconds: 400);
-  static const Duration cardOpacity = Duration(milliseconds: 300);
-  static const Duration themeTransition = Duration(milliseconds: 350);
-  static const Duration ghostTransition = Duration(milliseconds: 250);
+  static const Duration cardTransition = MemoriaMotion.deliberate;
+  static const Duration cardOpacity = MemoriaMotion.standard;
+  static const Duration themeTransition = MemoriaMotion.deliberate;
+  static const Duration ghostTransition = MemoriaMotion.standard;
 
   /// Tek ok çifti için yumuşak nefes döngüsü (gürültülü 4'lü nabız yerine).
   static const Duration dayHintPulse = Duration(milliseconds: 2600);
-  static const Duration modalIn = Duration(milliseconds: 350);
-  static const Duration toastIn = Duration(milliseconds: 300);
+  static const Duration modalIn = MemoriaMotion.standard;
+  static const Duration toastIn = MemoriaMotion.standard;
   static const Duration memoryReveal = Duration(milliseconds: 2800);
   static const Duration successPop = Duration(milliseconds: 420);
   static const Duration fabMorphDuration = Duration(milliseconds: 420);
@@ -125,7 +127,7 @@ abstract final class MemoriaGeometry {
   static const double ghostDragGlow = 12;
 
   /// Kompakt hayalet gün etiketinin (hafta günü / ay) yazı boyutu.
-  static const double ghostCompactLabelSize = 9;
+  static const double ghostCompactLabelSize = 11;
 
   /// Pasif hayalet gün rakamının focus-dışı blur yarıçapı (px).
   ///
@@ -133,7 +135,7 @@ abstract final class MemoriaGeometry {
   static const double ghostPassiveBlur = 1.3;
 
   /// Hayalet yıl caption'ının yazı boyutu (px, textScaler ile ölçeklenir).
-  static const double ghostYearCaptionSize = 8;
+  static const double ghostYearCaptionSize = 11;
 
   /// Pasif hayalet yıl rakamının yazı boyutu (px).
   ///
@@ -176,14 +178,14 @@ abstract final class MemoriaGeometry {
   /// kullanır. Değerler mevcut v120 görünümünden birebir alınmıştır; yalnızca
   /// tekrar eden sayısal literal'lar tek kaynağa bağlanır.
   static const double shadowBlurXs = 8;
-  static const double shadowBlurSm = 6;
-  static const double shadowBlurMd = 9;
-  static const double shadowBlurLg = 14;
-  static const double shadowBlurDialog = 32;
-  static const double shadowOffsetSm = 2;
-  static const double shadowOffsetMd = 3;
-  static const double shadowOffsetLg = 4;
-  static const double shadowOffsetDialog = 12;
+  static const double shadowBlurSm = MemoriaElevation.subtleBlur;
+  static const double shadowBlurMd = MemoriaElevation.raisedBlur;
+  static const double shadowBlurLg = MemoriaElevation.focusedBlur;
+  static const double shadowBlurDialog = MemoriaElevation.overlayBlur;
+  static const double shadowOffsetSm = MemoriaElevation.subtleOffset;
+  static const double shadowOffsetMd = MemoriaElevation.raisedOffset;
+  static const double shadowOffsetLg = MemoriaElevation.focusedOffset;
+  static const double shadowOffsetDialog = MemoriaElevation.overlayOffset;
   static const double focusBorderWidth = 1.2;
 
   static const double entryMenuWidth = 148;

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:cryptography/cryptography.dart';
+import 'package:flutter/foundation.dart' show compute;
 
 import '../constants/crypto_constants.dart';
 
@@ -17,9 +18,29 @@ class PinHasher {
             macAlgorithm: Hmac.sha256(),
             iterations: CryptoConstants.pinIterations,
             bits: CryptoConstants.pinKeyBits,
-          );
+          ),
+      // Enjekte edilen algoritma testler için düşük iterasyonla gelir; o
+      // yolda isolate kurulumu gereksizdir ve enjekte edilen ayar korunur.
+      _useIsolate = algorithm == null;
 
   final Pbkdf2 _algorithm;
+  final bool _useIsolate;
+
+  Future<List<int>> _deriveBytes(String pin, List<int> salt) async {
+    if (!_useIsolate) {
+      final SecretKey derived = await _algorithm.deriveKey(
+        secretKey: SecretKey(utf8.encode(pin)),
+        nonce: salt,
+      );
+      return derived.extractBytes();
+    }
+    // 210.000 iterasyon kilit ekranında ana isolate'i bloklar; yalnızca
+    // türetilen 32 bayt geri taşınır.
+    return compute(
+      _derivePinBytes,
+      _PinDeriveRequest(pin, salt, CryptoConstants.pinIterations),
+    );
+  }
 
   Future<String> hash(String pin, {List<int>? salt}) async {
     final Random random = Random.secure();
@@ -30,29 +51,23 @@ class PinHasher {
           (int _) => random.nextInt(256),
           growable: false,
         );
-    final SecretKey derived = await _algorithm.deriveKey(
-      secretKey: SecretKey(utf8.encode(pin)),
-      nonce: usedSalt,
-    );
-    final List<int> bytes = await derived.extractBytes();
+    final List<int> bytes = await _deriveBytes(pin, usedSalt);
     return '${CryptoConstants.pinPrefix}:${base64.encode(usedSalt)}:${base64.encode(bytes)}';
   }
 
   Future<bool> verify(String pin, String stored) async {
     // Eski düz metin PIN: ilk başarılı açılışta PBKDF2 ile değiştirilir.
+    // Düz metin olsa bile karşılaştırma sabit zamanlı yapılır; aksi hâlde
+    // yanıt süresinden PIN karakterleri tek tek tahmin edilebilir.
     if (!stored.startsWith('${CryptoConstants.pinPrefix}:')) {
-      return pin == stored;
+      return _constantTimeEquals(utf8.encode(pin), utf8.encode(stored));
     }
     final List<String> parts = stored.split(':');
     if (parts.length != 3) return false;
     try {
       final List<int> salt = base64.decode(parts[1]);
       final List<int> expected = base64.decode(parts[2]);
-      final SecretKey derived = await _algorithm.deriveKey(
-        secretKey: SecretKey(utf8.encode(pin)),
-        nonce: salt,
-      );
-      final List<int> actual = await derived.extractBytes();
+      final List<int> actual = await _deriveBytes(pin, salt);
       return _constantTimeEquals(actual, expected);
     } on FormatException {
       return false;
@@ -67,4 +82,26 @@ class PinHasher {
     }
     return diff == 0;
   }
+}
+
+class _PinDeriveRequest {
+  const _PinDeriveRequest(this.pin, this.salt, this.iterations);
+
+  final String pin;
+  final List<int> salt;
+  final int iterations;
+}
+
+/// [compute] geri çağrısı: gizli PIN ve salt dışında hiçbir nesne taşınmaz.
+Future<List<int>> _derivePinBytes(_PinDeriveRequest request) async {
+  final Pbkdf2 algorithm = Pbkdf2(
+    macAlgorithm: Hmac.sha256(),
+    iterations: request.iterations,
+    bits: CryptoConstants.pinKeyBits,
+  );
+  final SecretKey derived = await algorithm.deriveKey(
+    secretKey: SecretKey(utf8.encode(request.pin)),
+    nonce: request.salt,
+  );
+  return await derived.extractBytes();
 }

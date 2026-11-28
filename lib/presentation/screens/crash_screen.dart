@@ -54,7 +54,7 @@ class _CrashScreenState extends State<CrashScreen> {
     if (_resetting) return;
     setState(() => _resetting = true);
     try {
-      MemoriaFeedback.selection();
+      MemoriaFeedback.kind(FeedbackKind.nav);
       await widget.onSafeMode();
     } on Object catch (error, stack) {
       AppLogger.warn('crash_safe_mode', error, stack);
@@ -290,7 +290,7 @@ class _CrashScreenState extends State<CrashScreen> {
               await Clipboard.setData(
                 ClipboardData(text: widget.report.detailsText),
               );
-              MemoriaFeedback.light();
+              MemoriaFeedback.kind(FeedbackKind.tap);
               if (mounted) setState(() => _copied = true);
             },
             style: actionStyle,
@@ -315,7 +315,7 @@ class _CrashScreenState extends State<CrashScreen> {
             TextButton(
               key: const Key('crash_back'),
               onPressed: () {
-                MemoriaFeedback.selection();
+                MemoriaFeedback.kind(FeedbackKind.nav);
                 widget.onBack!();
               },
               style: TextButton.styleFrom(

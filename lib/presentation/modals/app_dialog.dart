@@ -2,6 +2,7 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/constants/design_tokens.dart';
 import '../../core/constants/memoria_geometry.dart';
 import '../../core/constants/theme_extras.dart';
 import '../../core/constants/theme_tokens.dart';
@@ -175,13 +176,7 @@ class _MemoriaPanel extends StatelessWidget {
         color: tokens.modalBg,
         borderRadius: BorderRadius.circular(radius),
         border: Border.all(color: extras.modalBorder, width: 1),
-        boxShadow: <BoxShadow>[
-          BoxShadow(
-            color: extras.modalShadow,
-            blurRadius: MemoriaGeometry.shadowBlurDialog,
-            offset: const Offset(0, MemoriaGeometry.shadowOffsetDialog),
-          ),
-        ],
+        boxShadow: <BoxShadow>[MemoriaElevation.overlay(extras.modalShadow)],
       ),
       child: DefaultTextStyle(
         style: Theme.of(context).textTheme.bodyMedium!

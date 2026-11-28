@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Memoria</string>
+    <string name="notification_channel_daily">每日提醒</string>
+    <string name="notification_channel_daily_desc">每日写笔记的提醒。</string>
+    <string name="notification_channel_past">历史上的今天</string>
+    <string name="notification_channel_past_desc">往年同一天的回忆。</string>
+</resources>

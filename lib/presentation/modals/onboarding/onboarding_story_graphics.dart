@@ -111,7 +111,7 @@ class MemoryCardHero extends StatelessWidget {
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
                                       color: fill.color,
-                                      fontSize: 9,
+                                      fontSize: 11,
                                       fontWeight: FontWeight.w800,
                                     ),
                                   ),

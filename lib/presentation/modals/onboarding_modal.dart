@@ -94,12 +94,12 @@ class _OnboardingModalState extends State<OnboardingModal> {
   }
 
   void _skip() {
-    MemoriaFeedback.selection();
+    MemoriaFeedback.kind(FeedbackKind.nav);
     _finish();
   }
 
   void _next() {
-    MemoriaFeedback.selection();
+    MemoriaFeedback.kind(FeedbackKind.nav);
     if (_slide < _totalSlides - 1) {
       _direction = 1;
       setState(() => _slide++);
@@ -110,7 +110,7 @@ class _OnboardingModalState extends State<OnboardingModal> {
 
   void _back() {
     if (_slide > 0) {
-      MemoriaFeedback.selection();
+      MemoriaFeedback.kind(FeedbackKind.nav);
       _direction = -1;
       setState(() => _slide--);
     }
@@ -118,7 +118,7 @@ class _OnboardingModalState extends State<OnboardingModal> {
 
   void _goToSlide(int index) {
     if (index == _slide) return;
-    MemoriaFeedback.selection();
+    MemoriaFeedback.kind(FeedbackKind.nav);
     _direction = index > _slide ? 1 : -1;
     setState(() => _slide = index);
   }
@@ -417,8 +417,7 @@ class _OnboardingModalState extends State<OnboardingModal> {
   }
 
   Widget _inspirationBox(OnboardingStyle s, AppStrings str) {
-    final List<({String icon, String label, String text})> chips =
-        str.onboardingPrompts;
+    final List<({String label, String text})> chips = str.onboardingPrompts;
     const List<IconData> chipIcons = <IconData>[
       Icons.work_outline,
       Icons.school_outlined,
@@ -486,13 +485,11 @@ class _OnboardingModalState extends State<OnboardingModal> {
             ],
           ),
           const SizedBox(height: 10),
-          GridView.count(
-            crossAxisCount: 2,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            mainAxisSpacing: 8,
-            crossAxisSpacing: 8,
-            childAspectRatio: 4.2,
+          // Sabit aspect ratio çipleri 35px hücrelere sıkıştırıp üst üste
+          // bindiriyordu; Wrap içerik genişliğine göre akar ve 44dp korunur.
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
             children: <Widget>[
               for (int i = 0; i < chips.length; i++)
                 InspirationChip(
@@ -501,7 +498,7 @@ class _OnboardingModalState extends State<OnboardingModal> {
                   icon: chipIcons[i % chipIcons.length],
                   s: s,
                   onTap: () {
-                    MemoriaFeedback.selection();
+                    MemoriaFeedback.kind(FeedbackKind.nav);
                     _finish(chips[i].text);
                   },
                 ),

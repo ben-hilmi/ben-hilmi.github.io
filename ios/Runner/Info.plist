@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Memoria Card</string>
+	<string>Memoria</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -48,6 +48,9 @@
 	<!-- PRD v3.0 §4.4 — biyometrik kilit -->
 	<key>NSFaceIDUsageDescription</key>
 	<string>Memoria defterini cihaz kilidinle açman için Face ID kullanılır.</string>
+	<!-- image_picker galeri kaynağı; iOS 13/14 fotoğraf izni -->
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Notlara fotoğraf eklemek için fotoğraf kitaplığına erişmemiz gerekir.</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<!-- AdMob App ID — Android ile aynı (lib/core/constants/ad_constants.dart). -->

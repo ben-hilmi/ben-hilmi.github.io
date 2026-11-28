@@ -207,7 +207,7 @@ class LockBloc extends Bloc<LockEvent, LockState> {
     try {
       final bool ok = await repository.authenticateBiometric(
         biometricOnly: pinMode,
-        localizedReason: _strings.biometric,
+        localizedReason: _strings.biometricReason,
       );
       if (isClosed) return;
       if (ok) {

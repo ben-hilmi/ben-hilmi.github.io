@@ -83,6 +83,54 @@ void main() {
     expect(message, backup.ready);
     expect(files.savedNames.single, startsWith('memoria_yedek_'));
     expect(await prefs.read('memoria_last_backup_at'), isNotNull);
+
+    final BackupFileRecord? record = BackupFileRecord.tryDecode(
+      await prefs.read('memoria_last_backup_file'),
+    );
+    expect(record, isNotNull);
+    expect(record!.name, files.savedNames.single);
+    expect(record.path, '/tmp/backup.json');
+    expect(record.bytes, greaterThan(0));
+  });
+
+  testWidgets('son yedek dosyası ayarlarda kalıcı kart olarak görünür', (
+    WidgetTester tester,
+  ) async {
+    final InMemoryPreferencesStore prefs = InMemoryPreferencesStore();
+    await prefs.write(
+      'memoria_last_backup_file',
+      const BackupFileRecord(
+        name: 'memoria_yedek_2026-11-28.json',
+        path: '/storage/Downloads/Memoria/memoria_yedek_2026-11-28.json',
+        bytes: 2048,
+      ).encode(),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: BackupActionsSection(
+            tokens: AppThemes.midnight,
+            strings: tr,
+            backup: backup,
+            language: 'tr',
+            repository: repository(),
+            prefs: prefs,
+            files: InMemoryBackupFileService(),
+            onMessage: (_) {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('backup_last_file')), findsOneWidget);
+    expect(
+      find.textContaining('memoria_yedek_2026-11-28.json'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Memoria'), findsWidgets);
+    expect(find.textContaining('2.0 KB'), findsOneWidget);
   });
 
   testWidgets(

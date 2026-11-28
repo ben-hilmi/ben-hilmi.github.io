@@ -50,4 +50,7 @@ abstract final class CryptoConstants {
 
   // Yedek geçmişi — Vite `utils/backupHistory.js`.
   static const String lastBackupKey = 'memoria_last_backup_at';
+
+  /// Son kaydedilen yedek dosyasının adı, konumu ve boyutu (JSON).
+  static const String lastBackupFileKey = 'memoria_last_backup_file';
 }
