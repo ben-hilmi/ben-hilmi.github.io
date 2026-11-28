@@ -305,7 +305,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('yıl captionı sürükleme yönüne göre kısa süreli görünür', (
+  testWidgets('yıl bantlarında geçici tarih etiketi oluşmaz', (
     WidgetTester tester,
   ) async {
     final Faz3AppBundle bundle = buildFaz3App();
@@ -316,13 +316,6 @@ void main() {
       tester.element(find.byKey(const Key('deck_card_stage'))),
     ).add(const JournalDateSelected('2026-11-25'));
     await tester.pumpAndSettle();
-
-    final Finder pastCaption = find.byKey(const Key('ghost_year_past_caption'));
-    final Finder futureCaption = find.byKey(
-      const Key('ghost_year_future_caption'),
-    );
-    expect(pastCaption, findsNothing);
-    expect(futureCaption, findsNothing);
 
     final Rect pastBand = tester.getRect(
       find.descendant(
@@ -332,6 +325,29 @@ void main() {
     );
     expect(pastBand.height, closeTo(22, .1));
 
+    Future<void> expectOnlyYears() async {
+      for (final String key in ['deck_prev_year', 'deck_next_year']) {
+        final List<Text> texts = tester
+            .widgetList<Text>(
+              find.descendant(
+                of: find.byKey(Key(key)),
+                matching: find.byType(Text),
+              ),
+            )
+            .toList();
+        expect(texts, isNotEmpty, reason: '$key bandı boş kalmamalı');
+        for (final Text text in texts) {
+          expect(
+            RegExp(r'^\d{4}\s*$').hasMatch(text.data ?? ''),
+            isTrue,
+            reason: '$key bandında tarih etiketi: ${text.data}',
+          );
+        }
+      }
+    }
+
+    await expectOnlyYears();
+
     final Offset center = tester.getCenter(
       find.byKey(const Key('deck_card_stage')),
     );
@@ -339,60 +355,18 @@ void main() {
     final TestGesture futureDrag = await tester.startGesture(center);
     await futureDrag.moveBy(const Offset(0, -96));
     await tester.pump();
-    expect(futureCaption, findsOneWidget);
-    expect(pastCaption, findsNothing);
-    expect(tester.widget<Text>(futureCaption).data, '25 Kasım');
+    await expectOnlyYears();
     await futureDrag.cancel();
     await tester.pumpAndSettle();
 
     final TestGesture pastDrag = await tester.startGesture(center);
     await pastDrag.moveBy(const Offset(0, 96));
     await tester.pump();
-    expect(pastCaption, findsOneWidget);
-    expect(futureCaption, findsNothing);
-    expect(tester.widget<Text>(pastCaption).data, '25 Kasım');
+    await expectOnlyYears();
     await pastDrag.cancel();
     await tester.pumpAndSettle();
 
-    expect(pastCaption, findsNothing);
-    expect(futureCaption, findsNothing);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('azaltılmış harekette yıl captionı anında görünür', (
-    WidgetTester tester,
-  ) async {
-    tester.platformDispatcher.accessibilityFeaturesTestValue =
-        const FakeAccessibilityFeatures(disableAnimations: true);
-    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
-
-    final Faz3AppBundle bundle = buildFaz3App();
-    await tester.pumpWidget(bundle.app);
-    await tester.pumpAndSettle();
-
-    BlocProvider.of<JournalBloc>(
-      tester.element(find.byKey(const Key('deck_card_stage'))),
-    ).add(const JournalDateSelected('2026-11-25'));
-    await tester.pumpAndSettle();
-
-    final TestGesture drag = await tester.startGesture(
-      tester.getCenter(find.byKey(const Key('deck_card_stage'))),
-    );
-    await drag.moveBy(const Offset(0, -30));
-    await tester.pump();
-
-    final Finder caption = find.byKey(const Key('ghost_year_future_caption'));
-    expect(caption, findsOneWidget);
-    expect(tester.widget<Text>(caption).data, '25 Kasım');
-    final double opacity = tester
-        .widgetList<Opacity>(
-          find.ancestor(of: caption, matching: find.byType(Opacity)),
-        )
-        .fold(1.0, (double value, Opacity layer) => value * layer.opacity);
-    expect(opacity, 1);
-
-    await drag.cancel();
-    await tester.pumpAndSettle();
+    await expectOnlyYears();
     expect(tester.takeException(), isNull);
   });
 
@@ -573,7 +547,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('caption büyümeden önce görünür, sonra yıl ile büyür', (
+  testWidgets('yıl yalnızca sürükleme eşiğinden sonra büyür', (
     WidgetTester tester,
   ) async {
     final ValueNotifier<Offset> drag = ValueNotifier<Offset>(Offset.zero);
@@ -595,7 +569,6 @@ void main() {
               color: AppThemes.midnight.year.future,
               glow: AppThemes.midnight.year.futureGlow,
               onTap: () {},
-              revealDateLabel: '25 Kasım',
               dragMotion: drag,
             ),
           ),
@@ -603,13 +576,10 @@ void main() {
       ),
     );
 
-    final Finder caption = find.byKey(const Key('ghost_year_future_caption'));
-    expect(caption, findsNothing);
     expect(_scaledLayers(tester), isEmpty);
 
-    // 18 px: caption eşiği (12) geçildi, büyüme eşiği (24) henüz değil.
+    // 18 px: büyüme eşiği (24 px) henüz geçilmedi.
     await setDrag(const Offset(0, -18));
-    expect(caption, findsOneWidget);
     expect(_scaledLayers(tester), isEmpty);
 
     // 96 px: büyüme tamamlandı (1 + .25).
@@ -620,49 +590,6 @@ void main() {
       scaled.first.transform.storage[0],
       closeTo(1 + MemoriaGeometry.ghostYearDragScale, 1e-6),
     );
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('alt bantta caption yılın üstünde, üst bantta altındadır', (
-    WidgetTester tester,
-  ) async {
-    final ValueNotifier<Offset> drag = ValueNotifier<Offset>(Offset.zero);
-    addTearDown(drag.dispose);
-
-    Widget tree({required bool past}) {
-      drag.value = Offset(0, past ? 48 : -48);
-      return MaterialApp(
-        home: Center(
-          child: SizedBox(
-            width: 200,
-            child: GhostYear(
-              year: past ? 2025 : 2027,
-              yearSuffix: '',
-              color: AppThemes.midnight.year.future,
-              glow: AppThemes.midnight.year.futureGlow,
-              onTap: () {},
-              revealDateLabel: '25 Kasım',
-              revealPast: past,
-              dragMotion: drag,
-            ),
-          ),
-        ),
-      );
-    }
-
-    await tester.pumpWidget(tree(past: false));
-    await tester.pump();
-    Rect caption = tester.getRect(
-      find.byKey(const Key('ghost_year_future_caption')),
-    );
-    Rect year = tester.getRect(find.text('2027'));
-    expect(caption.bottom, lessThanOrEqualTo(year.top + 1));
-
-    await tester.pumpWidget(tree(past: true));
-    await tester.pump();
-    caption = tester.getRect(find.byKey(const Key('ghost_year_past_caption')));
-    year = tester.getRect(find.text('2025'));
-    expect(caption.top, greaterThanOrEqualTo(year.bottom - 1));
     expect(tester.takeException(), isNull);
   });
 
@@ -685,7 +612,6 @@ void main() {
               glow: AppThemes.midnight.year.futureGlow,
               highlightColor: AppThemes.midnight.highlight,
               onTap: () {},
-              revealDateLabel: '25 Kasım',
               dragMotion: drag,
             ),
           ),
@@ -740,8 +666,8 @@ void main() {
   });
 }
 
-/// Yalnızca gerçek büyüme katmanını (`Transform.scale`) seçer; odometre ve
-/// caption kaydırması birim ölçekli `Transform.translate`'tir.
+/// Yalnızca gerçek büyüme katmanını (`Transform.scale`) seçer; odometre
+/// kaydırması birim ölçekli `Transform.translate`'tir.
 List<Transform> _scaledLayers(WidgetTester tester) => tester
     .widgetList<Transform>(find.byType(Transform))
     .where((Transform layer) => layer.transform.storage[0] > 1.001)

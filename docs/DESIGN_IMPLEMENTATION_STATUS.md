@@ -21,7 +21,7 @@ Bu belge `docs/DESIGN_AUDIT.md` (174 bulgu) ve `docs/DESIGN_SPEC.md` (çözüm �
 | A3 | Biyometrik gerekçe artık cümle: 7 dilde `biometricReason` | `app_strings*.dart`, `lock_bloc.dart` |
 | A22 / P24 | Biyometrik tuşun semantic label'i `'☺'` yerine localized tooltip | `lock_screen.dart` |
 | P1 / U25 / P2 | Ürün adı tek "Memoria"; kişisel imza kaldırıldı; iOS launch görseli artık gerçek marka ve koyu zemin | `app_constants.dart`, `settings_screen.dart`, `home_deck_view.dart`, `global_error_handler.dart`, `ios/**` |
-| T6 / T21 | 8–9px yazılar 11px'e yükseltildi; ghost caption çakışması düzeltildi | `memoria_geometry.dart`, `ghost_year.dart` |
+| T6 / T21 | 8–9px yazılar 11px'e yükseltildi; ghost yılın geçici tarih caption'ı tamamen kaldırıldı | `memoria_geometry.dart`, `ghost_year.dart` |
 | T4 / T5 / P13 / U11 | Emoji ikonları 7 dil kataloğundan temizlendi; i18n emoji kapası eklendi; boş kart ikonu Material `Icons.auto_stories_rounded` | `v120_copy.dart`, `app_strings/*.dart`, `i18n_parity_test.dart`, `day_card_components.dart` |
 | U10 | PIN kurtarma: "PIN'i unuttum" penceresi geçerli Navigator context'inde açılıyor; "Yedekten geri yükle" gerçek akışı tetikliyor; başarıda `LockPinCleared`, iptalde kilit korunuyor | `lock_screen.dart`, `lock_gate.dart`, `app.dart`, `lock_screen_test.dart` |
 | P21 / B20 | Premium ürün kartı mağaza fiyatını `IapRepository.productPrices` üzerinden gösteriyor; fiyat yoksa gizleniyor; 2 fayda metni 7 dilde | `iap_repository.dart`, `iap_repository_impl.dart`, `settings_purchase.dart`, `premium_purchase_test.dart` |
@@ -62,8 +62,8 @@ Bu belge `docs/DESIGN_AUDIT.md` (174 bulgu) ve `docs/DESIGN_SPEC.md` (çözüm �
 ## Doğrulama
 - `flutter analyze --no-pub` → temiz
 - `dart format --set-exit-if-changed lib test tools` → temiz
-- `flutter test --no-pub` → **538/538**
-- `flutter test --no-pub --coverage` → **538/538**, kapsam **%81,54 (10961/13443)**
+- `flutter test --no-pub` → **533/533**
+- `flutter test --no-pub --coverage` → **533/533**, kapsam **%81,46 (10911/13395)**
 - `dart run tools/check_coverage.dart coverage/lcov.info` → geçti (eşik %79)
 - `dart run tools/check_platform_support.dart` → geçti
 - 7 dil kataloğu senkron: `AppStrings.keys` **231**, `BackupStrings` 48, `LockStrings` 15, `V120Copy` 15

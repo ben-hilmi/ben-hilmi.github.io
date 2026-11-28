@@ -134,9 +134,6 @@ abstract final class MemoriaGeometry {
   /// Sürükleme `highlight` değeri 0→1 iken blur aynı oranda 0'a iner.
   static const double ghostPassiveBlur = 1.3;
 
-  /// Hayalet yıl caption'ının yazı boyutu (px, textScaler ile ölçeklenir).
-  static const double ghostYearCaptionSize = 11;
-
   /// Pasif hayalet yıl rakamının yazı boyutu (px).
   ///
   /// Eski 18 px'ten daha sakin okunur; bant yüksekliği (22 px) değişmez.
@@ -153,16 +150,11 @@ abstract final class MemoriaGeometry {
   /// `1.5`, mevcut payın yarısı kadar daha büyütme demektir.
   static const double ghostYearCardExtensionRatio = 0.75;
 
-  /// Caption'ın görünmeye başladığı / tam opak olduğu dikey mesafe (px).
-  /// Büyümeden önce görünür (`ghostYearGrowthStart` değerinden küçük).
-  static const double ghostYearCaptionStart = 12;
-  static const double ghostYearCaptionFull = 36;
-
-  /// Yıl + caption'ın birlikte büyümeye başladığı / tam büyüdüğü mesafe (px).
+  /// Yıl büyümesinin başladığı / tam büyüdüğü dikey mesafe (px).
   static const double ghostYearGrowthStart = 24;
   static const double ghostYearGrowthFull = 72;
 
-  /// Sürüklemede yıl + caption'ın azami büyüme oranı (1 + bu değer).
+  /// Sürüklemede yılın azami büyüme oranı (1 + bu değer).
   static const double ghostYearDragScale = .25;
 
   // --- Paylaşılan yüzey ölçüleri -------------------------------------------

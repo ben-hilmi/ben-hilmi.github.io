@@ -8,18 +8,17 @@ import '../../core/constants/memoria_geometry.dart';
 import '../../core/utils/motion.dart';
 import '../utils/deck_card_motion.dart';
 import '../utils/home_deck_layout.dart';
-import '../../domain/services/swipe_nudge.dart';
 
 /// Yıl önizlemesi ve dikey geçiş için hayalet yıl göstergesi.
 ///
 /// Premium katman (25.11.2026, `docs/PARITY_CONTRACT.md` §9.1): yıl değişince
 /// etiket odometre gibi yuvarlanır (`reduceMotion` altında anında değişir),
 /// rakamlar tabular figures ile sabit genişlikte kalır ve `rollLag` ile
-/// üst/alt bant arasında hafif bir stagger oluşur. Gerçek sürüklemede küçük
-/// bir tarih caption'ı önce görünür, ardından yıl + caption birlikte hafifçe
-/// büyür (§9.1) ve gün göstergeleriyle aynı derinlik/vurgu/solma geçişini
+/// üst/alt bant arasında hafif bir stagger oluşur. Gerçek sürüklemede yıl
+/// hafifçe büyür ve gün göstergeleriyle aynı derinlik/vurgu/solma geçişini
 /// uygular (pasif 0.92 ölçek → vurgu rengi + glow → hedef kart yaklaşırken
-/// yumuşak sönme). Alt bantta caption yılın üstünde, üst bantta altındadır.
+/// yumuşak sönme). Geçici tarih etiketi yoktur; sürükleme yönü yalnızca bu
+/// hareketi belirler.
 class GhostYear extends StatefulWidget {
   const GhostYear({
     super.key,
@@ -29,9 +28,7 @@ class GhostYear extends StatefulWidget {
     required this.glow,
     required this.onTap,
     this.revealProgress,
-    this.revealDateLabel,
     this.revealPast = false,
-    this.revealColor,
     this.highlightColor,
     this.dragMotion,
     this.rollLag = 0,
@@ -45,12 +42,10 @@ class GhostYear extends StatefulWidget {
   final Color glow;
   final VoidCallback onTap;
   final ValueListenable<double>? revealProgress;
-  final String? revealDateLabel;
   final bool revealPast;
-  final Color? revealColor;
   final Color? highlightColor;
 
-  /// Gerçek sürükleme; yön/miktar caption'ı ve geçiş efektini açar.
+  /// Gerçek sürükleme; yön/miktar geçiş efektini açar.
   final ValueListenable<Offset>? dragMotion;
 
   /// Stagger (0..1): bu bant yuvarlanmaya animasyonun kaçta başlasın.
@@ -64,20 +59,8 @@ class GhostYear extends StatefulWidget {
   static double bandHeight(BuildContext context) =>
       math.max(_bandHeight, scaledFontSize(context) + 4);
 
-  /// Dikey sürüklemenin yön/mesafesini caption opaklık girdisine (0..1)
-  /// çevirir. Üst bant [`past`] için `dy > 0`, alt bant için `dy < 0` doğrudur.
-  static double captionProgress(Offset drag, {required bool past}) {
-    final double directed = past ? drag.dy : -drag.dy;
-    return ((directed - MemoriaGeometry.ghostYearCaptionStart) /
-            (MemoriaGeometry.ghostYearCaptionFull -
-                MemoriaGeometry.ghostYearCaptionStart))
-        .clamp(0.0, 1.0);
-  }
-
-  /// Aynı yön/mesafeyi büyüme girdisine (0..1) çevirir.
-  ///
-  /// `ghostYearGrowthStart` caption eşiğinden büyük olduğu için caption önce
-  /// görünür, büyüme sonra başlar.
+  /// Dikey sürüklemenin yön/mesafesini yıl büyümesi girdisine (0..1) çevirir.
+  /// Üst bant [`past`] için `dy > 0`, alt bant için `dy < 0` doğrudur.
   static double growthProgress(Offset drag, {required bool past}) {
     final double directed = past ? drag.dy : -drag.dy;
     return ((directed - MemoriaGeometry.ghostYearGrowthStart) /
@@ -157,8 +140,7 @@ class _GhostYearState extends State<GhostYear>
   }
 
   Widget _label(int year, {double emphasis = 0}) {
-    final Color highlight =
-        widget.highlightColor ?? widget.revealColor ?? widget.color;
+    final Color highlight = widget.highlightColor ?? widget.color;
     final Color color = emphasis <= 0
         ? widget.color
         : Color.lerp(
@@ -241,9 +223,6 @@ class _GhostYearState extends State<GhostYear>
     final double fade = reduced || nudgeActive
         ? 0
         : GhostYear.fadeProgress(offset, past: past);
-    final double caption = nudgeActive
-        ? 0
-        : GhostYear.captionProgress(offset, past: past);
     final double growth = reduced || nudgeActive
         ? 0
         : GhostYear.growthProgress(offset, past: past);
@@ -256,80 +235,7 @@ class _GhostYearState extends State<GhostYear>
       ),
     );
 
-    final ValueListenable<double>? progress = widget.revealProgress;
-    final String? date = widget.revealDateLabel;
-    final Widget content = progress == null || date == null
-        ? label
-        : Stack(
-            alignment: Alignment.center,
-            children: <Widget>[
-              Opacity(
-                opacity:
-                    1 -
-                    (past
-                        ? SwipeNudgeVisual.pastReveal(nudgeValue)
-                        : SwipeNudgeVisual.futureReveal(nudgeValue)),
-                child: label,
-              ),
-              Opacity(
-                opacity: past
-                    ? SwipeNudgeVisual.pastReveal(nudgeValue)
-                    : SwipeNudgeVisual.futureReveal(nudgeValue),
-                child: Text(
-                  date,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: widget.revealColor ?? widget.color,
-                    fontSize: 13,
-                    height: 1,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
-          );
-
-    Widget body;
-    if (caption <= 0 || date == null) {
-      body = content;
-    } else {
-      final double size =
-          MemoriaGeometry.ghostYearCaptionSize *
-          MediaQuery.textScalerOf(context).scale(1);
-      final Widget captionText = Opacity(
-        opacity: reduced ? 1 : Curves.easeOut.transform(caption),
-        child: Text(
-          date,
-          key: Key(
-            past ? 'ghost_year_past_caption' : 'ghost_year_future_caption',
-          ),
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            color: widget.revealColor ?? widget.color,
-            fontSize: size,
-            height: 1,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      );
-      body = Stack(
-        alignment: Alignment.center,
-        clipBehavior: Clip.none,
-        children: <Widget>[
-          // Caption üstteyse yıl aşağı, alttaysa yukarı kaydırılır;
-          // böylece iki satır çakışmadan birlikte ölçeklenir.
-          Transform.translate(
-            // 11px caption ile iki satırın çakışmaması için ek boşluk.
-            offset: Offset(0, past ? -(size + 12) : (size + 12)),
-            child: content,
-          ),
-          if (past)
-            Positioned(left: 0, right: 0, bottom: 0, child: captionText)
-          else
-            Positioned(left: 0, right: 0, top: 0, child: captionText),
-        ],
-      );
-    }
+    Widget body = label;
 
     if (growth > 0) {
       body = Transform.scale(

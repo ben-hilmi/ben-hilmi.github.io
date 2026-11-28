@@ -55,7 +55,7 @@ dart run tools/check_coverage.dart coverage/lcov.info
   ve `--concurrency=4` ile çalışır.
 - `coverage/lcov.info` derleme çıktısıdır; commit edilmez ve CI artifact olarak
   14 gün saklanır.
-- Varsayılan ve CI eşiği **%79**'dur. Son ölçüm %81,54'dür (10961/13443 satır);
+- Varsayılan ve CI eşiği **%79**'dur. Son ölçüm %81,46'dır (10911/13395 satır);
   tam %80'e yuvarlayıp kırılgan hale getirmemek için eşik bilinçli olarak %79'da tutulur.
 - Eşik `tools/check_coverage.dart` içindeki `kDefaultMinimumCoverage` sabitinde
   tek kaynak olarak tutulur; CI ve yerel komut `--min` geçirmez.

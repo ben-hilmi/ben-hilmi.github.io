@@ -26,9 +26,6 @@ double _deckCardWidth(double availableWidth, bool twoPane) =>
     HomeDeckLayout.cardWidth(availableWidth, twoPane);
 
 extension _HomeDeckView on _HomeDeckState {
-  String _yearDateLabel(DateTime date) =>
-      HomeDeckLayout.yearDateLabel(date, _language);
-
   /// Vite `DateGhostIndicators`: ja/zh `年`, ko `년` soneki.
   String get _yearSuffix => HomeDeckLayout.yearSuffix(_language);
 
@@ -67,12 +64,6 @@ extension _HomeDeckView on _HomeDeckState {
             );
             final int prevYear = currentDate.year - 1;
             final int nextYear = currentDate.year + 1;
-            final String prevYearDate = _yearDateLabel(
-              JournalDateUtils.addYears(currentDate, -1),
-            );
-            final String nextYearDate = _yearDateLabel(
-              JournalDateUtils.addYears(currentDate, 1),
-            );
 
             final double topYearBandHeight = GhostYear.bandHeight(context);
             final double screenWidth = MediaQuery.sizeOf(context).width;
@@ -397,12 +388,10 @@ extension _HomeDeckView on _HomeDeckState {
                           key: const Key('deck_next_year'),
                           onTap: () => _shiftYear(SwipeDirection.next),
                           revealProgress: _swipeNudge.progress,
-                          revealDateLabel: nextYearDate,
                           dragMotion: _deckDrag,
-                          // Kart 59-63% aralığında yukarı çıkar; alt banttaki
-                          // gelecek yıl etiketi bu pencerede açılır.
+                          // Kart 59-63% aralığında yukarı çıkar; alt bant
+                          // bu yöne tepki verir.
                           revealPast: false,
-                          revealColor: t.dateText,
                           highlightColor: t.highlight,
                           // Stagger: üst banttaki geçmiş yıl önce yuvarlanır,
                           // alttaki gelecek yıl ardından gelir.
@@ -485,12 +474,10 @@ extension _HomeDeckView on _HomeDeckState {
                           key: const Key('deck_prev_year'),
                           onTap: () => _shiftYear(SwipeDirection.previous),
                           revealProgress: _swipeNudge.progress,
-                          revealDateLabel: prevYearDate,
                           dragMotion: _deckDrag,
-                          // Kart 81-85% aralığında aşağı iner; üst banttaki
-                          // geçmiş yıl etiketi bu pencerede açılır.
+                          // Kart 81-85% aralığında aşağı iner; üst bant
+                          // bu yöne tepki verir.
                           revealPast: true,
-                          revealColor: t.dateText,
                           highlightColor: t.highlight,
                         ),
                       ),

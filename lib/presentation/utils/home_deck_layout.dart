@@ -2,7 +2,6 @@ import 'dart:math' as math;
 import 'dart:ui' show Offset;
 
 import 'package:memoria_flutter/core/constants/memoria_geometry.dart';
-import 'package:memoria_flutter/core/utils/date_labels.dart';
 
 /// Ana ekranın saf düzen ve etiket hesapları.
 ///
@@ -75,9 +74,6 @@ abstract final class HomeDeckLayout {
     if (drag.dy.abs() <= ghostYearHideThreshold) return false;
     return past ? drag.dy < 0 : drag.dy > 0;
   }
-
-  static String yearDateLabel(DateTime date, String language) =>
-      '${date.day} ${DateLabels.monthName(date.month, language)}';
 
   /// Vite `DateGhostIndicators`: ja/zh `年`, ko `년` soneki.
   static String yearSuffix(String language) => switch (language) {

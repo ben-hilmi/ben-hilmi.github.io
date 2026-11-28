@@ -250,15 +250,6 @@ abstract final class SwipeNudgeVisual {
     required double end,
   }) => _window(progress, start, end) ?? 0;
 
-  /// Üst hayaletteki geçmiş yıl etiketi (Vite `swipeGuidePastDate`).
-  /// Kart 81-85% aralığında aşağı indiğinde açılır.
-  static double pastReveal(double progress) => _window(progress, .81, .85) ?? 0;
-
-  /// Alt hayaletteki gelecek yıl etiketi (Vite `swipeGuideFutureDate`).
-  /// Kart 59-63% aralığında yukarı çıktığında açılır.
-  static double futureReveal(double progress) =>
-      _window(progress, .59, .63) ?? 0;
-
   /// TR/EN metinleri Vite z120 ile birebir; diğer 5 dil uygulama içi
   /// tutarlılık için `DaySwipeHintCopy` ile aynı terimlerden türetilmiştir.
   static const List<LocaleRow> _captionRows = <LocaleRow>[

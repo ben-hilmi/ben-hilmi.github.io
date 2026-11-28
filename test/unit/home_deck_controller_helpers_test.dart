@@ -27,18 +27,11 @@ void main() {
       );
     });
 
-    test('yıl sonekleri ve tarih etiketi dil seçimine göre', () {
+    test('yıl sonekleri dil seçimine göre', () {
       expect(HomeDeckLayout.yearSuffix('ja'), '年');
       expect(HomeDeckLayout.yearSuffix('zh'), '年');
       expect(HomeDeckLayout.yearSuffix('ko'), '년');
       expect(HomeDeckLayout.yearSuffix('tr'), '');
-
-      final String label = HomeDeckLayout.yearDateLabel(
-        DateTime(2026, 11, 24),
-        'tr',
-      );
-      expect(label, contains('24'));
-      expect(label, contains('Kasım'));
     });
 
     test('reklam stili tema ve dile göre üretilir', () {

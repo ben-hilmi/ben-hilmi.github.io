@@ -221,19 +221,14 @@ Değişenler:
   aynı `highlight` 0→1 ilerlemesi blur'u 0'a indirir ve sayı netleşir.
   `reduceMotion` altında blur hiç uygulanmaz; opaklık, kenar fade maskesi,
   ölçek/konum ve `IgnorePointer` davranışı değişmez.
-- Hayalet yıl bantları gerçek sürüklemeye bağlı küçük bir tarih caption'ı
-  gösterir: üst bant `dy > 0`, alt bant `dy < 0` yönünde tepki verir;
-  caption `ghostYearCaptionStart` (12 px) ile `ghostYearCaptionFull`
-  (36 px) arasında fade-in yapar ve **büyümeden önce** görünür. Alt bantta
-  caption yılın üstünde, üst bantta yılın altındadır. Metin
-  `HomeDeckLayout.yearDateLabel` çıktısıdır (ör. `25 Kasım`), 8 px ile çizilir.
-  Yıl + caption birlikte, yan hayalet günlerle aynı dilde
+- Hayalet yıl bantları gerçek sürüklemeye tepki verir: üst bant `dy > 0`,
+  alt bant `dy < 0` yönünde. Geçici tarih caption'ı yoktur; bantta yalnızca
+  yıl rakamı çizilir. Yıl, yan hayalet günlerle aynı dilde
   `ghostYearGrowthStart` (24 px) → `ghostYearGrowthFull` (72 px) aralığında
   `ghostYearDragScale` (.25) kadar büyür; pasif yıl yazı boyutu
-  `ghostYearFontSize` (15 px) ile daha sakin okunur. Nudge
-  `revealDateLabel` crossfade'i korunur ve aktifken caption bastırılır.
-  `GhostYear.bandHeight` 22 px, hit alanı 44 dp ve `ghost_year_band` /
-  `ghost_year_hit_area` key'leri değişmez.
+  `ghostYearFontSize` (15 px) ile daha sakin okunur. Nudge sırasında sürükleme
+  efektleri bastırılır. `GhostYear.bandHeight` 22 px, hit alanı 44 dp ve
+  `ghost_year_band` / `ghost_year_hit_area` key'leri değişmez.
 - Anı göstergesi takvim `_countIndicator` diliyle çizilir: 1 nokta, 2
   nokta, ≥4 `✦` (`deck_ghost_memory` key'i).
 - Kompakt mod (`gutter < 40`) artık yalnız sayı yerine sayı + küçük etiket
@@ -254,7 +249,7 @@ Test notu: `home_deck_test.dart` "kaydırmada çapraz göstergeler" testi,
 odometre animasyonunun 180 ms'lik kontrol geri dönüş sayacını erken
 ateşlemesi nedeniyle ayrı pompalara alındı (`pump()` + `pump(400ms)` +
 100/100 + `pumpAndSettle`). Premium kapsam `test/widget/ghost_premium_test.dart`
-ile (13 test), `test/unit/ghost_year_caption_test.dart` ve
+ile, `test/unit/ghost_year_motion_test.dart` ve
 `date_labels_test.dart` `monthAbbrev` testi ile doğrulanır.
 
 ### 9.2 Açılış kilit kapısı — 25.11.2026
@@ -327,7 +322,7 @@ yüksekliği ve kırpma penceresi `test/widget/ghost_premium_test.dart` /
 
 Kart yukarı kayarken (`drag.dy < 0`) üst banttaki **geçmiş yıl**, aşağı
 kayarken (`drag.dy > 0`) alt banttaki **gelecek yıl** kaybolur; hedef yıl
-görünür kalır ve caption/büyüme davranışı değişmez.
+görünür kalır ve büyüme davranışı değişmez.
 
 - `HomeDeckLayout.hidesGhostYear(drag, past: ...)` saf yön hesabıdır.
   `ghostYearHideThreshold` (2 px) ve altındaki mikro hareketler gizleme yapmaz;

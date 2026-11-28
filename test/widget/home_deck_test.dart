@@ -11,7 +11,6 @@ import 'package:memoria_flutter/core/utils/date_utils.dart';
 import 'package:memoria_flutter/data/models/journal_entry.dart';
 import 'package:memoria_flutter/data/repositories/journal_repository_impl.dart';
 import 'package:memoria_flutter/domain/services/pdf_export_service.dart';
-import 'package:memoria_flutter/domain/services/swipe_nudge.dart';
 import 'package:memoria_flutter/presentation/widgets/ghost_year.dart';
 import 'package:memoria_flutter/presentation/blocs/journal/journal_bloc.dart';
 import 'package:memoria_flutter/presentation/blocs/journal/journal_event.dart';
@@ -391,7 +390,7 @@ void main() {
     );
   });
 
-  testWidgets('hayalet yıl etiketleri kart ofset penceresinde açılır', (
+  testWidgets('hayalet yıl yönleri kart ofset penceresiyle uyumlu', (
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(buildFaz3App().app);
@@ -404,13 +403,9 @@ void main() {
       find.byKey(const Key('deck_prev_year')),
     );
     // PARITY_CONTRACT §5: kart yukarıda 59-63% (gelecek), aşağıda 81-85%
-    // (geçmiş) aralığında hareket eder; etiketler aynı pencerede açılmalı.
+    // (geçmiş) aralığında hareket eder; bantlar aynı yönlere tepki verir.
     expect(next.revealPast, isFalse);
     expect(prev.revealPast, isTrue);
-    expect(SwipeNudgeVisual.futureReveal(.61), greaterThan(.5));
-    expect(SwipeNudgeVisual.futureReveal(.83), 0);
-    expect(SwipeNudgeVisual.pastReveal(.83), greaterThan(.5));
-    expect(SwipeNudgeVisual.pastReveal(.61), 0);
   });
 
   testWidgets('kaydırmada çapraz göstergeler ve kart düğmeleri gizlenir', (

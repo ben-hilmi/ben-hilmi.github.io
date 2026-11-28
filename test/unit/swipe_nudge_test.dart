@@ -166,9 +166,6 @@ void main() {
 
     expect(SwipeNudgeVisual.handOpacity(.12), greaterThan(0));
     expect(SwipeNudgeVisual.handOpacity(.5), 0);
-    expect(SwipeNudgeVisual.futureReveal(.61), greaterThan(0));
-    expect(SwipeNudgeVisual.pastReveal(.83), greaterThan(0));
-    expect(SwipeNudgeVisual.futureReveal(.83), 0);
     expect(
       SwipeNudgeVisual.caption('tr', SwipeNudgeCaption.up),
       'Gelecek yıl, aynı tarih',
